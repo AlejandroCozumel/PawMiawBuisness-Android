@@ -141,7 +141,8 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
                 if (PlanAccess.offersReadOnly(workspace)) {
                     PMButton(L("See it read-only"), systemImage = "eye", variant = ButtonVariant.outline, fullWidth = true) { store.enterReadOnly() }
                 }
-                PMButton(L("I already did: check again"), variant = ButtonVariant.outline, fullWidth = true) { scope.launch { store.load() } }
+                // "I already did" fits only whoever can pay or choose the plan.
+                PMButton(if (manages) L("I already did: check again") else L("Check again"), variant = ButtonVariant.outline, fullWidth = true) { scope.launch { store.load() } }
             }
             if (store.workspaces.size > 1) {
                 PMButton(L("Choose another business"), systemImage = "arrow-left-right", variant = ButtonVariant.outline, fullWidth = true) { store.leaveToChooser() }
@@ -193,13 +194,17 @@ fun PlanBanners(workspace: ProviderWorkspace) {
     val (working, perform) = rememberPlanAction()
     val r = PlanAccess.of(workspace)
     val until = r.until
+    // A date is shown only while it is still ahead: the server keeps a phase up to 48 h past
+    // it while Stripe reports the renewal. The trial's and a cancelled plan's warnings then go;
+    // a payment still owed keeps its button, without the date.
     if (r.open && r.fromServer && until != null) {
-        val days = PlanAccess.daysLeft(until)
+        val ahead = PlanAccess.isAhead(until)
+        val days = PlanAccess.daysLeft(until, PlanAccess.zone(workspace))
         when (r.phase) {
             "trial" -> if (days in 1..3) {
                 NoticeCard(
                     tone = NoticeCard.Tone.info,
-                    title = LF("Your free trial ends on %@.", PlanAccess.longDate(until)),
+                    title = LF("Your free trial ends on %@.", PlanAccess.longDate(until, workspace)),
                     message = L("Then the plan is charged to your card."),
                     icon = "clock",
                     look = NoticeCard.Look.banner,
@@ -210,7 +215,8 @@ fun PlanBanners(workspace: ProviderWorkspace) {
             "payment_retrying" -> NoticeCard(
                 tone = NoticeCard.Tone.warning,
                 title = L("Your last payment didn’t go through."),
-                message = LF("Update your card by %1\$@ or %2\$@ pauses.", PlanAccess.longDate(until), workspace.name),
+                message = if (ahead) LF("Update your card by %1\$@ or %2\$@ pauses.", PlanAccess.longDate(until, workspace), workspace.name)
+                else LF("Update your card or %@ pauses.", workspace.name),
                 icon = "credit-card",
                 look = NoticeCard.Look.banner,
                 actionTitle = L("Pay now"),
@@ -220,7 +226,7 @@ fun PlanBanners(workspace: ProviderWorkspace) {
             "cancel_pending" -> if (days in 1..7) {
                 NoticeCard(
                     tone = NoticeCard.Tone.warning,
-                    title = LF("Your plan ends on %@.", PlanAccess.longDate(until)),
+                    title = LF("Your plan ends on %@.", PlanAccess.longDate(until, workspace)),
                     message = L("Everything stays saved."),
                     icon = "calendar-x",
                     look = NoticeCard.Look.banner,
@@ -231,11 +237,12 @@ fun PlanBanners(workspace: ProviderWorkspace) {
         }
     }
     val pending = PlanAccess.planName(workspace.planPending)
-    if (r.open && pending != null) {
-        val at = DateText.parse(workspace.planPendingAt)
+    val at = DateText.parse(workspace.planPendingAt)
+    // A booked date already past (the change is being applied) is no warning: nothing shows.
+    if (r.open && pending != null && (at == null || PlanAccess.isAhead(at))) {
         NoticeCard(
             tone = NoticeCard.Tone.info,
-            title = at?.let { LF("On %1\$@ %2\$@ moves to %3\$@.", PlanAccess.longDate(it), workspace.name, pending) }
+            title = at?.let { LF("On %1\$@ %2\$@ moves to %3\$@.", PlanAccess.longDate(it, workspace), workspace.name, pending) }
                 ?: LF("%1\$@ moves to %2\$@ at the end of the period.", workspace.name, pending),
             icon = "repeat",
             look = NoticeCard.Look.banner,

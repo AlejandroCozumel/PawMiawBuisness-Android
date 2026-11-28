@@ -5,8 +5,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import kotlin.math.ceil
-import kotlin.math.max
+import java.time.temporal.ChronoUnit
 
 //
 //  Whether a business's plan lets it work, and why not (paw-miaw-backend src/lib/workspace-access.ts;
@@ -30,6 +29,8 @@ data class WorkspaceAccessInfo(
     val since: String? = null,
     /** It has had a plan or a trial before (a new plan has no free days). */
     val hadPlan: Boolean? = null,
+    /** When the payment failed (while retrying, and once paused for it); missing from an older server. */
+    val paymentFailedAt: String? = null,
 )
 
 /** `POST /provider-subscriptions/stripe/pay-now`. */
@@ -45,6 +46,8 @@ object PlanAccess {
         val until: Instant?,
         val since: Instant?,
         val hadPlan: Boolean,
+        /** When the payment failed (null: not sent by an older server). */
+        val paymentFailedAt: Instant?,
         /** Read from the server's `access` (false: worked out the old way, no reason known). */
         val fromServer: Boolean,
     ) {
@@ -55,7 +58,7 @@ object PlanAccess {
         val access = w.access
         if (access?.open == null) {
             val open = legacyCanUse(w)
-            return Reading(open, null, null, null, null, w.trialEndsAt != null, fromServer = false)
+            return Reading(open, null, null, null, null, w.trialEndsAt != null, null, fromServer = false)
         }
         return Reading(
             open = access.open,
@@ -64,6 +67,7 @@ object PlanAccess {
             until = DateText.parse(access.until),
             since = DateText.parse(access.since),
             hadPlan = access.hadPlan ?: false,
+            paymentFailedAt = DateText.parse(access.paymentFailedAt),
             fromServer = true,
         )
     }
@@ -94,19 +98,27 @@ object PlanAccess {
         return r.locked && r.fromServer && r.reason != "never_paid" && isOwnerOrAdmin(w)
     }
 
+    /** The business's clock (`availability.timezone`, as the rest of the app), else the phone's. */
+    fun zone(w: ProviderWorkspace?): ZoneId =
+        w?.availability?.timezone?.nonEmpty?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+
+    /** Whether [date] is still ahead (the server keeps a phase up to 48 h past its date). */
+    fun isAhead(date: Instant?, now: Instant = Instant.now()): Boolean = date != null && date > now
+
     /**
-     * Whole days left until [until], counted up: the last day reads 1, never 0 (0 once it passed).
+     * Calendar days left until [until] on the business's clock, as the web counts them: never 0
+     * while the end is still ahead, so the last day reads 1 (0 once it passed).
      */
-    fun daysLeft(until: Instant, now: Instant = Instant.now()): Int {
-        val seconds = until.epochSecond - now.epochSecond
-        if (seconds <= 0) return 0
-        return max(1, ceil(seconds / 86_400.0).toInt())
+    fun daysLeft(until: Instant, zone: ZoneId, now: Instant = Instant.now()): Int {
+        if (until <= now) return 0
+        val days = ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), until.atZone(zone).toLocalDate()).toInt()
+        return maxOf(1, days)
     }
 
-    /** "9 de octubre de 2026" (as Billing writes dates). */
-    fun longDate(date: Instant?): String {
+    /** "9 de octubre de 2026" on the business's clock (as Billing writes dates). */
+    fun longDate(date: Instant?, w: ProviderWorkspace?): String {
         date ?: return "—"
-        return DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(appLocale).withZone(ZoneId.systemDefault()).format(date)
+        return DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(appLocale).withZone(zone(w)).format(date)
     }
 
     /** The plan's name as the plans page shows it: Starter, Business, Clínica. */
@@ -126,9 +138,9 @@ object PlanAccess {
     fun lockedTitle(w: ProviderWorkspace): String? {
         val r = of(w)
         return when (r.reason) {
-            "trial_ended" -> r.since?.let { LF("Your trial ended on %@", longDate(it)) } ?: L("Your trial ended")
+            "trial_ended" -> r.since?.let { LF("Your trial ended on %@", longDate(it, w)) } ?: L("Your trial ended")
             "payment_failed" -> L("We couldn’t charge your plan")
-            "plan_ended" -> r.since?.let { LF("Your plan ended on %@", longDate(it)) } ?: L("Your plan ended")
+            "plan_ended" -> r.since?.let { LF("Your plan ended on %@", longDate(it, w)) } ?: L("Your plan ended")
             "refunded" -> L("Your plan was refunded")
             else -> null
         }
@@ -138,7 +150,8 @@ object PlanAccess {
         val r = of(w)
         return when (r.reason) {
             "trial_ended" -> LF("Everything you added is saved. Choose a plan to keep using %@.", w.name)
-            "payment_failed" -> r.since?.let { LF("The payment of %1\$@ didn’t go through and %2\$@ is paused. Pay now and it opens at once, with everything as you left it.", longDate(it), w.name) }
+            // The day the payment failed (`paymentFailedAt`), never when it closed; no date from an older server.
+            "payment_failed" -> r.paymentFailedAt?.let { LF("The payment of %1\$@ didn’t go through and %2\$@ is paused. Pay now and it opens at once, with everything as you left it.", longDate(it, w), w.name) }
                 ?: LF("The last payment didn’t go through and %@ is paused. Pay now and it opens at once, with everything as you left it.", w.name)
             "plan_ended" -> LF("Everything is saved. Choose a plan and %@ opens again.", w.name)
             "refunded" -> LF("Choose a plan to open %@ again.", w.name)

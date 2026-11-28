@@ -279,14 +279,15 @@ private fun BillingContent(w: ProviderWorkspace, ctx: CashBillingContext) {
         )
     }
     // A smaller plan booked for the period end (PUT /provider-subscriptions/plan): it changes on its day.
+    // Named as on the web and iOS: "El plan cambia a {plan} el {date}", on the business's clock.
     val pendingPlan = w.planPending?.let { CashPlanInfo.of(it)?.name ?: PlanAccess.planName(it) }
     if (pendingPlan != null) {
-        val at = w.planPendingAt
+        val at = DateText.parse(w.planPendingAt)
         NoticeCard(
             tone = NoticeCard.Tone.info,
-            title = L("A plan change is booked"),
-            message = if (at != null) LF("On %1\$@ the workspace moves to %2\$@. Until then everything stays as it is.", billingLongDate(at), pendingPlan)
-            else LF("At the end of the period the workspace moves to %@. Until then everything stays as it is.", pendingPlan),
+            title = if (at != null) LF("The plan changes to %1\$@ on %2\$@", pendingPlan, PlanAccess.longDate(at, w))
+            else LF("The plan changes to %@ at the end of the period", pendingPlan),
+            message = L("Until then everything stays as it is."),
             actionTitle = if (ctx.canManage) L("Review@plan") else null,
             action = if (ctx.canManage) ctx.openWeb else null,
         )
@@ -890,8 +891,8 @@ private fun billingNextEvent(w: ProviderWorkspace, ctx: CashBillingContext): Tri
 private fun billingTrialHint(w: ProviderWorkspace): String? {
     if (w.billingStatus != "trialing") return null
     val end = DateText.parse(w.trialEndsAt) ?: return null
-    // Counted up: the trial's last day reads 1 day left, never 0.
-    val days = PlanAccess.daysLeft(end)
+    // Calendar days on the business's clock: the trial's last day reads 1 day left, never 0.
+    val days = PlanAccess.daysLeft(end, PlanAccess.zone(w))
     return LP(days, "%d day left", "%d days left")
 }
 
@@ -964,7 +965,8 @@ private fun billingAccessNotice(w: ProviderWorkspace, ctx: CashBillingContext): 
     return when (r.phase) {
         "payment_retrying" -> {
             if (ctx.store) return null
-            val until = r.until?.let { PlanAccess.longDate(it) }
+            // A date already past (the server's 48 h slack) is left out.
+            val until = r.until?.takeIf { PlanAccess.isAhead(it) }?.let { PlanAccess.longDate(it, w) }
             CashPlanNotice(
                 NoticeCard.Tone.warning,
                 L("The last payment didn’t go through"),
@@ -979,12 +981,15 @@ private fun billingAccessNotice(w: ProviderWorkspace, ctx: CashBillingContext): 
         }
         "cancel_pending" -> CashPlanNotice(
             NoticeCard.Tone.warning,
-            r.until?.let { LF("Your plan ends on %@", PlanAccess.longDate(it)) } ?: L("This plan won’t renew"),
+            r.until?.takeIf { PlanAccess.isAhead(it) }?.let { LF("Your plan ends on %@", PlanAccess.longDate(it, w)) } ?: L("This plan won’t renew"),
             if (ctx.canManage) L("It won’t renew. Until then everything stays open; after that the workspace closes, and nothing is deleted. Changed your mind? Keep your plan and it renews as before.")
             else L("It won’t renew. Until then everything stays open; after that the workspace closes, and nothing is deleted. Only the workspace owner can keep the plan."),
             if (ctx.onStripe) L("Keep my plan") else null,
         )
         "active" -> null
+        // The server keeps `trial` up to 48 h past its end while Stripe reports the renewal:
+        // the trial's notice shows only while its end is still ahead.
+        "trial" -> if (PlanAccess.isAhead(r.until)) billingStatusNotice(w, ctx) else null
         else -> billingStatusNotice(w, ctx)
     }
 }

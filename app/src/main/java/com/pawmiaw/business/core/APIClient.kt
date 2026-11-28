@@ -305,7 +305,11 @@ object API {
 
     fun errorFrom(data: ByteArray, status: Int): APIError {
         val raw = runCatching { json.parseToJsonElement(data.toString(Charsets.UTF_8)) }.getOrNull()
-        ServerErrorBody.parse(raw)?.let { return APIError(status, it.error, it.code, it.fields, raw) }
+        ServerErrorBody.parse(raw)?.let {
+            // A write refused because the plan is paused: our own sentence, never the server's text.
+            if (it.code == "workspace_locked") return APIError(status, workspaceLockedText(), it.code, it.fields, raw)
+            return APIError(status, it.error, it.code, it.fields, raw)
+        }
         val fallback = when (status) {
             401 -> L("Your session expired. Please sign in again.")
             403 -> L("Your role can't do this. Ask the owner of the business.")
@@ -315,6 +319,11 @@ object API {
         }
         return APIError(status, fallback, null, emptyMap(), raw)
     }
+
+    /** What a `workspace_locked` refusal says: the business is paused, nothing changes until its plan is sorted. */
+    fun workspaceLockedText(): String =
+        Workspace.shared.current?.name?.nonEmpty?.let { LF("%@ is paused. Nothing can be added or changed until its plan is sorted.", it) }
+            ?: L("This business is paused. Nothing can be added or changed until its plan is sorted.")
 }
 
 // MARK: - Pages

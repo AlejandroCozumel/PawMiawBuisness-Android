@@ -455,8 +455,19 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
                         onTypedChange = { typed = it },
                         action = {
                             val clinic = clinicId ?: return@ConfirmSheet
-                            // A refusal (400 confirm_name / admin_required, 409) keeps the sheet open with the server's words.
-                            API.send("POST", "/provider-workspaces/$clinic/members/${current.id}/make-owner", mapOf("confirmName" to typed.trim()))
+                            // A refusal (400 confirm_name / admin_required, 409) keeps the sheet open with the server's words,
+                            // except 409 handover_overtaken: the team changed meanwhile, so its words show, the sheet
+                            // closes and the team is read again.
+                            try {
+                                API.send("POST", "/provider-workspaces/$clinic/members/${current.id}/make-owner", mapOf("confirmName" to typed.trim()))
+                            } catch (e: APIError) {
+                                if (e.code != "handover_overtaken") throw e
+                                Toast.show(errorText(e))
+                                Workspace.shared.refresh()
+                                load()
+                                announceDataChanged()
+                                return@ConfirmSheet
+                            }
                             Toast.show(LF("%@ is now the owner.", current.shownName))
                             Workspace.shared.refresh()
                             load()
