@@ -77,6 +77,7 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
     val openURL = rememberOpenURL()
     val scope = rememberCoroutineScope()
     val (working, perform) = rememberPlanAction()
+    val (paying, payBill) = rememberPlanAction()
     val manages = PlanAccess.managesPlan(workspace)
     val title = PlanAccess.lockedTitle(workspace)
     val text = PlanAccess.lockedText(workspace)
@@ -137,8 +138,15 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
                             fullWidth = true,
                             isWorking = working,
                         ) {
-                            // Paying what is owed is Stripe's page; choosing a plan is the plans, in the app (OnboardPlansScreen).
-                            if (PlanAccess.paysNow(workspace)) perform { PlanAccess.payNow(openURL) } else choosingPlan = true
+                            // A new card pays the bill and the renewals (paying the bill alone keeps the old card on file);
+                            // choosing a plan is the plans, in the app (OnboardPlansScreen).
+                            if (PlanAccess.paysNow(workspace)) perform { if (!PlanAccess.updateCard(openURL)) choosingPlan = Workspace.shared.current?.let { PlanAccess.of(it).locked } ?: true }
+                            else choosingPlan = true
+                        }
+                        if (PlanAccess.paysNow(workspace)) {
+                            PMButton(L("Pay the bill owed"), systemImage = "receipt", variant = ButtonVariant.outline, fullWidth = true, isWorking = paying) {
+                                payBill { PlanAccess.payNow(openURL) }
+                            }
                         }
                     }
                 }
@@ -146,7 +154,13 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
                     PMButton(L("See it read-only"), systemImage = "eye", variant = ButtonVariant.outline, fullWidth = true) { store.enterReadOnly() }
                 }
                 // "I already did" fits only whoever can pay or choose the plan.
-                PMButton(if (manages) L("I already did: check again") else L("Check again"), variant = ButtonVariant.outline, fullWidth = true) { scope.launch { store.load() } }
+                PMButton(if (manages) L("I already did: check again") else L("Check again"), variant = ButtonVariant.outline, fullWidth = true) {
+                    // Stripe first, so a payment its webhook hasn't brought yet opens the business now.
+                    scope.launch {
+                        if (PlanAccess.of(workspace).fromServer) PlanAccess.askStripe()
+                        store.load()
+                    }
+                }
             }
             if (store.workspaces.size > 1) {
                 PMButton(L("Choose another business"), systemImage = "arrow-left-right", variant = ButtonVariant.outline, fullWidth = true) { store.leaveToChooser() }
@@ -191,7 +205,7 @@ fun PlanReadOnlyStrip(workspace: ProviderWorkspace, modifier: Modifier = Modifie
         )
         if (PlanAccess.managesPlan(workspace)) {
             PMButton(PlanAccess.primaryTitle(workspace), variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = working) {
-                if (PlanAccess.paysNow(workspace)) perform { PlanAccess.payNow(openURL) } else choosingPlan = true
+                if (PlanAccess.paysNow(workspace)) perform { if (!PlanAccess.updateCard(openURL)) choosingPlan = true } else choosingPlan = true
             }
         }
     }
@@ -234,9 +248,10 @@ fun PlanBanners(workspace: ProviderWorkspace) {
                 else LF("Update your card or %@ pauses.", workspace.name),
                 icon = "credit-card",
                 look = NoticeCard.Look.banner,
-                actionTitle = L("Pay now"),
+                actionTitle = L("Update card and pay"),
                 isWorking = working,
-                action = { perform { PlanAccess.payNow(openURL) } },
+                // A new card pays the bill owed and the renewals (PlanAccess.updateCard).
+                action = { perform { PlanAccess.updateCard(openURL) } },
             )
             "cancel_pending" -> if (days in 1..7) {
                 NoticeCard(

@@ -82,6 +82,8 @@ fun OnboardPlansScreen(
     suspend fun check() {
         checking = true
         try {
+            // Stripe first, so a plan just paid there opens without waiting for its webhook.
+            if (workspace != null) PlanAccess.askStripe()
             store.load()
             val current = store.current
             if (onClose != null && current != null && !PlanAccess.of(current).locked) onClose()

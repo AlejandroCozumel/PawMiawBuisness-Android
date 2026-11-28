@@ -263,7 +263,8 @@ private fun BillingContent(w: ProviderWorkspace, ctx: CashBillingContext) {
                             paying = true
                             scope.launch {
                                 try {
-                                    PlanAccess.payNow(openURL)
+                                    // A new card pays the bill owed and the renewals (PlanAccess.updateCard).
+                                    PlanAccess.updateCard(openURL)
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -960,7 +961,7 @@ private fun billingAccessNotice(w: ProviderWorkspace, ctx: CashBillingContext): 
         val title = PlanAccess.lockedTitle(w) ?: return null
         val text = PlanAccess.lockedText(w) ?: return null
         val pays = PlanAccess.paysNow(w) && ctx.onStripe
-        return CashPlanNotice(NoticeCard.Tone.warning, title, text, if (pays) L("Pay now") else L("Choose a plan"), payNow = pays)
+        return CashPlanNotice(NoticeCard.Tone.warning, title, text, if (pays) L("Update card and pay") else L("Choose a plan"), payNow = pays)
     }
     return when (r.phase) {
         "payment_retrying" -> {
@@ -975,7 +976,7 @@ private fun billingAccessNotice(w: ProviderWorkspace, ctx: CashBillingContext): 
                     else L("The workspace stays open while Stripe tries again. Ask the workspace owner to update the card.")
                 } else if (ctx.canManage) LF("The workspace stays open until %@ while Stripe tries again. Pay now so your team keeps access.", until)
                 else LF("The workspace stays open until %@ while Stripe tries again. Ask the workspace owner to update the card.", until),
-                if (ctx.onStripe) L("Pay now") else null,
+                if (ctx.onStripe) L("Update card and pay") else null,
                 payNow = ctx.onStripe,
             )
         }

@@ -33,6 +33,10 @@ data class WorkspaceAccessInfo(
     val paymentFailedAt: String? = null,
 )
 
+/** `POST /provider-subscriptions/stripe/card`. */
+@Serializable
+private data class PlanCardAnswer(val url: String)
+
 /** `POST /provider-subscriptions/stripe/pay-now`. */
 @Serializable
 private data class PlanPayNowAnswer(val kind: String? = null, val url: String? = null)
@@ -151,8 +155,8 @@ object PlanAccess {
         return when (r.reason) {
             "trial_ended" -> LF("Everything you added is saved. Choose a plan to keep using %@.", w.name)
             // The day the payment failed (`paymentFailedAt`), never when it closed; no date from an older server.
-            "payment_failed" -> r.paymentFailedAt?.let { LF("The payment of %1\$@ didn’t go through and %2\$@ is paused. Pay now and it opens at once, with everything as you left it.", longDate(it, w), w.name) }
-                ?: LF("The last payment didn’t go through and %@ is paused. Pay now and it opens at once, with everything as you left it.", w.name)
+            "payment_failed" -> r.paymentFailedAt?.let { LF("The payment of %1\$@ didn’t go through and %2\$@ is paused. Update the card or pay the bill, and it opens right away, just as you left it.", longDate(it, w), w.name) }
+                ?: LF("The last payment didn’t go through and %@ is paused. Update the card or pay the bill, and it opens right away, just as you left it.", w.name)
             "plan_ended" -> LF("Everything is saved. Choose a plan and %@ opens again.", w.name)
             "refunded" -> LF("Choose a plan to open %@ again.", w.name)
             else -> null
@@ -162,7 +166,7 @@ object PlanAccess {
     /** The locked screen's button: pay what is owed, or choose a plan. */
     fun paysNow(w: ProviderWorkspace): Boolean = of(w).reason == "payment_failed"
 
-    fun primaryTitle(w: ProviderWorkspace): String = if (paysNow(w)) L("Pay now") else L("Choose a plan")
+    fun primaryTitle(w: ProviderWorkspace): String = if (paysNow(w)) L("Update card and pay") else L("Choose a plan")
 
     // MARK: Everyone else
 
@@ -187,8 +191,55 @@ object PlanAccess {
         }
     }
 
-    /** The locked screen's or strip's button: pay now, or the plans on the web. */
+    /** The locked screen's or strip's button: a new card that pays the bill, or the plans on the web. */
     suspend fun primaryAction(w: ProviderWorkspace, openURL: (String) -> Unit) {
-        if (paysNow(w)) payNow(openURL) else openURL(billingURL())
+        if (paysNow(w)) updateCard(openURL) else openURL(billingURL())
+    }
+
+    /**
+     * "Actualizar tarjeta": Stripe's page saves a new card for the plan, which then pays the bill
+     * owed and every renewal (paying the bill alone keeps the old card on file for the next one;
+     * paw-miaw-backend `applyUpdatedCard`). False when there is no plan left to put a card on (the
+     * workspace is read again, so the plans show); an older server opens the web's page.
+     */
+    suspend fun updateCard(openURL: (String) -> Unit): Boolean {
+        return try {
+            val answer: PlanCardAnswer = API.post("/provider-subscriptions/stripe/card", mapOf("returnPath" to "/provider/billing"))
+            openURL(answer.url)
+            true
+        } catch (e: APIError) {
+            when {
+                e.code == "plan_missing" -> {
+                    Workspace.shared.load()
+                    false
+                }
+                e.status == 404 -> {
+                    openURL(billingURL())
+                    true
+                }
+                else -> throw e
+            }
+        }
+    }
+
+    /**
+     * "Revisar otra vez", and coming back to the app: Stripe is asked about the plan now, so a
+     * payment its webhook hasn't brought yet opens the business at once. Never fails: an older
+     * server, or Stripe being slow, only means the saved status is read after it.
+     */
+    suspend fun askStripe() {
+        try {
+            API.send("POST", "/provider-subscriptions/stripe/refresh")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The reload that follows reads what is saved.
+        }
+    }
+
+    /** A plan worth asking Stripe about on returning: paused, or a payment being retried. */
+    fun inTrouble(w: ProviderWorkspace?): Boolean {
+        val r = w?.let { of(it) } ?: return false
+        return r.fromServer && (r.locked || r.phase == "payment_retrying")
     }
 }

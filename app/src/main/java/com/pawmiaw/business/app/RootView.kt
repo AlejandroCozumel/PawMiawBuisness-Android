@@ -160,7 +160,11 @@ fun RootView() {
                 if (first) first = false else scope.launch {
                     session.revalidate()
                     // The plan may have paused or reopened while the app was away.
-                    if (session.phase is SessionStore.Phase.signedIn && workspace.phase == Workspace.Phase.ready) workspace.refresh()
+                    if (session.phase is SessionStore.Phase.signedIn && workspace.phase == Workspace.Phase.ready) {
+                        // A plan in trouble asks Stripe first (back from its page, a payment may be in).
+                        if (PlanAccess.inTrouble(workspace.current)) PlanAccess.askStripe()
+                        workspace.refresh()
+                    }
                 }
             }
         }
