@@ -202,22 +202,25 @@ private fun HomeContent() {
     HomeActionsHost(actions) {
         PageScroll(maxWidth = 1180.dp, refresh = { refresh() }) {
             if (current != null) {
-                if (current.setupCompletedAt == null) {
+                // The plan before the setup, as the gate. Read-only (an owner or admin looking at a
+                // paused business) shows the day; what would change it is refused by the server.
+                val paused = PlanAccess.of(current).locked && !workspace.inReadOnly
+                if (paused) {
+                    HomeWebNotice(
+                        systemImage = "lock",
+                        title = PlanAccess.lockedTitle(current) ?: HomeAccess.lockedTitle(current),
+                        message = PlanAccess.lockedText(current) ?: L("Provider tools are paused until billing is connected. Plans are chosen on the web."),
+                        actionTitle = L("Open the plan on the web"),
+                        path = "/provider/billing",
+                        tone = NoticeCard.Tone.warning,
+                    )
+                } else if (current.setupCompletedAt == null) {
                     HomeWebNotice(
                         systemImage = "wrench",
                         title = L("Finish setting up your workspace"),
                         message = L("Your business details, hours and services are set up on the web. Home opens here once they are done."),
                         actionTitle = L("Open setup on the web"),
                         path = "/provider",
-                    )
-                } else if (!HomeAccess.canUse(current)) {
-                    HomeWebNotice(
-                        systemImage = "lock",
-                        title = HomeAccess.lockedTitle(current),
-                        message = L("Provider tools are paused until billing is connected. Plans are chosen on the web."),
-                        actionTitle = L("Open the plan on the web"),
-                        path = "/provider/billing",
-                        tone = NoticeCard.Tone.warning,
                     )
                 } else if (!HomeModel.seesAnything(workspace)) {
                     EmptyState(
@@ -259,6 +262,8 @@ private fun ColumnScope.HomeContentBody(
 ) {
     val workspace = Workspace.shared
     val scope = rememberCoroutineScope()
+    // Before anything closes: the trial's last days, a payment retried, a plan ending or getting smaller.
+    PlanBanners(workspace = current)
     // A workspace set up before onboarding asked confirms its clock and money once.
     if (workspace.can(Permission.workspaceEdit)) {
         if (current.needsRegionConfirmation == true) {
@@ -310,18 +315,9 @@ object HomeHeaderDate {
     fun text(day: String?): String = HomeDayKey.long(day)
 }
 
-/** Whether the plan lets the business use its tools (web lib/provider-workspace-access.ts). */
+/** Whether the plan lets the business use its tools: the server's `access` (PlanAccess.kt), else the old rule. */
 object HomeAccess {
-    fun canUse(w: ProviderWorkspace): Boolean {
-        val status = w.billingStatus ?: return false
-        if (w.billingProvider == null) return false
-        return when (status) {
-            "active", "grace_period" -> true
-            "canceled" -> (DateText.parse(w.currentPeriodEndsAt) ?: Instant.MIN) > Instant.now()
-            "trialing" -> (DateText.parse(w.trialEndsAt) ?: Instant.MIN) > Instant.now()
-            else -> false
-        }
-    }
+    fun canUse(w: ProviderWorkspace): Boolean = PlanAccess.of(w).open
 
     fun lockedTitle(w: ProviderWorkspace): String =
         if (w.billingStatus == "trialing") L("Trial ended") else L("Activation needed")

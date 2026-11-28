@@ -636,6 +636,8 @@ fun ConfirmSheet(
     confirmHint: String? = null,
     /** One line under the action saying what it does (the footer stacks for it). */
     confirmNote: String? = null,
+    /** Told what is typed for `confirmWord`, for a server that checks the words itself. */
+    onTypedChange: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     action: suspend (String?) -> Unit,
 ) {
@@ -694,7 +696,10 @@ fun ConfirmSheet(
                 if (confirmHint != null) Text(confirmHint, style = Theme.text(14), color = Theme.inkSoft)
                 BasicTextField(
                     value = typed,
-                    onValueChange = { typed = it },
+                    onValueChange = {
+                        typed = it
+                        onTypedChange?.invoke(it)
+                    },
                     modifier = Modifier.fillMaxWidth().fieldChrome(),
                     textStyle = Theme.bodyFont.copy(color = Theme.inkStrong),
                     singleLine = true,

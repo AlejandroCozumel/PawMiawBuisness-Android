@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -154,7 +157,11 @@ fun RootView() {
         var first = true
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) {
-                if (first) first = false else scope.launch { session.revalidate() }
+                if (first) first = false else scope.launch {
+                    session.revalidate()
+                    // The plan may have paused or reopened while the app was away.
+                    if (session.phase is SessionStore.Phase.signedIn && workspace.phase == Workspace.Phase.ready) workspace.refresh()
+                }
             }
         }
         lifecycle.addObserver(observer)
@@ -210,21 +217,42 @@ fun WorkspaceGate(modifier: Modifier = Modifier) {
             }
             Workspace.Phase.ready -> {
                 val current = workspace.current
-                if (current != null && (current.setupCompletedAt == null || !HomeAccess.canUse(current))) {
-                    // As on the web: a business whose setup or plan isn't done opens no tools, only what to do next.
-                    WorkspaceLockedView(workspace = current)
-                } else {
-                    AppShell()
+                when {
+                    current == null -> AppShell()
+                    // As on the web: the plan first. A paused business opens no tools, only who can fix it and how
+                    // (owners and admins may choose to look around read-only).
+                    PlanAccess.of(current).locked && !workspace.inReadOnly -> PlanLockedView(workspace = current)
+                    // Then the setup: until it is done, only what to do next.
+                    current.setupCompletedAt == null -> WorkspaceLockedView(workspace = current)
+                    workspace.inReadOnly -> Column(Modifier.fillMaxSize()) {
+                        PlanReadOnlyStrip(workspace = current)
+                        Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars)) { AppShell() }
+                    }
+                    else -> AppShell()
                 }
             }
         }
     }
     LaunchedEffect(Unit) { if (workspace.phase == Workspace.Phase.idle) workspace.load() }
+    // A request refused with `workspace_locked` while the app thought the plan open: read it again
+    // so the gate shows (once every few seconds; never while the pause is already shown).
+    LaunchedEffect(Unit) {
+        var last = 0L
+        AppEvents.workspaceLocked.collect {
+            val current = workspace.current ?: return@collect
+            if (PlanAccess.of(current).locked) return@collect
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - last < 5_000) return@collect
+            last = now
+            launch { workspace.refresh() }
+        }
+    }
 }
 
 /**
- * The whole workspace while its setup or plan isn't done (web: the shell shows
- * `ProviderActivationPanel` in place of every page). Plans and setup are on the web.
+ * The whole workspace while its setup isn't done (web: the shell shows
+ * `ProviderActivationPanel` in place of every page). Setup is on the web. A paused plan is
+ * checked first and has its own screen (PlanViews.kt `PlanLockedView`).
  */
 @Composable
 fun WorkspaceLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) {

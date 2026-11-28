@@ -52,6 +52,11 @@ data class ProviderWorkspace(
     val country: String? = null,
     val clientLanguage: String? = null,
     val offersHomeVisits: Boolean? = null,
+    /** Open or locked, and why (PlanAccess.kt); missing from an older server. */
+    val access: WorkspaceAccessInfo? = null,
+    /** A smaller plan the owner booked for the period end, and when it starts. */
+    val planPending: String? = null,
+    val planPendingAt: String? = null,
 ) {
     val id: String get() = clinicId
 }
@@ -119,6 +124,9 @@ class Workspace private constructor() {
         private set
     var currency: String by mutableStateOf("MXN")
         private set
+    /** The paused business an owner or admin chose to look at read-only ("Verlo en solo lectura"). */
+    var readOnlyClinicId: String? by mutableStateOf(null)
+        private set
     /** Bumped whenever the business or the place changes: screens reload on it. */
     var scopeVersion: Int by mutableIntStateOf(0)
         private set
@@ -160,6 +168,16 @@ class Workspace private constructor() {
     }
 
     val offersHomeVisits: Boolean get() = current?.offersHomeVisits ?: false
+    /** The plan is paused and this owner or admin is looking around read-only (writes are refused). */
+    val inReadOnly: Boolean
+        get() {
+            val w = current ?: return false
+            return readOnlyClinicId == w.clinicId && PlanAccess.offersReadOnly(w)
+        }
+
+    fun enterReadOnly() {
+        readOnlyClinicId = current?.clinicId
+    }
     /** Setup essentials not finished: the server refuses money, invitations and bookings. */
     val inSetup: Boolean get() = current != null && current?.setupCompletedAt == null
 
@@ -249,7 +267,11 @@ class Workspace private constructor() {
         val id = current?.clinicId ?: return
         runCatching { API.get<List<ProviderWorkspace>>("/provider-workspaces") }.getOrNull()?.let { list ->
             workspaces = list
-            list.firstOrNull { it.clinicId == id }?.let { current = it }
+            list.firstOrNull { it.clinicId == id }?.let {
+                current = it
+                // Open again: a later pause shows its screen first, not straight read-only.
+                if (PlanAccess.of(it).open) readOnlyClinicId = null
+            }
         }
         loadLocations()
     }
@@ -271,6 +293,7 @@ class Workspace private constructor() {
     }
 
     private suspend fun enter(workspace: ProviderWorkspace) {
+        if (readOnlyClinicId != workspace.clinicId || PlanAccess.of(workspace).open) readOnlyClinicId = null
         current = workspace
         storedLocationId = AppContext.defaults.getString(locationKey(workspace.clinicId), null)
         loadLocations()
@@ -288,6 +311,7 @@ class Workspace private constructor() {
         current = null
         locationsResponse = null
         storedLocationId = null
+        readOnlyClinicId = null
         phase = Phase.idle
     }
 }

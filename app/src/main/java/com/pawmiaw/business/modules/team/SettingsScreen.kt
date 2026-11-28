@@ -200,12 +200,8 @@ private object TeamSettingsAccess {
         workspace.can(Permission.workspaceEdit) || workspace.isOwnerOrAdmin
 
     fun planLine(current: ProviderWorkspace): String {
-        val plan: String? = when (current.plan) {
-            "basic" -> "Basic"
-            "pro" -> "Pro"
-            "enterprise" -> "Enterprise"
-            else -> null
-        }
+        // The names the plans page uses (Billing): Starter, Business, Clínica.
+        val plan: String? = PlanAccess.planName(current.plan)
         val status = when (current.billingStatus) {
             "trialing" -> L("Trial")
             "active" -> L("Active")

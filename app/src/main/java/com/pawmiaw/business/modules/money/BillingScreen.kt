@@ -112,7 +112,7 @@ private data class CashPlanInfo(
 private data class CashPlanStatus(val label: String, val state: ProviderState, val short: String, val meaning: String)
 
 /** The notice when the plan needs someone. */
-private data class CashPlanNotice(val tone: NoticeCard.Tone, val title: String, val body: String, val action: String?)
+private data class CashPlanNotice(val tone: NoticeCard.Tone, val title: String, val body: String, val action: String?, val payNow: Boolean = false)
 
 /** What the page knows about billing, read by its cards (iOS: the screen's state and computed properties). */
 private class CashBillingContext(
@@ -245,6 +245,9 @@ private fun BillingContent(w: ProviderWorkspace, ctx: CashBillingContext) {
     val workspace = Workspace.shared
     val plan = CashPlanInfo.of(w.plan)
     val status = billingStatusMeta(w.billingStatus)
+    val openURL = rememberOpenURL()
+    val scope = rememberCoroutineScope()
+    var paying by remember { mutableStateOf(false) }
     BillingHeader(w, plan, status, ctx)
     billingNotice(w, ctx)?.let { notice ->
         NoticeCard(
@@ -252,7 +255,40 @@ private fun BillingContent(w: ProviderWorkspace, ctx: CashBillingContext) {
             title = notice.title,
             message = notice.body,
             actionTitle = if (ctx.canManage) notice.action else null,
-            action = if (ctx.canManage && notice.action != null) ctx.openWeb else null,
+            isWorking = paying,
+            action = if (ctx.canManage && notice.action != null) {
+                if (notice.payNow) {
+                    {
+                        if (!paying) {
+                            paying = true
+                            scope.launch {
+                                try {
+                                    PlanAccess.payNow(openURL)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Toast.error(e)
+                                } finally {
+                                    paying = false
+                                }
+                            }
+                        }
+                    }
+                } else ctx.openWeb
+            } else null,
+        )
+    }
+    // A smaller plan booked for the period end (PUT /provider-subscriptions/plan): it changes on its day.
+    val pendingPlan = w.planPending?.let { CashPlanInfo.of(it)?.name ?: PlanAccess.planName(it) }
+    if (pendingPlan != null) {
+        val at = w.planPendingAt
+        NoticeCard(
+            tone = NoticeCard.Tone.info,
+            title = L("A plan change is booked"),
+            message = if (at != null) LF("On %1\$@ the workspace moves to %2\$@. Until then everything stays as it is.", billingLongDate(at), pendingPlan)
+            else LF("At the end of the period the workspace moves to %@. Until then everything stays as it is.", pendingPlan),
+            actionTitle = if (ctx.canManage) L("Review@plan") else null,
+            action = if (ctx.canManage) ctx.openWeb else null,
         )
     }
     NoticeCard(
@@ -854,8 +890,8 @@ private fun billingNextEvent(w: ProviderWorkspace, ctx: CashBillingContext): Tri
 private fun billingTrialHint(w: ProviderWorkspace): String? {
     if (w.billingStatus != "trialing") return null
     val end = DateText.parse(w.trialEndsAt) ?: return null
-    val zone = Workspace.shared.timeZone
-    val days = max(0, ChronoUnit.DAYS.between(LocalDate.now(zone), end.atZone(zone).toLocalDate()).toInt())
+    // Counted up: the trial's last day reads 1 day left, never 0.
+    val days = PlanAccess.daysLeft(end)
     return LP(days, "%d day left", "%d days left")
 }
 
@@ -914,7 +950,54 @@ private fun billingReceiptState(status: String): ProviderState = when (status) {
     else -> ProviderState.closed
 }
 
-private fun billingNotice(w: ProviderWorkspace, ctx: CashBillingContext): CashPlanNotice? = when (w.billingStatus) {
+/** The notice from the server's `access` (PlanAccess.kt); null to fall back to the billing status. */
+private fun billingAccessNotice(w: ProviderWorkspace, ctx: CashBillingContext): CashPlanNotice? {
+    val r = PlanAccess.of(w)
+    if (!r.fromServer) return null
+    if (r.locked) {
+        if (!ctx.canManage) return CashPlanNotice(NoticeCard.Tone.warning, PlanAccess.pausedTitle(w), PlanAccess.pausedText(w, null), null)
+        val title = PlanAccess.lockedTitle(w) ?: return null
+        val text = PlanAccess.lockedText(w) ?: return null
+        val pays = PlanAccess.paysNow(w) && ctx.onStripe
+        return CashPlanNotice(NoticeCard.Tone.warning, title, text, if (pays) L("Pay now") else L("Choose a plan"), payNow = pays)
+    }
+    return when (r.phase) {
+        "payment_retrying" -> {
+            if (ctx.store) return null
+            val until = r.until?.let { PlanAccess.longDate(it) }
+            CashPlanNotice(
+                NoticeCard.Tone.warning,
+                L("The last payment didn’t go through"),
+                if (until == null) {
+                    if (ctx.canManage) L("The workspace stays open while Stripe tries again. Update the card so your team keeps access.")
+                    else L("The workspace stays open while Stripe tries again. Ask the workspace owner to update the card.")
+                } else if (ctx.canManage) LF("The workspace stays open until %@ while Stripe tries again. Pay now so your team keeps access.", until)
+                else LF("The workspace stays open until %@ while Stripe tries again. Ask the workspace owner to update the card.", until),
+                if (ctx.onStripe) L("Pay now") else null,
+                payNow = ctx.onStripe,
+            )
+        }
+        "cancel_pending" -> CashPlanNotice(
+            NoticeCard.Tone.warning,
+            r.until?.let { LF("Your plan ends on %@", PlanAccess.longDate(it)) } ?: L("This plan won’t renew"),
+            if (ctx.canManage) L("It won’t renew. Until then everything stays open; after that the workspace closes, and nothing is deleted. Changed your mind? Keep your plan and it renews as before.")
+            else L("It won’t renew. Until then everything stays open; after that the workspace closes, and nothing is deleted. Only the workspace owner can keep the plan."),
+            if (ctx.onStripe) L("Keep my plan") else null,
+        )
+        "active" -> null
+        else -> billingStatusNotice(w, ctx)
+    }
+}
+
+private fun billingNotice(w: ProviderWorkspace, ctx: CashBillingContext): CashPlanNotice? {
+    val r = PlanAccess.of(w)
+    if (!r.fromServer) return billingStatusNotice(w, ctx)
+    // Before a first plan the server's reason is `never_paid`: the "no plan yet" words.
+    if (r.locked && r.reason == "never_paid") return billingStatusNotice(w, ctx)
+    return billingAccessNotice(w, ctx) ?: if (r.locked) billingStatusNotice(w, ctx) else null
+}
+
+private fun billingStatusNotice(w: ProviderWorkspace, ctx: CashBillingContext): CashPlanNotice? = when (w.billingStatus) {
     null -> CashPlanNotice(
         NoticeCard.Tone.info,
         L("This workspace has no plan yet"),

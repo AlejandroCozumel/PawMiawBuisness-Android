@@ -93,6 +93,7 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
     var accessOpen by remember { mutableStateOf(false) }
     var suspendOpen by remember { mutableStateOf(false) }
     var removeOpen by remember { mutableStateOf(false) }
+    var ownerOpen by remember { mutableStateOf(false) }
     var reactivating by remember { mutableStateOf(false) }
     var removed by remember { mutableStateOf(false) }
     /** "See them in the Schedule" from a sheet: the sheet closes, then the Schedule opens with this person. */
@@ -377,6 +378,10 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
                     TeamMemberOlfatoCard(memberId = current.id, isSelf = current.isMe, name = current.shownName, seesTeam = TeamOlfatoAccess.seesTeam(workspace))
                 }
 
+                // The owner hands the business to an active admin (POST …/make-owner): they swap roles.
+                if (workspace.role == WorkspaceRole.owner && current.roleKey == "admin" && !current.isMe && !suspended) {
+                    MakeOwnerCard(name = current.shownName, onMakeOwner = { ownerOpen = true })
+                }
                 if (canPause) {
                     OnTheTeam(suspended = suspended, onSuspend = { suspendOpen = true }, onRemove = { removeOpen = true })
                 } else if (current.isMe) {
@@ -433,6 +438,31 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
                         ))
                         BookedNotice(kind = "suspend")
                     }
+                }
+            }
+            if (ownerOpen) {
+                val business = workspace.current?.name ?: ""
+                var typed by remember { mutableStateOf("") }
+                AppSheet(onDismissRequest = { ownerOpen = false }) {
+                    ConfirmSheet(
+                        title = LF("Make %@ the owner?", current.shownName),
+                        message = LF("A business has one owner. %1\$@ takes over %2\$@, its plan and its billing, and you become an admin. Only the new owner can give it back.", current.shownName, business),
+                        confirmTitle = L("Make owner"),
+                        destructive = true,
+                        icon = "crown",
+                        confirmWord = business,
+                        confirmHint = L("Type the business name to confirm."),
+                        onTypedChange = { typed = it },
+                        action = {
+                            val clinic = clinicId ?: return@ConfirmSheet
+                            // A refusal (400 confirm_name / admin_required, 409) keeps the sheet open with the server's words.
+                            API.send("POST", "/provider-workspaces/$clinic/members/${current.id}/make-owner", mapOf("confirmName" to typed.trim()))
+                            Toast.show(LF("%@ is now the owner.", current.shownName))
+                            Workspace.shared.refresh()
+                            load()
+                            announceDataChanged()
+                        },
+                    )
                 }
             }
             if (removeOpen) {
@@ -606,6 +636,24 @@ private fun SuspendedNotice(
         }
         if (canPause) {
             PMButton(L("Reactivate"), systemImage = "circle-play", isWorking = reactivating, action = onReactivate)
+        }
+    }
+}
+
+/** The owner's hand-over to this admin: "Hacer dueño". */
+@Composable
+private fun MakeOwnerCard(name: String, onMakeOwner: () -> Unit) {
+    val shape = RoundedCornerShape(Theme.cardRadius)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .cardShadow(shape)
+            .background(Theme.surface, shape)
+            .clip(shape)
+            .border(1.dp, Theme.borderSoft, shape),
+    ) {
+        TeamAction(LF("Make %@ the owner", name), L("For when someone else takes over the business. You become an admin; they get the plan and the billing, and you are both told.")) {
+            PMButton(L("Make owner"), systemImage = "crown", variant = ButtonVariant.outline, size = ButtonSize.compact, action = onMakeOwner)
         }
     }
 }

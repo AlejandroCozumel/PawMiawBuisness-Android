@@ -36,7 +36,12 @@ object AppEvents {
     /** Something changed that other screens show: reload (iOS `.pawMiawDataChanged`). */
     val dataChanged: SharedFlow<Unit> = _dataChanged
 
+    private val _workspaceLocked = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    /** A request was refused with `code: "workspace_locked"`: the plan paused, read the workspace again. */
+    val workspaceLocked: SharedFlow<Unit> = _workspaceLocked
+
     fun postSessionMayHaveExpired() { _sessionMayHaveExpired.tryEmit(Unit) }
+    fun postWorkspaceLocked() { _workspaceLocked.tryEmit(Unit) }
     fun postDataChanged() { _dataChanged.tryEmit(Unit) }
 }
 

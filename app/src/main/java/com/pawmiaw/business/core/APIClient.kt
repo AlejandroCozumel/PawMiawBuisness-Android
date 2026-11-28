@@ -233,7 +233,10 @@ object API {
         response.close()
         if (status !in 200..299) {
             if (status == 401 && SessionToken.current != null) AppEvents.postSessionMayHaveExpired()
-            throw errorFrom(bytes, status)
+            val error = errorFrom(bytes, status)
+            // The plan paused while the app thought it open: the gate reads the workspace again.
+            if (error.code == "workspace_locked") AppEvents.postWorkspaceLocked()
+            throw error
         }
         return bytes
     }
