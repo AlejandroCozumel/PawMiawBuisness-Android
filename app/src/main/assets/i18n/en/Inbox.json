@@ -19,5 +19,7 @@
  "Team@area": "Team",
  "Unread@stat": "Unread",
  "Urgent@notification": "Urgent",
- "in %d min@notification": "in %d min"
+ "in %d min@notification": "in %d min",
+ "p. %d@source": "p. %d",
+ "page %d@source": "page %d"
 }

@@ -219,11 +219,15 @@ fun WorkspaceGate(modifier: Modifier = Modifier) {
                 val current = workspace.current
                 when {
                     current == null -> AppShell()
-                    // As on the web: the plan first. A paused business opens no tools, only who can fix it and how
-                    // (owners and admins may choose to look around read-only).
-                    PlanAccess.of(current).locked && !workspace.inReadOnly -> PlanLockedView(workspace = current)
-                    // Then the setup: until it is done, only what to do next.
-                    current.setupCompletedAt == null -> WorkspaceLockedView(workspace = current)
+                    // As on the web: the plan first, then setup. A business that never paid shows whoever
+                    // manages the plan the plans; a paused one opens no tools, only who can fix it and how
+                    // (owners and admins may choose to look around read-only); once paid, the setup steps.
+                    PlanAccess.of(current).locked && !workspace.inReadOnly -> {
+                        val reading = PlanAccess.of(current)
+                        if (reading.fromServer && reading.reason == "never_paid" && PlanAccess.managesPlan(current)) OnboardPlansScreen(workspace = current)
+                        else PlanLockedView(workspace = current)
+                    }
+                    !PlanAccess.of(current).locked && current.setupCompletedAt == null -> OnboardSetupView(workspace = current)
                     workspace.inReadOnly -> Column(Modifier.fillMaxSize()) {
                         PlanReadOnlyStrip(workspace = current)
                         Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars)) { AppShell() }
@@ -245,60 +249,6 @@ fun WorkspaceGate(modifier: Modifier = Modifier) {
             if (now - last < 5_000) return@collect
             last = now
             launch { workspace.refresh() }
-        }
-    }
-}
-
-/**
- * The whole workspace while its setup isn't done (web: the shell shows
- * `ProviderActivationPanel` in place of every page). Setup is on the web. A paused plan is
- * checked first and has its own screen (PlanViews.kt `PlanLockedView`).
- */
-@Composable
-fun WorkspaceLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) {
-    val store = Workspace.shared
-    val session = SessionStore.shared
-    val openURL = rememberOpenURL()
-    val scope = rememberCoroutineScope()
-    val needsSetup = workspace.setupCompletedAt == null
-
-    Box(modifier.fillMaxSize().background(Theme.canvas).statusBarsPadding()) {
-        PageScroll(refresh = { store.load() }) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                val painter = painterResource(R.drawable.wordmark)
-                val size = painter.intrinsicSize
-                val ratio = if (size.isSpecified && size.height > 0f) size.width / size.height else 4f
-                Image(painter, contentDescription = "PawMiaw", contentScale = ContentScale.Fit, modifier = Modifier.height(28.dp).aspectRatio(ratio))
-            }
-            Card(padding = 20.dp) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(icon = if (needsSetup) "wrench" else "lock", accent = Theme.blue, size = 44.dp)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            if (needsSetup) L("Finish setting up your workspace") else HomeAccess.lockedTitle(workspace),
-                            style = Theme.heading(22),
-                            color = Theme.inkStrong,
-                        )
-                        Text(workspace.name, style = Theme.text(14, FontWeight.Medium), color = Theme.inkSoft)
-                    }
-                }
-                Text(
-                    if (needsSetup) L("Your business details, hours and services are set up on the web. Home opens here once they are done.")
-                    else L("Provider tools are paused until billing is connected. Plans are chosen on the web."),
-                    style = Theme.text(15),
-                    color = Theme.inkSoft,
-                )
-                PMButton(
-                    if (needsSetup) L("Open setup on the web") else L("Open the plan on the web"),
-                    systemImage = "external-link",
-                    fullWidth = true,
-                ) { openURL(APIConfig.webURL(if (needsSetup) "provider" else "provider/billing").toString()) }
-                PMButton(L("I already did: check again"), variant = ButtonVariant.outline, fullWidth = true) { scope.launch { store.load() } }
-            }
-            if (store.workspaces.size > 1) {
-                PMButton(L("Choose another business"), systemImage = "arrow-left-right", variant = ButtonVariant.outline, fullWidth = true) { store.leaveToChooser() }
-            }
-            PMButton(L("Sign out"), systemImage = "log-out", variant = ButtonVariant.outline, fullWidth = true) { scope.launch { session.signOut() } }
         }
     }
 }

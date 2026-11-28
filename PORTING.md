@@ -145,6 +145,14 @@ gesture, the booking sheet (steps, folding client picker, two-button footer), th
 Known differences on purpose (platform): Google Maps first in map links; Material date/time pickers inside
 the app's sheet; CameraX + ML Kit for barcodes; Canvas charts where iOS uses Swift Charts.
 
+Plans and setup (iOS bed2c2a): a business that never paid shows whoever manages the plan the plans
+(`onboarding/PlansScreen.kt`, placeholder USD prices in `workspace/PlanCatalog.kt`); the paused screen's
+"Choose a plan", the read-only strip and "Create my business" open them as a sheet. The purchase is still
+the web's Stripe checkout (`PlanPurchase.start`, the one place Google Play Billing / RevenueCat goes later).
+Once paid, setup's four steps run natively (`onboarding/Setup*.kt`) on the same `/provider-setup` endpoints
+as the web. Not in it yet (as on iOS): closed days, several stay spaces, the Olfato card, joining a team
+from the app.
+
 Known gaps to look at next:
 - ⌘K opens search on iOS with a keyboard; not on Android.
 - The soft keyboard's search key doesn't submit `SearchField` (no submit hook in the kit yet).

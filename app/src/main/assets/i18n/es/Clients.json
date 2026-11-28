@@ -85,6 +85,7 @@
  "%d not sent": "%d sin enviar",
  "%d notes are waiting to be signed.": "%d notas esperan firma.",
  "%d older entries were left out because this chart is longer than one summary can read. The History has everything.": "%d entradas más antiguas se omitieron porque este expediente es más largo de lo que puede leer un resumen. La Historia lo tiene todo.",
+ "%d open bill": "%d cuenta pendiente",
  "%d open bills": "%d cuentas pendientes",
  "%d open reminders are closed.": "Se cierran %d recordatorios abiertos.",
  "%d overdue": "%d vencido",

@@ -15,5 +15,10 @@
  "Record@one": "Record",
  "Remove %@@file": "Remove %@",
  "Signed@plural": "Signed",
- "Until %@@day": "Until %@"
+ "Until %@@day": "Until %@",
+ "not signed@signature": "not signed",
+ "revoked@signature": "revoked",
+ "valid@signature": "valid",
+ "voided@signature": "voided",
+ "waiting for the signature@signature": "waiting for the signature"
 }

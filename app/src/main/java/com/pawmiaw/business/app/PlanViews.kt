@@ -83,6 +83,7 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
     // Before a first plan, or a server that doesn't say why: today's words.
     val legacy = title == null || text == null
     var ownerName by remember(workspace.clinicId) { mutableStateOf<String?>(null) }
+    var choosingPlan by remember { mutableStateOf(false) }
 
     if (!manages) {
         // The owner's name, when the server still lets this person read the team.
@@ -132,10 +133,13 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
                     } else {
                         PMButton(
                             PlanAccess.primaryTitle(workspace),
-                            systemImage = if (PlanAccess.paysNow(workspace)) "credit-card" else "external-link",
+                            systemImage = if (PlanAccess.paysNow(workspace)) "credit-card" else "sparkles",
                             fullWidth = true,
                             isWorking = working,
-                        ) { perform { PlanAccess.primaryAction(workspace, openURL) } }
+                        ) {
+                            // Paying what is owed is Stripe's page; choosing a plan is the plans, in the app (OnboardPlansScreen).
+                            if (PlanAccess.paysNow(workspace)) perform { PlanAccess.payNow(openURL) } else choosingPlan = true
+                        }
                     }
                 }
                 if (PlanAccess.offersReadOnly(workspace)) {
@@ -150,6 +154,11 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
             PMButton(L("Sign out"), systemImage = "log-out", variant = ButtonVariant.outline, fullWidth = true) { scope.launch { session.signOut() } }
         }
     }
+    if (choosingPlan) {
+        AppSheet(onDismissRequest = { choosingPlan = false }) {
+            OnboardPlansScreen(workspace = workspace, modifier = Modifier.sheetPresentation(setOf(PresentationDetent.large))) { choosingPlan = false }
+        }
+    }
 }
 
 /** Over the whole app while an owner or admin looks at a paused business: "{business} está en pausa · solo lectura". */
@@ -157,6 +166,12 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
 fun PlanReadOnlyStrip(workspace: ProviderWorkspace, modifier: Modifier = Modifier) {
     val openURL = rememberOpenURL()
     val (working, perform) = rememberPlanAction()
+    var choosingPlan by remember { mutableStateOf(false) }
+    if (choosingPlan) {
+        AppSheet(onDismissRequest = { choosingPlan = false }) {
+            OnboardPlansScreen(workspace = workspace, modifier = Modifier.sheetPresentation(setOf(PresentationDetent.large))) { choosingPlan = false }
+        }
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -176,7 +191,7 @@ fun PlanReadOnlyStrip(workspace: ProviderWorkspace, modifier: Modifier = Modifie
         )
         if (PlanAccess.managesPlan(workspace)) {
             PMButton(PlanAccess.primaryTitle(workspace), variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = working) {
-                perform { PlanAccess.primaryAction(workspace, openURL) }
+                if (PlanAccess.paysNow(workspace)) perform { PlanAccess.payNow(openURL) } else choosingPlan = true
             }
         }
     }
