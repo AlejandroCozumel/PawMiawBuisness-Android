@@ -132,7 +132,7 @@ private class ClientsDirectoryModel(
     val needle: String get() = search.trim()
     val patientQuickFiltered: Boolean get() = lastVisit != null || vaccinesOverdue || linked != null || archivedPets
     val patientFiltered: Boolean get() = patientQuickFiltered || species != null
-    val noClientsYet: Boolean get() = summary?.clients == 0
+    val noClientsYet: Boolean get() = workspace.businessHasNoClients(summary?.clients)
 
     // MARK: Filters
 
@@ -880,7 +880,7 @@ private fun ClientsPatientRowView(pet: ClientsPatientRow, open: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                 Row(
-                    Modifier.plainButton { nav.push(ProviderRoute.client(pet.client.id)) },
+                    if (Workspace.shared.linksToClients) Modifier.plainButton { nav.push(ProviderRoute.client(pet.client.id)) } else Modifier,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

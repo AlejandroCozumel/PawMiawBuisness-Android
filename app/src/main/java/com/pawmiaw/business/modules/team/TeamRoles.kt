@@ -21,15 +21,23 @@ import kotlin.math.roundToInt
 //
 
 object TeamRole {
-    val all = listOf("owner", "admin", "vet", "support_staff", "receptionist")
+    val all = listOf("owner", "admin", "vet", "support_staff", "care_staff", "receptionist")
     /** Roles someone can be invited as or moved to: the owner is only the workspace's creator. */
-    val assignable = listOf("admin", "vet", "support_staff", "receptionist")
+    private val assignable = listOf("admin", "vet", "support_staff", "care_staff", "receptionist")
+
+    /** The care role and each person's patient history came together: a server that lists the role has both. */
+    fun hasCareRole(roles: List<TeamRolePermissions>?): Boolean = roles?.any { it.role == "care_staff" } ?: false
+
+    /** The ones to choose from (and the one they have, whatever the server lists). */
+    fun choices(roles: List<TeamRolePermissions>?, current: String? = null): List<String> =
+        assignable.filter { it != "care_staff" || hasCareRole(roles) || current == it }
 
     fun label(role: String?): String = when (role) {
         "owner" -> L("Owner")
         "admin" -> L("Admin")
         "vet" -> L("Vet")
         "support_staff" -> L("Support staff")
+        "care_staff" -> L("Grooming, walking and care")
         "receptionist" -> L("Receptionist")
         else -> L("Member")
     }
@@ -39,6 +47,7 @@ object TeamRole {
         "admin" -> L("Runs the place: the team, money, settings and every visit. Only the owner changes the plan.")
         "vet" -> L("Clinical work: their own visits and clients, writing and signing records, starting the bills.")
         "support_staff" -> L("Keeps the day moving: check-ins, visits for anyone, drafts of notes for a vet to sign, the desk.")
+        "care_staff" -> L("Takes their own visits and sees the allergies, behaviour and care of the pets given to them. Doesn’t see clinical records.")
         "receptionist" -> L("The front desk: books for anyone, checks pets in, charges, runs the register and stays. No medical records.")
         else -> ""
     }
@@ -49,6 +58,7 @@ object TeamRole {
         "admin" -> "shield-check"
         "vet" -> "stethoscope"
         "support_staff" -> "heart-handshake"
+        "care_staff" -> "paw-print"
         "receptionist" -> "headset"
         else -> "user-round"
     }
@@ -59,6 +69,7 @@ object TeamRole {
         "admin" -> Hue.sky
         "vet" -> Hue.mint
         "support_staff" -> Hue.peach
+        "care_staff" -> Hue.teal
         "receptionist" -> Hue.lavender
         else -> Hue.grey
     }
@@ -135,7 +146,7 @@ object TeamPermissions {
             p("records.view", "See records", "See medical records and each pet’s history."),
             p("records.create", "Write records", "Add new medical records."),
             p("records.edit", "Change records", "Change records already written."),
-            p("records.assign_self", "Their own records", "See and write the records assigned to them. With only this, they see no one else’s records."),
+            p("records.assign_self", "Their own records", "See and write the records assigned to them. With only this, their Records list shows only their own."),
             p("records.assign_anyone", "Every record", "See every record and assign them to anyone on the team."),
             p("records.approve", "Sign records and prescriptions", "Sign records and prescriptions, and approve a draft someone else wrote."),
         )),
@@ -222,7 +233,7 @@ object TeamPermissions {
         // (view, own, anyone, text)
         val scopes = listOf(
             listOf("clients.view", "clients.assign_self", "clients.assign_anyone", "Sees only their own clients"),
-            listOf("records.view", "records.assign_self", "records.assign_anyone", "Sees only their own records"),
+            listOf("records.view", "records.assign_self", "records.assign_anyone", "Their Records list shows only their own"),
             listOf("followups.view", "followups.assign_self", "followups.assign_anyone", "Sees only their own follow-ups"),
             listOf("appointments.create", "appointments.assign_self", "appointments.assign_anyone", "Books visits only for themselves"),
         )

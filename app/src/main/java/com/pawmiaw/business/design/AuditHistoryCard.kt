@@ -297,6 +297,8 @@ fun AuditHistoryCard(
     /** A pet's history: who asked Olfato AI about it joins the changes by time. */
     olfatoPet: Pair<String, String>? = null,
 ) {
+    // The server keeps the changes from the care role: there would never be any.
+    if (Workspace.shared.onlyOwnCare) return
     var open by remember { mutableStateOf(false) }
     var audit by remember { mutableStateOf<List<AuditEntry>>(emptyList()) }
     var auditTotal by remember { mutableStateOf(0) }

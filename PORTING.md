@@ -150,11 +150,160 @@ Plans and setup (iOS bed2c2a): a business that never paid shows whoever manages 
 "Choose a plan", the read-only strip and "Create my business" open them as a sheet. The purchase is still
 the web's Stripe checkout (`PlanPurchase.start`, the one place Google Play Billing / RevenueCat goes later).
 Once paid, setup's four steps run natively (`onboarding/Setup*.kt`) on the same `/provider-setup` endpoints
-as the web. Not in it yet (as on iOS): closed days, several stay spaces, the Olfato card, joining a team
-from the app.
+as the web. Not in it yet (as on iOS): closed days, several stay spaces, the Olfato card.
+
+Team invitations sent to the account are joined from the app (`WorkspaceInvitations`, in
+`auth/WorkspaceChooserView.kt`): with no business yet, in the chooser, and from the account menu.
+
+What opens another business (`Workspace.load`, `choose`, `openJoinedBusiness`) runs in `Workspace`'s own
+scope, as iOS's `Task { }`: it takes away the screen that asked, and with it that screen's
+`rememberCoroutineScope()`. What the screen says afterwards goes in `Workspace.shared.launch { }`.
+
+Unsaved changes (Availability, Settings): anything that changes section, location or business runs
+inside `LocalLeaveTeamEditor.current { … }`, which asks first. The shell asks over any open sheet, so
+iOS's `TeamLeaveInSheet` isn't needed here.
+
+An optional value in a request body: Swift's `body["x"] = nil` leaves the key out, Kotlin's sends
+`null`. Where the server takes a value or nothing (`locationId`), write `x?.let { body["x"] = it }`.
+
+Amounts: `Money.read` is the web's one reader (`src/lib/money-input.ts`), tested with the web's own
+cases. Text that can't be read ("45.000") gives no cents, shows its sentence, and stops whatever
+saves: `ProviderModal` does it for its boxes; a page, or a sheet's own button, provides its own
+`LocalUnreadableAmounts` and calls `stop()` (setup, the counter's discount, opening a register).
+
+A visit's note (`SchedNoteDraft.kt`) is kept on the phone (`noBackupFilesDir`) until the server has
+exactly that text. Its saves run in `SchedNoteDraft.saves`, not the page's scope, and only while
+the person who wrote it is signed in; signing out clears the folder.
+
+`EdgeRow` on a phone (29 Nov 2026): the time and the state pill on their own line. Every row's
+content is an `EdgeRowBody`: the picture beside its two lines only, then the facts and the step from
+the edge; a wide screen keeps its columns. With no facts or no step, draw nothing there: an empty
+`Row` or `FlowLayout` still takes a gap (`HomeRowsChips` draws nothing without chips).
+
+Signed out (29 Nov 2026): `auth/SignInView.kt` (the steps and what they do), `auth/AuthViews.kt` (what
+they are made of), `auth/SocialSignIn.kt` and `auth/AppleSignIn.kt`. Sign in, sign up, the six-digit code
+and asking for a new password are in the app; the new password itself is chosen from the emailed link.
+Every step has the same header and opens at the top of the page. `AuthModel` is a ViewModel, so a change
+of language (which redraws every screen) keeps the step and what is typed; it is never saved to disk.
+The password is one field, hidden with `PasswordVisualTransformation`: never swap fields, and never
+another kind of transformation (Compose marks the field a password, and hides its words from what reads
+the screen, only for that one).
+
+A pet's history from a visit, a stay or the hospital (`PetHistoryButton`, and the pet's photo in the
+visit's and hospital's header) is the chart only to read: `ProviderRoute.petHistory` →
+`PetHistoryScreen`, which turns on `LocalChartReading` (iOS `chartReading`). Anything new on the chart
+that writes or leads to another page asks it; only prescriptions and hospital stays open theirs.
+`RouteView` turns it off for every page, so a chart opened any other way is the normal one. A consent
+there has no PDF button, because the server may have to seal and store the PDF to send it. An incident
+shows its details in place. The brief still asks for itself on opening, as on the normal chart.
+
+Moving between days (30 Nov 2026), the same on Home, the Agenda (day and week), the hotel's board and
+daily care, Domicilio, the free times of an online request and Finance's daily closeouts:
+`design/DayGlide.kt` (iOS `DayGlide.swift`), its rules in `design/DayGlideRules.kt` (no screen in
+them, tested).
+- The day on screen fades to 40% in 160 ms while the next one is read, and the next one starts at that
+  same 40%, 44 dp to its side (`DayGlideRules.start`, `target`): the page is never blank. Each new day has
+  its own animation, made in the same composition. Don't multiply two fades: it would start at 16%.
+- A day that is already here waits those 160 ms too (`waitForDayToLeave`: Home's today), and not if
+  another is chosen meanwhile.
+- Each page keeps two days: the one ASKED (the arrows change it and count from it, outside the part
+  that moves) and the one SHOWN, set with its data with nothing suspending in between. Until they are
+  the same, the day on screen is faded and can't be touched.
+- So every failure must end the wait. Home, the Agenda and Finance show the error as the day asked,
+  with none of the last one's data; the hotel and Domicilio go back to the day shown, with a toast.
+  Set "shown" from what was asked, never from the day the server names: if they differed, the page
+  would stay faded.
+- Which answer to take is `LatestAnswer`, keyed by all the reading depends on (day, person, place).
+  Not "only the last one started": that one may be cancelled and never answer.
+- What is outside the moving part must not act on the day leaving either: the Agenda's "New visit"
+  uses the day asked, its next free time waits, and Domicilio's bottom bar moves with the list.
+- With the phone's animations off (`ValueAnimator.areAnimatorsEnabled()`), nothing moves.
+
+Home's week (30 Nov 2026), in place of ‹ Hoy › on phones and wide screens: `design/WeekStrip.kt` (iOS
+`WeekStrip.swift`), above today's board and the other days' page, outside the part that moves. Only with
+`appointments.view`. The Agenda keeps `DayStepper`.
+- `WeekDays` is plain dates (no clock, no zone; tested). Weeks count from today, up to 371 days either way.
+- The arrows and the swipe turn the week and never change the chosen day. `remember(day, today)` brings
+  the chosen day's week back when another day is chosen, and counts again past midnight.
+- The swipe is taken only once it is more sideways than down (`WeekDays.sideways`), so the page still
+  scrolls from there. Don't use `detectHorizontalDragGestures` here: it can take a vertical scroll.
+- The dots are `DayMarks` (`GET /provider-day-marks`, the week and one on each side, tested), cleared for
+  another business or location. A late reply is dropped; a failure or an older server only means no dots.
+- A day's counts are in its `contentDescription`, not `stateDescription`, which would replace "selected".
+
+The tablet's sidebar (30 Nov 2026) folds into a rail of icons, as on the iPad and the web: 256 or 72,
+`app/SidebarRail.kt` (the choice and the rules, tested) and `SidebarShell` in `app/AppShell.kt`. The
+phone's drawer is never a rail (`LocalSidebarRail`'s default).
+- `SidebarChoice` keeps it in `AppContext.defaults` (`pawmiaw.negocios.sidebar.collapsed`, iOS's key).
+- Only the sidebar's width animates (in layout, with its content measured at the width it is going to);
+  the page stays in the same place in the composition. Don't put the two states in an `if` around the
+  page, the search or the menus: what they have open would close.
+- The page gets 184 dp more or less. A page that changes layout at a width must keep its parts:
+  `HomeBoard` uses `movableContentOf` at 940.
+- Ctrl+B is an unhandled-key listener on the window's view, so text fields, the keyboard app, sheets and
+  menus come first, and it needs no focus (a Compose `onKeyEvent` would).
+- A number sits beside its button, not in it: the press layer would cut it. Its text stops growing at 1.3×.
+- The app has no tooltips, so a pointer or a long press doesn't show an icon's name.
+
+Patient access (30 Nov 2026): whose history each person sees, as `docs/patient-access.md` in PawMiawIos
+says. The server decides; the app only hides what it would refuse. Every new field may be missing (an
+older server): then it is as before.
+- **Settings › Patient history** (owner and admins): `modules/team/TeamPatientAccess.kt` (iOS's file). A
+  404 hides the row and Home's card (`HomePatientAccessCard`). A save that fails puts the saved choice back.
+- **One person:** in `TeamAccessSheet`, sent only when an owner or admin changed it (`null` = as the
+  business). It and the role `care_staff` are offered only when `GET /provider-workspace-roles` lists the
+  role. Use `TeamRole.choices(roles, current)`, not a fixed list.
+- **The chart:** ask `ClientsChartAccess` (`ClientsModels.kt`, tested) before adding anything that writes or
+  leaves it; seeing isn't changing. Each visit's `opens` and each record's `signs` come from the server:
+  don't compare people's ids for them. A chart needs only `clients.view`. `ClientsAccessLogCard` is never on the
+  history opened from a visit. "No allergies" without records is said only if the server sends them (`says`).
+- **Other screens:** `workspace/PatientAccess.kt` (tested): `linksToClients` before a client's link, and
+  `opensChart(taken)` before a visit's pet link. On the record page, `RecordsAccess.works` before an action.
+- **A client who doesn't open (404):** the booking sheet and a new record use the visit's own names
+  (`SchedClient.of`, `RecordsClient.named`). Don't make a visit's flow wait for `GET /provider-clients/{id}`.
+- **The care role** (`Workspace.onlyOwnCare`) has no change history (`AuditHistoryCard` draws nothing) and
+  isn't asked about families' requests. Use that check, not the role alone: an owner can add permissions.
+- **"Add your first client and pet"** stands in for a page only through `Workspace.businessHasNoClients(count,
+  narrowed)`, never a bare `== 0`: most people count only their own clients, and would lose their visits,
+  patients and records behind it. `narrowed`: the request was for one person's (Records follows its filter).
+- **Follow-ups made from a record** arrive without its title and note for who doesn't read the pet. Use
+  `fromRecord` and `opensRecord`: they aren't "Added by hand", and the record doesn't open.
+- **403 `patient_read_only`:** always show the server's sentence, before any general 403 text.
+
+### Apple and Google
+
+Each button has its own check (`SocialSignIn.appleReady`, `googleReady`). Until it passes, a release
+build doesn't have that button, and a debug build shows it and says it isn't set up. The settings are
+in `gradle.properties` (none is a secret; `-Pname=value` tries another). **Both are off, and real
+sign-ins have not been tried.** What the owner has to do:
+
+- **Apple** (off while `pawmiawAppleServicesId` is empty)
+  1. Deploy the backend with `POST /api/auth/apple/business-android-callback`.
+  2. In Apple Developer, add the Return URL
+     `https://api.pawmiaw.com/api/auth/apple/business-android-callback` to the Services ID that is the
+     backend's `APPLE_CLIENT_ID`. The family app's Return URL stays as it is.
+  3. Put that Services ID in `pawmiawAppleServicesId`, build, and try it. Apple needs https: a debug
+     build on the local backend stays off (`appleReady`).
+- **Google** (off while `pawmiawGoogleAndroidClient` isn't `YES`)
+  1. In the Google Cloud project of `pawmiawGoogleServerClientId` (the backend's web client, the one
+     the iOS apps already name), create an Android OAuth client for `com.pawmiaw.business` for each
+     SHA-1 that signs an app people run: Play App Signing, the upload key, and the debug key to try it
+     here. The family app's clients don't count: they are for its own package.
+  2. Check that the backend's `GOOGLE_CLIENT_ID` is that web client.
+  3. Set `pawmiawGoogleAndroidClient=YES`, build, and try it. With a wrong SHA-1, Google can answer as
+     if the person had cancelled, so nothing is said.
+
+How Apple's answer is checked (`AppleAttempts`, tested in `AppleSignInTest`): the state and the nonce are
+new for each attempt, only in memory, and work once; a link with another state changes nothing; the
+token must name this attempt's nonce, and the server checks the token itself. Coming back without an
+answer cancels without a message (`MainActivity.onPause`/`onResume`); so does waiting 10 minutes. If
+Android stops the app meanwhile, the answer is ignored and the person starts again. `MainActivity` takes
+the answer out of its intent and never keeps it. Any other `pawmiawnegocios` link is treated as before.
+Google's has no nonce, as in the family app: the server doesn't compare it.
 
 Known gaps to look at next:
+- Email and password have no autofill: Compose 1.7 has no content types (iOS `.textContentType`).
+- Cents are an `Int` (iOS: 64 bits), so amounts stop at 21,474,836.47. `Money.parse` refuses more.
 - ⌘K opens search on iOS with a keyboard; not on Android.
 - The soft keyboard's search key doesn't submit `SearchField` (no submit hook in the kit yet).
 - `ChoiceCards` / `Segmented` don't dim inside `Disabled { }` (callers block the change instead).
-- `EdgeRow` centres its time column on a phone; iOS aligns it to the row's first line.

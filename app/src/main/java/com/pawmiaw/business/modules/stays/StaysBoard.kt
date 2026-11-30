@@ -263,7 +263,8 @@ fun StaysBoardView(
                     Text(
                         L("Rooms").uppercase(),
                         style = brandText(12, FontWeight.Bold).tracking(12 * 0.14), color = Theme.inkSoft,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+                        modifier = Modifier.padding(start = 16.dp, bottom = 12.dp),
                     )
                 }
                 for (row in rows) {

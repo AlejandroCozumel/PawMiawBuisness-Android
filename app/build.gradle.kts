@@ -5,6 +5,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+/** A sign-in setting from gradle.properties: none is a secret (PORTING.md, "Apple and Google"). */
+fun signInSetting(name: String) = ((project.findProperty(name) as String?) ?: "").trim()
+
 android {
     namespace = "com.pawmiaw.business"
     compileSdk = 36
@@ -16,6 +19,10 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+
+        buildConfigField("String", "APPLE_SERVICES_ID", "\"${signInSetting("pawmiawAppleServicesId")}\"")
+        buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"${signInSetting("pawmiawGoogleServerClientId")}\"")
+        buildConfigField("String", "GOOGLE_ANDROID_CLIENT", "\"${signInSetting("pawmiawGoogleAndroidClient")}\"")
     }
 
     buildTypes {
@@ -72,6 +79,9 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.svg)
     implementation(libs.androidx.browser)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services)
+    implementation(libs.googleid)
     implementation(libs.androidx.exifinterface)
     implementation(libs.zxing.core)
     implementation(libs.camerax.core)

@@ -50,6 +50,9 @@ private class StaysReportTarget(val stayId: String, val pet: StaysPet) {
     val id: String get() = pet.id
 }
 
+/** What a day's care depends on (no day: today). */
+private data class StaysCareKey(val day: String?, val locationId: String?)
+
 @Composable
 fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
     val workspace = Workspace.shared
@@ -60,23 +63,52 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
     var error by remember { mutableStateOf<String?>(null) }
     var reportFor by remember { mutableStateOf<StaysReportTarget?>(null) }
 
-    val shownDay = board?.dayKey ?: day
+    val answers = remember { LatestAnswer<StaysCareKey>() }
+    /** What `board` was read for, and the day it is. */
+    var loaded by remember { mutableStateOf<StaysCareKey?>(null) }
+    var shownDay by remember { mutableStateOf<String?>(null) }
+    /** Today as the place's clock has it, from the board read for it. */
+    var todayKey by remember { mutableStateOf<String?>(null) }
+
+    /** The day chosen, which the arrows count from; the board's stays on screen until it is read. */
+    val askedDay = day ?: todayKey ?: shownDay
+    val glide = rememberDayGlide(shown = shownDay ?: "", asked = askedDay ?: "")
     val tasks = (board?.pets ?: emptyList()).flatMap { it.tasks ?: emptyList() }
 
     suspend fun load() {
+        fun key() = StaysCareKey(day, workspace.locationId)
+        val asked = key()
+        val reading = answers.start(asked)
         try {
-            board = API.get<StaysCareBoard>("/provider-stay-care", mapOf("day" to day, "locationId" to workspace.locationId))
+            val answer = API.get<StaysCareBoard>("/provider-stay-care", mapOf("day" to asked.day, "locationId" to asked.locationId))
+            if (!answers.takes(reading, key())) return
+            if (asked.day == null) todayKey = answer.dayKey
+            board = answer
+            loaded = asked
+            shownDay = asked.day ?: answer.dayKey
             error = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!answers.stands(reading, key())) return
             error = errorText(e)
+            val shown = loaded ?: return
+            if (shown.locationId != asked.locationId) {
+                // Another place's care is never left under this one.
+                board = null
+                loaded = null
+                shownDay = null
+                todayKey = null
+            } else if (shown.day != asked.day) {
+                // That day could not be read: back to the one on screen.
+                Toast.error(e)
+                day = shown.day
+            }
         }
     }
 
-    /** Ticked on the spot: the board changes before the server answers, and goes back if it refuses. */
-    fun mark(taskId: String, status: String) {
-        val previous = board
+    /** One task's state on the board on screen, if it is there. */
+    fun setStatus(taskId: String, status: String) {
         board?.let { current ->
             board = current.copy(
                 pets = current.pets?.map { pet ->
@@ -84,6 +116,12 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
                 },
             )
         }
+    }
+
+    /** Ticked on the spot: the board changes before the server answers, and goes back if it refuses. */
+    fun mark(taskId: String, status: String) {
+        val previous = tasks.firstOrNull { it.id == taskId }?.status
+        setStatus(taskId, status)
         scope.launch {
             try {
                 API.send("PATCH", "/provider-stay-tasks/$taskId", body = mapOf("status" to status))
@@ -91,7 +129,8 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                board = previous
+                // Only this task: another day may be on screen by now.
+                if (previous != null) setStatus(taskId, previous)
                 Toast.error(e, fallback = L("Could not save that."))
             }
         }
@@ -330,15 +369,15 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconCircleButton(systemImage = "chevron-left", label = L("Previous day"), tint = Theme.blue) {
-                    shownDay?.let { day = StaysDay.add(it, -1) }
+                    askedDay?.let { day = StaysDay.add(it, -1) }
                 }
                 FittedText(
-                    shownDay?.let { StaysDay.long(it) } ?: "…",
+                    askedDay?.let { StaysDay.long(it) } ?: "…",
                     modifier = Modifier.widthIn(min = 176.dp).weight(1f, fill = false),
                     style = brandHeading(20), color = Theme.inkStrong, minimumScaleFactor = 0.8f,
                 )
                 IconCircleButton(systemImage = "chevron-right", label = L("Next day"), tint = Theme.blue) {
-                    shownDay?.let { day = StaysDay.add(it, 1) }
+                    askedDay?.let { day = StaysDay.add(it, 1) }
                 }
                 if (day != null) PMButton(L("Today"), variant = ButtonVariant.outline, size = ButtonSize.compact) { day = null }
             }
@@ -355,21 +394,23 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
                 }
             }
         }
-        val shown = board
-        if (shown != null) {
-            val pets = shown.pets ?: emptyList()
-            if (pets.isEmpty()) {
-                EmptyState(
-                    systemImage = "moon", title = L("No pets staying in"),
-                    message = L("Once a pet is checked in, its care plan turns into the day’s tasks here."), accent = Theme.aqua, panel = true,
-                )
+        DayGlide(glide) {
+            val shown = board
+            if (shown != null) {
+                val pets = shown.pets ?: emptyList()
+                if (pets.isEmpty()) {
+                    EmptyState(
+                        systemImage = "moon", title = L("No pets staying in"),
+                        message = L("Once a pet is checked in, its care plan turns into the day’s tasks here."), accent = Theme.aqua, panel = true,
+                    )
+                } else {
+                    StaysGrid(items = pets, minimum = 340.dp, spacing = 16.dp) { PetCard(it) }
+                }
+            } else if (error != null) {
+                ErrorState(message = error ?: "") { load() }
             } else {
-                StaysGrid(items = pets, minimum = 340.dp, spacing = 16.dp) { PetCard(it) }
+                LoadingState()
             }
-        } else if (error != null) {
-            ErrorState(message = error ?: "") { load() }
-        } else {
-            LoadingState()
         }
     }
 

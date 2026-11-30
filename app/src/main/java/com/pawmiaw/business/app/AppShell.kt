@@ -1,8 +1,15 @@
 package com.pawmiaw.business
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import android.animation.ValueAnimator
+import android.view.KeyEvent
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,7 +30,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -67,14 +76,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -87,6 +102,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,6 +115,11 @@ import coil.compose.rememberAsyncImagePainter
 import com.pawmiaw.business.places.PlacesSwitcherMenu
 import com.pawmiaw.business.search.SearchSidebarField
 import com.pawmiaw.business.search.SearchTopBarButton
+import com.pawmiaw.business.team.LocalLeaveTeamEditor
+import com.pawmiaw.business.team.LocalReportTeamUnsavedChange
+import com.pawmiaw.business.team.PendingTeamLeave
+import com.pawmiaw.business.team.TeamUnsavedChange
+import com.pawmiaw.business.team.TeamUnsavedEdits
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -107,7 +129,8 @@ import java.util.WeakHashMap
 //  The workspace's frame, as the web draws it (provider-shell.tsx; iOS AppShell.swift). On a
 //  phone: one white top bar (the sidebar button, the PawMiaw wordmark, the place, the search,
 //  the bell) and the sidebar sliding in from the left with every page, grouped OPERACIÓN ·
-//  COBROS · NEGOCIO; there is no tab bar. On a tablet the same sidebar stays docked beside the page.
+//  COBROS · NEGOCIO; there is no tab bar. On a tablet the same sidebar stays docked beside the page,
+//  whole or as a rail of icons (SidebarRail.kt).
 //
 //  A page wraps itself in `providerPage(title)`: a section's own page sits under the shell's top
 //  bar; a page pushed over another (or the root of a sheet's stack, or any page on a tablet)
@@ -122,6 +145,24 @@ fun AppShell(modifier: Modifier = Modifier) {
     val workspace = Workspace.shared
     val badges = remember { Badges() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var section by remember { mutableStateOf(ProviderSection.launchSection) }
+    val unsaved = remember { TeamUnsavedEdits() }
+    val report: (Any, TeamUnsavedChange?) -> Unit = remember { unsaved::report }
+    var pendingLeave by remember { mutableStateOf<PendingTeamLeave?>(null) }
+    // A sheet opens over every other one, so this asks for the pages inside sheets too.
+    val leave: (() -> Unit) -> Unit = remember {
+        { action ->
+            val change = unsaved.pending
+            if (change != null) pendingLeave = PendingTeamLeave(change, action) else action()
+        }
+    }
+    val chooseSection: (ProviderSection) -> Unit = { next ->
+        if (next != section) leave {
+            // Another section closes every page of this one.
+            unsaved.clear()
+            section = next
+        }
+    }
     // Every minute while the app is in front, and at once when the business or the place changes.
     LaunchedEffect(workspace.scopeVersion, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -134,9 +175,26 @@ fun AppShell(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         AppEvents.dataChanged.collect { launch { badges.refresh(workspace) } }
     }
-    CompositionLocalProvider(LocalBadges provides badges) {
+    CompositionLocalProvider(
+        LocalBadges provides badges,
+        LocalReportTeamUnsavedChange provides report,
+        LocalLeaveTeamEditor provides leave,
+    ) {
         Box(modifier.fillMaxSize()) {
-            if (LocalSizeClass.current == SizeClass.regular) SidebarShell() else PhoneShell()
+            if (LocalSizeClass.current == SizeClass.regular) SidebarShell(selection = section, choose = chooseSection)
+            else PhoneShell(section = section, choose = chooseSection)
+        }
+    }
+    pendingLeave?.let { pending ->
+        AppSheet(onDismissRequest = { pendingLeave = null }) {
+            ConfirmSheet(
+                title = L("Leave without saving?"),
+                message = pending.change.message,
+                confirmTitle = L("Leave without saving"),
+                destructive = true,
+                cancelTitle = L("Keep editing"),
+                icon = pending.change.icon,
+            ) { _ -> pending.action() }
         }
     }
 }
@@ -156,13 +214,14 @@ val LocalOpenSidebar = compositionLocalOf { OpenSidebarAction(null) }
 // MARK: - Phone
 
 @Composable
-private fun PhoneShell() {
-    var section by remember { mutableStateOf(ProviderSection.launchSection) }
+private fun PhoneShell(section: ProviderSection, choose: (ProviderSection) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val openAction = remember { OpenSidebarAction { open = true } }
     val dark = LocalIsDark.current
 
     Box(Modifier.fillMaxSize()) {
+        // With the menu open, TalkBack stays in it.
+        Box(if (open) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
         // A new section starts its own stack (iOS `.id(section)`).
         key(section) {
             val navigator = remember { Navigator() }
@@ -180,6 +239,7 @@ private fun PhoneShell() {
                     page = { RouteView(it) },
                 )
             }
+        }
         }
 
         AnimatedVisibility(
@@ -220,8 +280,8 @@ private fun PhoneShell() {
                 SidebarPanel(
                     selection = section,
                     choose = { chosen ->
-                        section = chosen
                         open = false
+                        choose(chosen)
                     },
                     modifier = Modifier
                         .fillMaxSize()
@@ -325,12 +385,15 @@ private fun Wordmark(height: Dp, modifier: Modifier = Modifier) {
 fun SidebarPanel(selection: ProviderSection?, choose: (ProviderSection) -> Unit, modifier: Modifier = Modifier) {
     val workspace = Workspace.shared
     val badges = LocalBadges.current
+    val rail = LocalSidebarRail.current
 
     Column(modifier) {
         Box(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) { PlacesSwitcherMenu(sidebar = true) }
-                SearchSidebarField(choose = choose)
+            Column(Modifier.fillMaxWidth().padding(if (rail.collapsed) 8.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = if (rail.collapsed) Alignment.Center else Alignment.CenterStart) {
+                    PlacesSwitcherMenu(sidebar = true)
+                }
+                if (rail.toggle == null) SearchSidebarField(choose = choose) else SidebarTools(choose)
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Theme.sidebarBorder))
         }
@@ -348,13 +411,15 @@ fun SidebarPanel(selection: ProviderSection?, choose: (ProviderSection) -> Unit,
                 if (index > 0) {
                     Box(Modifier.padding(horizontal = 8.dp, vertical = 8.dp).fillMaxWidth().height(1.dp).background(Theme.sidebarBorder))
                 }
-                Box(Modifier.height(32.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(
-                        group.title.uppercase(appLocale),
-                        style = Theme.text(10.9, FontWeight.ExtraBold).copy(letterSpacing = 1.75.sp),
-                        color = Theme.inkSoft,
-                        modifier = Modifier.semantics { heading() },
-                    )
+                if (!rail.collapsed) {
+                    Box(Modifier.height(32.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                        Text(
+                            group.title.uppercase(appLocale),
+                            style = Theme.text(10.9, FontWeight.ExtraBold).copy(letterSpacing = 1.75.sp),
+                            color = Theme.inkSoft,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     sections.forEach { section ->
@@ -364,31 +429,88 @@ fun SidebarPanel(selection: ProviderSection?, choose: (ProviderSection) -> Unit,
             }
         }
         Box(Modifier.fillMaxWidth()) {
-            SidebarAccountRow(choose = choose, modifier = Modifier.padding(12.dp))
+            SidebarAccountRow(choose = choose, modifier = Modifier.padding(if (rail.collapsed) 8.dp else 12.dp))
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(Theme.sidebarBorder))
         }
     }
 }
 
 /**
+ * The search and the button that folds the sidebar: side by side, or the button over the
+ * search in the rail. The same two in both, so what the search has open stays open.
+ */
+@Composable
+private fun SidebarTools(choose: (ProviderSection) -> Unit) {
+    val collapsed = LocalSidebarRail.current.collapsed
+    Layout(
+        content = {
+            Box { SearchSidebarField(choose = choose) }
+            Box { SidebarRailButton() }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { (search, button), constraints ->
+        val width = constraints.maxWidth
+        val fold = button.measure(Constraints())
+        if (collapsed) {
+            val field = search.measure(Constraints(maxWidth = width))
+            layout(width, fold.height + field.height) {
+                fold.placeRelative((width - fold.width) / 2, 0)
+                field.placeRelative((width - field.width) / 2, fold.height)
+            }
+        } else {
+            // The button's 48 reach past its 36 circle, which lines up with the field.
+            val circle = 36.dp.roundToPx()
+            val field = search.measure(Constraints.fixedWidth((width - circle - 8.dp.roundToPx()).coerceAtLeast(0)))
+            layout(width, field.height) {
+                field.placeRelative(0, 0)
+                fold.placeRelative(width - (circle + fold.width) / 2, (field.height - fold.height) / 2)
+            }
+        }
+    }
+}
+
+/** Folds the docked sidebar into its icons and back (web `SidebarTrigger`; Ctrl+B). */
+@Composable
+private fun SidebarRailButton() {
+    val rail = LocalSidebarRail.current
+    val toggle = rail.toggle ?: return
+    Box(
+        Modifier.size(48.dp).pressable(label = if (rail.collapsed) L("Expand the menu") else L("Collapse the menu"), onClick = toggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(36.dp).background(Theme.surface, CircleShape).border(1.dp, Theme.borderSoft, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Glyph("panel-left", 16.dp, tint = Theme.inkStrong) }
+    }
+}
+
+/** The chosen page: PAW Blue with a gold edge. */
+@Composable
+private fun Modifier.sidebarChosen(selected: Boolean, shape: Shape): Modifier {
+    if (!selected) return this
+    val glow = Theme.blueFixed.copy(alpha = 0.14f)
+    return shadow(11.dp, shape, clip = false, ambientColor = glow, spotColor = glow)
+        .background(Theme.sidebarActive, shape)
+        .border(2.dp, Theme.sidebarActiveBorder, shape)
+}
+
+/**
  * One page in the sidebar: 32 tall, icon 16, label 14; chosen = PAW Blue with a gold edge and
- * white bold words; its number in a red capsule.
+ * white bold words; its number in a red capsule. In the rail, its icon (`SidebarRailItem`).
  */
 @Composable
 private fun SidebarItem(section: ProviderSection, count: Int, selected: Boolean, action: () -> Unit) {
+    if (LocalSidebarRail.current.collapsed) {
+        SidebarRailItem(section, count, selected, action)
+        return
+    }
     val shape = RoundedCornerShape(50)
-    val glow = Theme.blueFixed.copy(alpha = 0.14f)
     Row(
         Modifier
             .fillMaxWidth()
             .height(32.dp)
-            .then(
-                if (selected) Modifier
-                    .shadow(11.dp, shape, clip = false, ambientColor = glow, spotColor = glow)
-                    .background(Theme.sidebarActive, shape)
-                    .border(2.dp, Theme.sidebarActiveBorder, shape)
-                else Modifier
-            )
+            .sidebarChosen(selected, shape)
             .clip(shape)
             .pressable(label = null) { action() }
             .semantics { this.selected = selected }
@@ -406,6 +528,44 @@ private fun SidebarItem(section: ProviderSection, count: Int, selected: Boolean,
                 modifier = Modifier.weight(1f),
             )
             CountBadge(count = count)
+        }
+    }
+}
+
+/** One page in the rail: its icon at 20 in a 48 row, its number on the icon's corner. */
+@Composable
+private fun SidebarRailItem(section: ProviderSection, count: Int, selected: Boolean, action: () -> Unit) {
+    val capsule = RoundedCornerShape(50)
+    Box(contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .sidebarChosen(selected, capsule)
+                .pressable(label = SidebarRules.spoken(section.title, count)) { action() }
+                .semantics { this.selected = selected },
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(LocalContentColor provides if (selected) Theme.sidebarActiveInk else Theme.inkSoft) {
+                SectionIcon(section = section, size = 20.dp)
+            }
+        }
+        // Beside the button, not in it: a press dims the button in a layer that would cut the number.
+        if (count > 0) {
+            val density = LocalDensity.current
+            // Large text grows it only as far as the rail has room for "99+".
+            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) {
+                Box(
+                    Modifier
+                        .offset(x = 15.dp, y = (-12).dp)
+                        .graphicsLayer {
+                            scaleX = 0.85f
+                            scaleY = 0.85f
+                        }
+                        .border(1.5.dp, Theme.sidebarBackground, capsule)
+                        .clearAndSetSemantics {}
+                ) { CountBadge(count = count) }
+            }
         }
     }
 }
@@ -433,13 +593,16 @@ private fun SidebarAccountRow(choose: (ProviderSection) -> Unit, modifier: Modif
     val theme = ThemeChoice.theme
     var confirmSignOut by remember { mutableStateOf(false) }
     val box = RoundedCornerShape(Theme.boxRadius)
+    val collapsed = LocalSidebarRail.current.collapsed
 
     AppMenu(
         modifier = modifier,
+        accessibilityLabel = if (collapsed) listOfNotNull(user?.name.nonEmpty, L("Your account")).joinToString(", ") else null,
         content = {
             if (user != null) {
                 section(user.email)
                 item(L("Your account"), icon = "user-round") { choose(ProviderSection.accountSecurity) }
+                item(L("Business invitations"), icon = "mail") { choose(ProviderSection.workspaceInvitations) }
                 item(L("Notification settings"), icon = "bell-ring") { choose(ProviderSection.notificationSettings) }
                 divider()
             }
@@ -466,19 +629,21 @@ private fun SidebarAccountRow(choose: (ProviderSection) -> Unit, modifier: Modif
                     .fillMaxWidth()
                     .background(Theme.sidebarControl, box)
                     .border(1.dp, Theme.sidebarControlBorder, box)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = if (collapsed) 4.dp else 10.dp, vertical = if (collapsed) 10.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             ) {
                 AccountAvatar(name = user?.name, imageURL = user?.image, size = 28.dp)
-                Text(
-                    NameText.firstName(user?.name),
-                    style = Theme.text(14, FontWeight.SemiBold),
-                    color = Theme.inkStrong,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                if (!collapsed) {
+                    Text(
+                        NameText.firstName(user?.name),
+                        style = Theme.text(14, FontWeight.SemiBold),
+                        color = Theme.inkStrong,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         },
     )
@@ -536,19 +701,46 @@ fun LocationMenu(modifier: Modifier = Modifier) {
 
 // MARK: - Tablet
 
+/**
+ * The sidebar beside the page, whole (256) or as a rail of icons (72), remembered on this device.
+ * Only its width changes: the page is the same one, with its place and what was typed.
+ */
 @Composable
-private fun SidebarShell() {
-    var selection by remember { mutableStateOf(ProviderSection.launchSection) }
+private fun SidebarShell(selection: ProviderSection, choose: (ProviderSection) -> Unit) {
+    val choice = SidebarChoice.shared
+    val collapsed = choice.collapsed
+    val rail = remember(collapsed) { SidebarRail(collapsed, toggle = choice::toggle) }
+    SidebarShortcut(choice::toggle)
+
+    // The phone's animations are off ("Remove animations", a scale of 0): it changes at once.
+    val moves = ValueAnimator.areAnimatorsEnabled()
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
+    // A cutout at its side is part of the whole one's 256; the rail has no room to give it.
+    val cutout = insets.asPaddingValues().calculateStartPadding(LocalLayoutDirection.current)
+    val target = if (collapsed) 72.dp else 256.dp - cutout
+    val width = animateDpAsState(target, if (moves) tween(300, easing = shellEasing) else snap(), label = "sidebar width")
+    // What it holds changes at once, laid out for where the width is going, and fades in (but not as it first opens).
+    val opened = remember { booleanArrayOf(false) }
+    val fade = remember(collapsed) { Animatable(if (opened[0] && moves) 0.4f else 1f).also { opened[0] = true } }
+    LaunchedEffect(fade) { fade.animateTo(1f, tween(300)) }
+
     Row(Modifier.fillMaxSize().background(Theme.canvas)) {
-        SidebarPanel(
-            selection = selection,
-            choose = { selection = it },
-            modifier = Modifier
-                .width(256.dp)
-                .fillMaxHeight()
-                .background(Theme.sidebarBackground)
-                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)),
-        )
+        CompositionLocalProvider(LocalSidebarRail provides rail) {
+            SidebarPanel(
+                selection = selection,
+                choose = choose,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .background(Theme.sidebarBackground)
+                    .windowInsetsPadding(insets)
+                    .clipToBounds()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints.copy(minWidth = target.roundToPx(), maxWidth = target.roundToPx()))
+                        layout(width.value.roundToPx(), placeable.height) { placeable.placeRelative(0, 0) }
+                    }
+                    .graphicsLayer { alpha = fade.value },
+            )
+        }
         Box(Modifier.width(1.dp).fillMaxHeight().background(Theme.borderSoft))
         Box(Modifier.weight(1f).fillMaxHeight()) {
             // Choosing a page starts its own stack (iOS `.id(selection)` and a fresh path).
@@ -557,6 +749,27 @@ private fun SidebarShell() {
                 NavStack(navigator = navigator, root = { SectionView(section = selection) }, page = { RouteView(it) })
             }
         }
+    }
+}
+
+/**
+ * Ctrl+B with a hardware keyboard (iOS ⌘B). Only what nothing else took: a text field, the
+ * keyboard app and an open sheet or menu (their own windows) come first. Needs no focus.
+ */
+@Composable
+private fun SidebarShortcut(toggle: () -> Unit) {
+    val view = LocalView.current
+    val current by rememberUpdatedState(toggle)
+    DisposableEffect(view) {
+        val listener = View.OnUnhandledKeyEventListener { _, event ->
+            val ours = event.action == KeyEvent.ACTION_DOWN &&
+                SidebarRules.isShortcut(event.keyCode, ctrl = event.isCtrlPressed, shift = event.isShiftPressed, alt = event.isAltPressed, meta = event.isMetaPressed)
+            // Held down, it folds once.
+            if (ours && event.repeatCount == 0) current()
+            ours
+        }
+        view.addOnUnhandledKeyEventListener(listener)
+        onDispose { view.removeOnUnhandledKeyEventListener(listener) }
     }
 }
 

@@ -59,8 +59,11 @@ fun TeamAccessSheet(
     /** What the person saving can do: nobody hands out more than they have. */
     actorPermissions: List<String>,
     actorManagesPlan: Boolean,
+    /** Owners and admins also say whose history this person sees. */
+    setsPatients: Boolean,
     modifier: Modifier = Modifier,
-    onSave: suspend (role: String, allow: List<String>, deny: List<String>) -> Unit,
+    /** `patients` is null when it wasn't changed. */
+    onSave: suspend (role: String, allow: List<String>, deny: List<String>, patients: TeamPatientChoice?) -> Unit,
 ) {
     val dismiss = LocalDismiss.current
     val scope = rememberCoroutineScope()
@@ -72,6 +75,8 @@ fun TeamAccessSheet(
                 ?: member.effective
         )
     }
+    val savedPatients = TeamPatientChoice.of(member.patientAccess)
+    val patients = remember { mutableStateOf(savedPatients) }
     val query = remember { mutableStateOf("") }
     var openGroups by remember {
         val changed = (member.allow + member.deny).toSet()
@@ -86,7 +91,9 @@ fun TeamAccessSheet(
     val had = member.effective.toSet()
     val overrides = defaults?.let { TeamPermissions.overrides(defaults = it, wanted = wanted) } ?: (member.allow to member.deny)
     val changedCount = overrides.first.size + overrides.second.size
-    val dirty = role != member.roleKey || overrides.first.toSet() != member.allow.toSet() || overrides.second.toSet() != member.deny.toSet()
+    val asksPatients = TeamPatientChoice.asked(setsPatients, roles, role, wanted)
+    val patientsChange = patients.value.takeIf { asksPatients && it != savedPatients }
+    val dirty = role != member.roleKey || overrides.first.toSet() != member.allow.toSet() || overrides.second.toSet() != member.deny.toSet() || patientsChange != null
     val teamPowers = role != "admin" && overrides.first.any { TeamPermissions.teamAdmin.contains(it) }
 
     fun chooseRole(next: String) {
@@ -122,9 +129,10 @@ fun TeamAccessSheet(
         pending = true
         error = null
         val current = overrides
+        val changed = patientsChange
         scope.launch {
             try {
-                onSave(role, current.first, current.second)
+                onSave(role, current.first, current.second, changed)
                 Toast.show(LF("Access saved for %@.", name))
                 dismiss()
             } catch (e: CancellationException) {
@@ -152,7 +160,7 @@ fun TeamAccessSheet(
     ) {
         ModalSection(title = L("Role")) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TeamRole.assignable.forEach { option ->
+                TeamRole.choices(roles, current = member.roleKey).forEach { option ->
                     val beyond = roleBlocked(option)
                     TeamRoleChoice(
                         role = option,
@@ -165,6 +173,13 @@ fun TeamAccessSheet(
                             chooseRole(option)
                         }
                     }
+                }
+            }
+        }
+        if (asksPatients) {
+            ModalSection(title = L("Patient history"), subtitle = L("Whose history they see. What they can change follows their permissions.")) {
+                Disabled(pending) {
+                    MenuField(label = L("Patients they see"), options = TeamPatientChoice.entries.map { it to it.label(role) }, selection = patients)
                 }
             }
         }

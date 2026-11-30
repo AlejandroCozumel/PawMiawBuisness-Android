@@ -420,7 +420,8 @@ fun StaffScreen(modifier: Modifier = Modifier) {
         } else if (loadedRoles != null) {
             val has = loadedRoles.associate { it.role to it.permissions.toSet() }
             val groups = TeamPermissions.search(query.value)
-            val columns = if (wide) TeamRole.all else listOf(shownRole)
+            val shown = TeamRole.all.filter { has.containsKey(it) }
+            val columns = if (wide) shown else listOf(shownRole)
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -429,11 +430,11 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    L("Five roles come with PawMiaw. A role is where each person starts; what one person needs differently is turned on or off on their page."),
+                    L("These roles come with PawMiaw. A role is where each person starts; what one person needs differently is turned on or off on their page."),
                     style = Theme.text(14),
                     color = Theme.inkSoft,
                 )
-                TeamAdaptiveGrid(items = TeamRole.all, minimum = 220.dp, spacing = 8.dp) { role -> RoleCard(role) }
+                TeamAdaptiveGrid(items = shown, minimum = 220.dp, spacing = 8.dp) { role -> RoleCard(role) }
             }
             if (!wide) {
                 Row(
@@ -444,7 +445,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    TeamRole.all.forEach { role ->
+                    shown.forEach { role ->
                         FilterChip(title = TeamRole.label(role), isSelected = shownRole == role, tone = TeamRole.hue(role).color, icon = TeamRole.icon(role)) { shownRole = role }
                     }
                 }

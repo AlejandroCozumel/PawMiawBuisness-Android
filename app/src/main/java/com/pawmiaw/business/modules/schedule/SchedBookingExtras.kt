@@ -497,6 +497,8 @@ fun SchedTriageFields(
     /** Always an emergency (the triage sheet): no switch. */
     lockOn: Boolean = false,
     invalid: SchedTriageDraft.Missing? = null,
+    /** The form that scrolls here ("triage") when something is missing. */
+    form: FormState? = null,
     modifier: Modifier = Modifier,
 ) {
     var showVitals by remember { mutableStateOf(false) }
@@ -506,6 +508,7 @@ fun SchedTriageFields(
 
     Column(
         modifier
+            .formScrollTarget("triage", form)
             .fillMaxWidth()
             .background(if (shown) Theme.wash(Theme.pink, 14.0) else Color.Transparent, shape)
             .padding(if (shown) 12.dp else 0.dp),

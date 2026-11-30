@@ -28,7 +28,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.ZoneId
-import kotlin.math.roundToInt
 
 //
 //  ClientsForms.kt (iOS ClientsForms.swift)
@@ -97,13 +96,7 @@ class ClientsPetDraft() {
 
     val isEmpty: Boolean get() = name.isEmpty() && breed.isEmpty() && weight.isEmpty() && microchip.isEmpty() && notes.isEmpty() && photo.data == null
 
-    val grams: Int?
-        get() {
-            val cleaned = weight.trim().replace(",", ".")
-            val value = cleaned.toDoubleOrNull() ?: return null
-            if (value <= 0) return null
-            return (value * (if (unit == "kg") 1000.0 else 453.59237)).roundToInt()
-        }
+    val grams: Int? get() = PetWeight.grams(weight, unitInGrams = if (unit == "kg") 1_000.0 else 453.59237)
 
     val weightInvalid: Boolean get() = weight.trim().isNotEmpty() && grams == null
 
@@ -305,6 +298,8 @@ private fun ClientsContactFields(
     clientId: String? = null,
     /** "Open {name}" in that notice: the sheet closes and the client opens. */
     onOpenClient: ((String) -> Unit)? = null,
+    /** The notice's client is chosen for what is being made ("Choose {name}"), not opened. */
+    choosing: Boolean = false,
 ) {
     ModalSection(title = L("Client profile"), systemImage = "contact-round", tint = Theme.aqua) {
         PhotoField(label = L("Client photo"), hint = L("Optional, but useful for recognition."), currentURL = currentPhotoURL, draft = photo, shape = PhotoField.Shape.circle, optional = false, allowsRemove = false, addTitle = L("Upload photo"))
@@ -315,7 +310,7 @@ private fun ClientsContactFields(
         PMTextField(L("Client email"), text = email, key = "ownerEmail", form = form, prompt = "azamora@example.com", keyboard = KeyboardType.Email)
         PMTextField(L("Client phone"), text = phone, key = "ownerPhone", form = form, prompt = "+52 55 1234 5678", keyboard = KeyboardType.Phone)
         // Someone on file already has this phone or email: open them instead of adding a second.
-        ClientsExistingClientNotice(phone = phone.value, email = email.value, excludeClientId = clientId, onOpenClient = onOpenClient)
+        ClientsExistingClientNotice(phone = phone.value, email = email.value, excludeClientId = clientId, onOpenClient = onOpenClient, choosing = choosing)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MenuField(label = L("Language to write to this client in"), options = listOf("" to L("Automatic"), "en" to L("English"), "es" to L("Spanish")), selection = language)
             Text(
@@ -353,6 +348,7 @@ private fun ClientsExistingClientNotice(
     email: String,
     excludeClientId: String? = null,
     onOpenClient: ((String) -> Unit)? = null,
+    choosing: Boolean = false,
 ) {
     var found by remember { mutableStateOf<List<Pair<ClientsClient, String>>>(emptyList()) }
 
@@ -379,15 +375,16 @@ private fun ClientsExistingClientNotice(
                                     color = Theme.inkSoft,
                                 )
                             }
-                            if (onOpenClient != null) {
+                            if (onOpenClient != null && !(choosing && client.isArchived)) {
                                 val first = client.ownerName.split(" ").firstOrNull { it.isNotEmpty() } ?: client.ownerName
-                                PMButton(LF("Open %@", first), variant = ButtonVariant.outline, size = ButtonSize.slim) { onOpenClient(client.id) }
+                                PMButton(LF(if (choosing) "Choose %@" else "Open %@", first), variant = ButtonVariant.outline, size = ButtonSize.slim) { onOpenClient(client.id) }
                             }
                         }
                     }
                 }
                 Text(
-                    L("If it is the same person, open their page and add the pet there. If it is someone else (a relative who shares it), carry on."),
+                    if (choosing) L("If it is the same person, choose them. If it is someone else (a relative who shares it), carry on.")
+                    else L("If it is the same person, open their page and add the pet there. If it is someone else (a relative who shares it), carry on."),
                     style = Theme.text(12),
                     color = Theme.inkSoft,
                 )
@@ -435,8 +432,31 @@ private val clientsFieldKeys: Map<String, String> = mapOf(
 
 // MARK: - Add a client and their first pet
 
+/** What someone typed to look for a client: a name, an email or a phone, each into its own box (iOS `ClientsCreateSheet.Typed`). */
+class ClientsTyped(typed: String = "") {
+    val firstName: String
+    val lastName: String
+    val email: String
+    val phone: String
+
+    init {
+        val text = typed.trim()
+        val isEmail = text.contains('@')
+        val isPhone = !isEmail && text.none { it.isLetter() } && text.any { it.isDigit() }
+        val words = if (isEmail || isPhone) emptyList() else text.split(Regex("\\s+"), limit = 2)
+        email = if (isEmail) text else ""
+        phone = if (isPhone) text else ""
+        firstName = words.getOrNull(0) ?: ""
+        lastName = words.getOrNull(1) ?: ""
+    }
+}
+
 @Composable
 fun ClientsCreateSheet(
+    /** What was typed to look for them: the form starts with it. */
+    typed: String = "",
+    /** "Choose {name}" instead of "Open {name}" in the notice: that client is the one picked. */
+    choosing: Boolean = false,
     /** "Open {name}" in "A client already has this contact": the sheet closes, that client opens. */
     onOpenClient: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -447,17 +467,18 @@ fun ClientsCreateSheet(
     val form = remember { FormState() }
     val pet = remember { ClientsPetDraft() }
     var step by remember { mutableIntStateOf(0) }
-    val firstName = remember { mutableStateOf("") }
-    val lastName = remember { mutableStateOf("") }
-    val email = remember { mutableStateOf("") }
-    val phone = remember { mutableStateOf("") }
+    val start = remember { ClientsTyped(typed) }
+    val firstName = remember { mutableStateOf(start.firstName) }
+    val lastName = remember { mutableStateOf(start.lastName) }
+    val email = remember { mutableStateOf(start.email) }
+    val phone = remember { mutableStateOf(start.phone) }
     val language = remember { mutableStateOf("") }
     val notes = remember { mutableStateOf("") }
     val clientPhoto = remember { mutableStateOf(PhotoDraft()) }
     var saving by remember { mutableStateOf(false) }
     var selfLinkAsk by remember { mutableStateOf(false) }
 
-    val dirty = firstName.value.isNotEmpty() || lastName.value.isNotEmpty() || email.value.isNotEmpty() || phone.value.isNotEmpty() || notes.value.isNotEmpty() || !pet.isEmpty
+    val dirty = firstName.value != start.firstName || lastName.value != start.lastName || email.value != start.email || phone.value != start.phone || notes.value.isNotEmpty() || !pet.isEmpty
 
     val openExisting: ((String) -> Unit)? = onOpenClient?.let { open -> { id: String -> dismiss(); open(id) } }
 
@@ -548,11 +569,13 @@ fun ClientsCreateSheet(
         modifier = modifier,
     ) {
         if (step == 0) {
-            ClientsContactFields(photo = clientPhoto, firstName = firstName, lastName = lastName, email = email, phone = phone, language = language, notes = notes, form = form, onOpenClient = openExisting)
-            clientsQuietNote(text = L("Save the client details first. The first pet comes next as its own step so the contact and pet profiles stay separate."))
+            ClientsContactFields(photo = clientPhoto, firstName = firstName, lastName = lastName, email = email, phone = phone, language = language, notes = notes, form = form, onOpenClient = openExisting, choosing = choosing)
+            clientsQuietNote(text = L("Their first pet comes next. The client and the pet are saved together at the end."))
         } else {
+            // Said again before saving: on the first step it is under the phone, easy to miss.
+            ClientsExistingClientNotice(phone = phone.value, email = email.value, onOpenClient = openExisting, choosing = choosing)
             ClientsPetFields(draft = pet, form = form, notesPrompt = L("Anything the clinic should remember about this pet intake."))
-            clientsQuietNote(text = L("This creates the first pet under the client you just added. More pets can be attached to the same client later."))
+            clientsQuietNote(text = L("“Add client” saves the client and this pet together. You can add more pets later."))
             if (selfLinkAsk) {
                 ClientsSelfLinkCard(email = email.value.trim(), working = saving) { save(selfLink = it) }
             }

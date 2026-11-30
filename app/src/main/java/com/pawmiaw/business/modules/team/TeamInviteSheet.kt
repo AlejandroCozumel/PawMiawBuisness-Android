@@ -218,7 +218,7 @@ fun TeamInviteSheet(
                 }
                 InviteStep.role -> {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TeamRole.assignable.forEach { option ->
+                        TeamRole.choices(roles).forEach { option ->
                             TeamRoleChoice(role = option, selected = role == option) { role = option }
                         }
                     }

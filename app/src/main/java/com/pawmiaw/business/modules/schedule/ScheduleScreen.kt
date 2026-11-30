@@ -110,7 +110,11 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
 
     /** A view the asking screen chose (web: the URL's), not remembered as the person's own. */
     var chosenView by mutableStateOf<String?>(null)
+    /** The day on screen (a week's first), with its visits. */
     var day by mutableStateOf(SchedDay.today)
+        private set
+    /** The day chosen: it becomes `day` together with its visits, never before them. */
+    var askedDay by mutableStateOf(SchedDay.today)
     var person by mutableStateOf("")
 
     var appointments by mutableStateOf<List<SchedAppointment>>(emptyList())
@@ -123,7 +127,9 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
     var availability by mutableStateOf<SchedAvailability?>(null)
     var asking by mutableStateOf<List<SchedAppointment>>(emptyList())
     var online by mutableStateOf<SchedOnlineRequestList?>(null)
-    var hasClients by mutableStateOf<Boolean?>(null)
+    /** Only asked for whoever sees every client. */
+    private var clientsTotal by mutableStateOf<Int?>(null)
+    val noClientsYet: Boolean get() = workspace.businessHasNoClients(clientsTotal)
 
     var listFilters by mutableStateOf(SchedListFilters())
     val listPager = SchedVisitList.makePager()
@@ -144,8 +150,10 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
 
     val view: String get() = chosenView ?: storedView
     val today: String get() = SchedDay.today
-    val rangeDays: List<String> get() = if (view == "week") (0 until 7).map { SchedDay.addDays(day, it) } else listOf(day)
-    val rangeKey: String get() = "$view|${rangeDays.firstOrNull() ?: ""}|$person|${workspace.locationId ?: ""}|${workspace.scopeVersion}"
+    val rangeDays: List<String> get() = days(day)
+    val askedDays: List<String> get() = days(askedDay)
+    private fun days(first: String): List<String> = if (view == "week") (0 until 7).map { SchedDay.addDays(first, it) } else listOf(first)
+    val rangeKey: String get() = "$view|$askedDay|$person|${workspace.locationId ?: ""}|${workspace.scopeVersion}"
     val canAssignAnyone: Boolean get() = workspace.can(Permission.appointmentsAssignAnyone)
     val canCreate: Boolean get() = workspace.can(Permission.appointmentsCreate) && (canAssignAnyone || workspace.can(Permission.appointmentsAssignSelf))
     val me: SchedMember? get() = members.firstOrNull { it.isMe }
@@ -281,7 +289,10 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
     /** The asking screen's day, view, person and room, once. */
     fun applyFilter() {
         val wanted = filter.day
-        if (wanted != null && wanted.length == 10) day = wanted
+        if (wanted != null && wanted.length == 10) {
+            day = wanted
+            askedDay = wanted
+        }
         val chosen = filter.view
         if (chosen != null && listOf("day", "week", "list").contains(chosen)) chosenView = chosen
         val grouping = filter.by
@@ -326,43 +337,62 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
 
     // MARK: Loading
 
+    private val rangeAnswers = LatestAnswer<String>()
+    private val placeAnswers = LatestAnswer<String?>()
+    private val inboxAnswers = LatestAnswer<String?>()
+
     suspend fun reloadAll() {
         if (!workspace.can(Permission.appointmentsView)) return
         val location = workspace.locationId
-        val readsClients = workspace.can(Permission.clientsView)
+        val reading = placeAnswers.start(location)
+        val readsClients = workspace.canAll(Permission.clientsView, Permission.clientsAssignAnyone)
         coroutineScope {
             val team = async { SchedData.members() }
             val places = async { SchedData.rooms(locationId = location) }
             val week = async { SchedData.availability(locationId = null) }
-            val clientsTotal = async { if (readsClients) SchedData.clientsTotal() else null }
+            val count = async { if (readsClients) SchedData.clientsTotal() else null }
             val inbox = async { loadInbox() }
-            members = team.await()
-            rooms = places.await()
-            availability = week.await()
-            hasClients = if (readsClients) ((clientsTotal.await() ?: 1) > 0) else null
+            val loadedMembers = team.await()
+            val loadedRooms = places.await()
+            val loadedWeek = week.await()
+            val total = count.await()
+            if (placeAnswers.takes(reading, workspace.locationId)) {
+                members = loadedMembers
+                rooms = loadedRooms
+                availability = loadedWeek
+                clientsTotal = total
+            }
             inbox.await()
         }
-        // The first load is the range task's; after that (another screen changed something) it is read again here.
-        if (loadedRange == rangeKey) loadRange()
+        // The first load is the range task's; after that (another screen changed something, or it failed) it is read again here.
+        if (loadedRange == rangeKey || rangeError != null) loadRange()
         if (view == "list" && listPager.loadedOnce) listPager.reload()
     }
 
     suspend fun loadInbox() {
         val location = workspace.locationId
+        val reading = inboxAnswers.start(location)
         coroutineScope {
             val changes = async { SchedData.familyAsking(locationId = location) }
             val requests = async { schedTry { API.get<SchedOnlineRequestList>("/provider-online-booking/requests", mapOf("locationId" to location)) } }
-            asking = changes.await()
-            online = requests.await()
+            val loadedChanges = changes.await()
+            val loadedRequests = requests.await()
+            if (!inboxAnswers.takes(reading, workspace.locationId)) return@coroutineScope
+            asking = loadedChanges
+            online = loadedRequests
         }
     }
 
     suspend fun loadRange() {
         if (view == "list") return
         val key = rangeKey
-        val days = rangeDays
-        val from = SchedDay.start(days.firstOrNull() ?: day)
-        val to = SchedDay.start(SchedDay.addDays(days.lastOrNull() ?: day, 1))
+        val reading = rangeAnswers.start(key)
+        val asked = askedDay
+        val days = askedDays
+        val from = SchedDay.start(days.first())
+        val to = SchedDay.start(SchedDay.addDays(days.last(), 1))
+        // With nothing of this day on screen, the last reading's error isn't this one's.
+        if (loadedRange == null && day == asked) rangeError = null
         val location = workspace.locationId
         val who = person
         val groups = workspace.offers(BusinessCategory.walker, BusinessCategory.trainer)
@@ -377,7 +407,8 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
                 val loadedVisits = visits.await()
                 val loadedSessions = groupSessions.await()
                 val loadedLoad = taken.await()
-                if (key != rangeKey) return@coroutineScope
+                if (!rangeAnswers.takes(reading, rangeKey)) return@coroutineScope
+                day = asked
                 appointments = loadedVisits
                 sessions = loadedSessions
                 load = loadedLoad
@@ -387,8 +418,20 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
+            if (!rangeAnswers.stands(reading, rangeKey)) return
             rangeError = errorText(error)
-            if (loadedRange != null) Toast.error(error)
+            if (loadedRange == key) {
+                // The same visits read again: what is on screen still holds.
+                Toast.error(error)
+            } else {
+                // Another day (person, place) that could not be read: its error, with Try again,
+                // never the last one's visits.
+                day = asked
+                appointments = emptyList()
+                sessions = emptyList()
+                load = null
+                loadedRange = null
+            }
         }
     }
 
@@ -432,7 +475,7 @@ private fun SchedAgendaPage(filter: ScheduleFilter) {
             if (view != "list" && online != null && (online.count ?: 0) > 0) {
                 SchedRequestsInbox(list = online) { model.openRequest = it }
             }
-            if (model.hasClients == false) {
+            if (model.noClientsYet) {
                 EmptyState(
                     systemImage = "paw-print",
                     title = L("Add your first client and pet"),
@@ -453,7 +496,7 @@ private fun SchedAgendaPage(filter: ScheduleFilter) {
                     model.listDoubled = doubled
                 }
             } else {
-                SchedAgendaGridCard(model)
+                DayGlide(rememberDayGlide(shown = model.day, asked = model.askedDay)) { SchedAgendaGridCard(model) }
             }
         }
 
@@ -530,8 +573,8 @@ private fun SchedAgendaHeader(model: SchedAgendaModel) {
             if (workspace.offers(BusinessCategory.walker, BusinessCategory.trainer)) {
                 PMButton(L("Group session"), systemImage = "users-round", variant = ButtonVariant.outline) { model.planningSession = true }
             }
-            if (model.hasClients != false) {
-                PMButton(L("New visit"), systemImage = "plus") { model.book(day = if (view == "list") model.today else day) }
+            if (!model.noClientsYet) {
+                PMButton(L("New visit"), systemImage = "plus") { model.book(day = if (view == "list") model.today else model.askedDay) }
             }
         }
     }
@@ -564,7 +607,8 @@ private fun schedAgendaStats(model: SchedAgendaModel): List<ModuleStat> {
                 icon = "clock-3",
                 accent = Theme.lime,
                 attention = free == -1,
-                action = if (free != null && free >= 0 && model.canCreate) ({
+                // Not while another day is read: the time is still the last one's.
+                action = if (free != null && free >= 0 && model.canCreate && day == model.askedDay) ({
                     model.book(day = day, minute = free, memberId = if (model.person.isNotEmpty() && model.person != "none") model.person else null)
                 }) else null,
             )
@@ -623,7 +667,7 @@ private fun schedAgendaStats(model: SchedAgendaModel): List<ModuleStat> {
 @Composable
 private fun SchedAgendaControls(model: SchedAgendaModel) {
     val view = model.view
-    val day = model.day
+    val day = model.askedDay
     val today = model.today
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Segmented(
@@ -636,17 +680,17 @@ private fun SchedAgendaControls(model: SchedAgendaModel) {
             label = L("View"),
         )
         if (view != "list") {
-            val days = model.rangeDays
+            val days = model.askedDays
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 DayStepper(
                     isToday = day == today,
-                    previous = { model.day = SchedDay.addDays(model.day, if (model.view == "week") -7 else -1) },
-                    today = { model.day = SchedDay.today },
-                    next = { model.day = SchedDay.addDays(model.day, if (model.view == "week") 7 else 1) },
+                    previous = { model.askedDay = SchedDay.addDays(model.askedDay, if (model.view == "week") -7 else -1) },
+                    today = { model.askedDay = SchedDay.today },
+                    next = { model.askedDay = SchedDay.addDays(model.askedDay, if (model.view == "week") 7 else 1) },
                 )
                 PillDatePicker(
                     text = if (view == "week") SchedDay.weekLabel(days.firstOrNull() ?: day, days.lastOrNull() ?: day) else SchedDay.shortLabel(day),
-                    date = stateOf({ SchedDay.date(fromKey = model.day) }, { model.day = SchedDay.key(it) }),
+                    date = stateOf({ SchedDay.date(fromKey = model.askedDay) }, { model.askedDay = SchedDay.key(it) }),
                     zone = SchedDay.zone,
                 )
             }
@@ -704,7 +748,8 @@ private fun SchedAgendaGridCard(model: SchedAgendaModel) {
     val loadedRange = model.loadedRange
     val rangeError = model.rangeError
     val columns = model.columns
-    val current = loadedRange == model.rangeKey
+    // Moving to another day fades the whole card (`DayGlide`).
+    val current = loadedRange == model.rangeKey || model.day != model.askedDay
     val fade by animateFloatAsState(if (current) 1f else 0.6f, tween(200, easing = EaseOut), label = "grid")
     Column(Modifier.fillMaxWidth().listCard()) {
         if (rangeError != null && loadedRange == null) {
@@ -721,7 +766,7 @@ private fun SchedAgendaGridCard(model: SchedAgendaModel) {
                 blocks = model.shownBlocks,
                 range = model.gridRange,
                 compact = model.view == "week",
-                canCreate = model.canCreate && model.hasClients != false,
+                canCreate = model.canCreate && !model.noClientsYet,
                 secondary = { block -> if (byRooms) block.memberName else block.room },
                 onOpen = { block ->
                     // A visit opens its page; a session opens as one (its pets, its places, its waitlist).

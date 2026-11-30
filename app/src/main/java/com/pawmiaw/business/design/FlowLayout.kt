@@ -19,6 +19,8 @@ fun FlowLayout(
     /** Space between lines; the same as `spacing` unless given. */
     lineSpacing: Dp? = null,
     modifier: Modifier = Modifier,
+    /** Each line in the middle: buttons under a centred message (an `EmptyState`'s). */
+    centered: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Layout(content, modifier) { measurables, constraints ->
@@ -29,6 +31,9 @@ fun FlowLayout(
         val placeables = measurables.map { it.measure(Constraints(maxWidth = if (bounded) width else Constraints.Infinity)) }
 
         val positions = ArrayList<Pair<Int, Int>>(placeables.size)
+        // Each one's line, and how wide each line is.
+        val lineOf = ArrayList<Int>(placeables.size)
+        val lineWidths = arrayListOf(0)
         var x = 0
         var y = 0
         var line = 0
@@ -39,8 +44,11 @@ fun FlowLayout(
                 y += line + lineGap
                 x = 0
                 line = 0
+                lineWidths.add(0)
             }
             positions.add(x to y)
+            lineOf.add(lineWidths.lastIndex)
+            lineWidths[lineWidths.lastIndex] = x + w
             x += w + gap
             line = maxOf(line, placeable.height)
             widest = maxOf(widest, x - gap)
@@ -50,7 +58,8 @@ fun FlowLayout(
         layout(reportedWidth, reportedHeight) {
             placeables.forEachIndexed { index, placeable ->
                 val (px, py) = positions[index]
-                placeable.placeRelative(px, py)
+                val start = if (centered) maxOf(0, (reportedWidth - lineWidths[lineOf[index]]) / 2) else 0
+                placeable.placeRelative(start + px, py)
             }
         }
     }

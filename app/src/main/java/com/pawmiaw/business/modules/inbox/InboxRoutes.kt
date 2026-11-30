@@ -39,6 +39,7 @@ object InboxRoutes {
         // The hospital's first staff notices carried app paths.
         if (first == "app") {
             if (segments.size >= 3 && segments[1] == "hospital") return ProviderRoute.hospitalization(segments[2])
+            if (segments.drop(1) == listOf("account", "security")) return ProviderRoute.section(ProviderSection.accountSecurity)
             if (segments.size >= 2 && segments[1] == "home") return ProviderRoute.section(ProviderSection.home)
             return null
         }
@@ -53,13 +54,15 @@ object InboxRoutes {
                 if (id != null && rest.size >= 4 && rest[2] == "pets") ProviderRoute.clientPet(clientId = id, petId = rest[3])
                 else id?.let { ProviderRoute.client(it) } ?: ProviderRoute.section(ProviderSection.clients)
             }
-            "records" -> id?.let { ProviderRoute.record(it) } ?: ProviderRoute.section(ProviderSection.records)
+            "records" -> if (id == null && query["view"] == "to-complete") ProviderRoute.recordsToComplete else id?.let { ProviderRoute.record(it) } ?: ProviderRoute.section(ProviderSection.records)
             "hospital" -> id?.let { ProviderRoute.hospitalization(it) } ?: ProviderRoute.section(ProviderSection.hospital)
             "staff" -> id?.let { ProviderRoute.staffMember(it) } ?: ProviderRoute.section(ProviderSection.staff)
             "olfato" -> id?.let { ProviderRoute.olfatoChat(it) } ?: ProviderRoute.section(ProviderSection.olfato)
-            "invoices" -> query["invoice"].nonEmpty?.let { ProviderRoute.invoice(it) } ?: ProviderRoute.section(ProviderSection.invoices)
+            "invoices" -> query["invoice"].nonEmpty?.let { ProviderRoute.invoice(it) }
+                ?: if (query["view"] == "charging") ProviderRoute.invoicesToCharge(locationId = query["location"].nonEmpty) else ProviderRoute.section(ProviderSection.invoices)
             "stays" -> query["stay"].nonEmpty?.let { ProviderRoute.stay(it) } ?: ProviderRoute.section(ProviderSection.stays)
-            "store" -> query["sale"].nonEmpty?.let { ProviderRoute.sale(it) } ?: ProviderRoute.section(ProviderSection.store)
+            "store" -> query["sale"].nonEmpty?.let { ProviderRoute.sale(it) }
+                ?: if (query["tab"] == "register") ProviderRoute.storeRegister(locationId = query["location"].nonEmpty) else ProviderRoute.section(ProviderSection.store)
             "settings" -> if (id == "notifications") ProviderRoute.section(ProviderSection.notificationSettings) else ProviderRoute.section(ProviderSection.settings)
             "account" -> ProviderRoute.section(ProviderSection.accountSecurity)
             "schedule", "agenda" -> ProviderRoute.section(ProviderSection.schedule)

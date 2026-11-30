@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
+import com.pawmiaw.business.team.LocalLeaveTeamEditor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -457,6 +458,7 @@ private suspend fun <T> attempt(block: suspend () -> T): T? = try {
 private fun InboxNotificationsList() {
     val workspace = Workspace.shared
     val nav = LocalNavigator.current
+    val leaveTeamEditor = LocalLeaveTeamEditor.current
     val scope = rememberCoroutineScope()
     var area by remember { mutableStateOf<InboxArea?>(null) }
     var unreadOnly by remember { mutableStateOf(false) }
@@ -528,7 +530,7 @@ private fun InboxNotificationsList() {
     }
 
     /** Opens it at once and marks it read on the way (or, for a receipt that only informs, removes it). */
-    fun open(notification: InboxNotification) {
+    fun openNow(notification: InboxNotification) {
         if (!notification.closed && InboxNotificationText.autoDismissOnView(notification)) {
             scope.launch { quietly("/notifications/${notification.id}/dismiss") }
         } else if (notification.unread && notification.sourceType != "system") {
@@ -552,6 +554,13 @@ private fun InboxNotificationsList() {
             return
         }
         InboxNotificationText.route(notification)?.let { nav.push(it) }
+    }
+
+    /** One that opens at another location asks about unsaved changes first: until then it stays as it is. */
+    fun open(notification: InboxNotification) {
+        val route = if (InboxNotificationWork.handles(notification)) null else InboxNotificationText.route(notification)
+        if (route != null && workspace.locationChange(route) != null) leaveTeamEditor { openNow(notification) }
+        else openNow(notification)
     }
 
     /** The pet's name opens its chart (web notification-feed.tsx), for someone who sees clients. */

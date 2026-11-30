@@ -248,6 +248,9 @@ private class CashInvoiceEditorModel(val bill: CashInvoice?, val template: CashI
 
     // MARK: Loading
 
+    var includesTax by mutableStateOf(false)
+        private set
+
     suspend fun start() {
         if (loaded) return
         val source = bill ?: template
@@ -267,6 +270,12 @@ private class CashInvoiceEditorModel(val bill: CashInvoice?, val template: CashI
         }
         if (source != null && !CashBillRules.isWalkIn(source)) {
             client = attempt { API.get<PickedClient>("/provider-clients/${source.providerClientId}") }
+        }
+        // A bill past its draft keeps how it was made; a new one follows the business's prices.
+        includesTax = if (bill != null && bill.status != "draft") {
+            bill.pricesIncludeTax ?: false
+        } else {
+            attempt { API.get<CashStoreSettings>("/provider-store/settings") }?.pricesIncludeTax ?: bill?.pricesIncludeTax ?: false
         }
         step = steps.firstOrNull() ?: CashInvoiceEditorSheet.Step.bill
         loaded = true
@@ -660,12 +669,12 @@ private fun BillStep(m: CashInvoiceEditorModel) {
         ) {
             CashBillTotalRow(label = L("Subtotal"), value = cashMoney(m.subtotal))
             if ((m.discount ?: 0) > 0) CashBillTotalRow(label = L("Discount"), value = "−${cashMoney(m.discount)}")
-            CashBillTotalRow(label = L("Before tax"), value = cashMoney(m.total), strong = true)
+            CashBillTotalRow(label = if (m.includesTax) L("Total, tax included") else L("Before tax"), value = cashMoney(m.total), strong = true)
             val bill = m.bill
             if (bill != null && bill.refunded > 0) CashBillTotalRow(label = L("Refunded or credited"), value = "−${cashMoney(bill.refunded)}")
             if (bill != null && bill.amountPaid > 0) CashBillTotalRow(label = L("Paid@amount"), value = cashMoney(bill.amountPaid))
             Text(
-                L("Tax is added line by line when it is saved, at each item’s rate.") + " " + LF("In %@, the business currency.", workspace.currency) +
+                (if (m.includesTax) L("Your prices already include tax. The bill shows how much of it is tax.") else L("Tax is added line by line when it is saved, at each item’s rate.")) + " " + LF("In %@, the business currency.", workspace.currency) +
                     (if (m.unpriced > 0) " " + LP(m.unpriced, "%d line still needs a price.", "%d lines still need a price.") else ""),
                 style = Theme.text(12), color = Theme.inkSoft, modifier = Modifier.padding(top = 4.dp),
             )
@@ -686,7 +695,7 @@ private fun DestinationStep(m: CashInvoiceEditorModel) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FieldLabel(L("Where does this bill go?"), required = true)
         Text(
-            LF("%@ before tax for %@.", cashMoney(m.total), m.client?.name.nonEmpty ?: m.bill?.clientName ?: "") + " " +
+            LF(if (m.includesTax) "%@, tax included, for %@." else "%@ before tax for %@.", cashMoney(m.total), m.client?.name.nonEmpty ?: m.bill?.clientName ?: "") + " " +
                 L("Once it leaves draft, its products leave the shelf and its medicines count against their prescription."),
             style = Theme.text(14), color = Theme.inkSoft,
         )

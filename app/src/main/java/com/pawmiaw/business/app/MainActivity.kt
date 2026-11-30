@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
+        takeAppleAnswer(intent)
         // A local design review signs in and opens a page from the launch extras (debug builds only).
         if (BuildConfig.DEBUG) DebugLaunch.read(intent?.extras)
         super.onCreate(savedInstanceState)
@@ -34,8 +35,28 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        val taken = takeAppleAnswer(intent)
         super.onNewIntent(intent)
-        setIntent(intent)
+        // Any other link is kept as before.
+        if (!taken) setIntent(intent)
+    }
+
+    // A new link always arrives before `onResume`: back here without one, Apple's page was closed.
+    override fun onPause() {
+        AppleSignIn.appPaused()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppleSignIn.appResumed()
+    }
+
+    /** Apple's answer carries a token: read once, then taken out of the intent, so the activity never keeps it. */
+    private fun takeAppleAnswer(intent: Intent?): Boolean {
+        if (!AppleSignIn.handle(intent?.dataString)) return false
+        intent?.data = null
+        return true
     }
 }
 

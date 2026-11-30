@@ -17,7 +17,7 @@ object APIConfig {
     val origin: String get() = baseURL.removeSuffix("/").removeSuffix("/api")
 
     /** The web app, for what this app sends people to (the plan, a public page). */
-    val webOrigin: String get() = BuildConfig.WEB_ORIGIN
+    val webOrigin: String get() = DebugLaunch.webOrigin ?: BuildConfig.WEB_ORIGIN
 
     /** A path on the web app ("provider/billing" → https://pawmiaw.com/provider/billing). */
     fun webURL(path: String): Uri = Uri.parse(webOrigin.removeSuffix("/") + "/" + path.removePrefix("/"))
@@ -43,11 +43,16 @@ object DebugLaunch {
     var sessionToken: String? = null
     var section: String? = null
     var apiBaseUrl: String? = null
+    var webOrigin: String? = null
 
     fun read(extras: android.os.Bundle?) {
         if (!BuildConfig.DEBUG || extras == null) return
         extras.getString("PAWMIAW_DEBUG_SESSION_TOKEN")?.takeIf { it.isNotBlank() }?.let { sessionToken = it }
         extras.getString("PAWMIAW_DEBUG_SECTION")?.takeIf { it.isNotBlank() }?.let { section = it }
         extras.getString("PAWMIAW_API_BASE_URL")?.takeIf { it.isNotBlank() }?.let { apiBaseUrl = it }
+        extras.getString("PAWMIAW_WEB_ORIGIN")?.takeIf { value ->
+            val uri = Uri.parse(value)
+            uri.scheme in listOf("http", "https") && !uri.host.isNullOrEmpty()
+        }?.let { webOrigin = it }
     }
 }

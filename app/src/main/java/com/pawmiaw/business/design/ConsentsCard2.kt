@@ -381,7 +381,13 @@ fun ConsentTypedSignature(text: String, height: Dp = 110.dp, modifier: Modifier 
 
 /** The consent as a document: who, what, the text, the signature and its integrity, and the PDF. */
 @Composable
-fun ConsentViewSheet(consentId: String, context: ConsentContext, modifier: Modifier = Modifier) {
+fun ConsentViewSheet(
+    consentId: String,
+    context: ConsentContext,
+    /** Only its words and signature: no PDF (the server may have to seal and store it first) and no verify page. */
+    reading: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     var consent by remember { mutableStateOf<Consent?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
 
@@ -409,7 +415,7 @@ fun ConsentViewSheet(consentId: String, context: ConsentContext, modifier: Modif
         val shown = consent
         val problem = failed
         if (shown != null) {
-            ConsentDocument(shown, context)
+            ConsentDocument(shown, context, reading)
         } else if (problem != null) {
             ErrorState(message = problem) { load() }
         } else {
@@ -420,9 +426,9 @@ fun ConsentViewSheet(consentId: String, context: ConsentContext, modifier: Modif
 
 /** The document's parts, one under another in the sheet. */
 @Composable
-private fun ConsentDocument(consent: Consent, context: ConsentContext) {
+private fun ConsentDocument(consent: Consent, context: ConsentContext, reading: Boolean) {
     val open = rememberOpenURL()
-    DocumentButton(
+    if (!reading) DocumentButton(
         title = if (consent.status == "signed") L("Print") else L("Download PDF"),
         path = "/provider-consents/${consent.id}/pdf",
         query = mapOf("lang" to LocalizationManager.currentLanguage.rawValue),
@@ -481,7 +487,7 @@ private fun ConsentDocument(consent: Consent, context: ConsentContext) {
             FactRow(label = L("Verify code"), value = code)
             evidence.method?.let { FactRow(label = L("How"), value = ConsentEsignWords.method(it)) }
             FactRow(label = L("Sealed PDF"), value = ConsentEsignWords.seal(evidence.seal?.status))
-            evidence.verifyUrl.nonEmpty?.let { url ->
+            evidence.verifyUrl.nonEmpty?.takeIf { !reading }?.let { url ->
                 ConsentLink(L("Open the verify page"), "checkmark.shield") { open(url) }
             }
         }

@@ -79,9 +79,11 @@ fun StaysRequestsView(held: List<StaysStay>, modifier: Modifier = Modifier) {
     suspend fun load() {
         val location = workspace.locationId
         try {
-            val list = API.get<StaysRequestList>("/provider-requests", mapOf("scope" to "open", "locationId" to location))
-            open = (list.items ?: emptyList()).filter { it.kind in stayRequestKinds }
-            if (showAnswered) {
+            // The care role answers no family's request; the visits booked online with them are still theirs.
+            val families = !workspace.onlyOwnCare
+            val list = if (families) API.get<StaysRequestList>("/provider-requests", mapOf("scope" to "open", "locationId" to location)) else null
+            open = (list?.items ?: emptyList()).filter { it.kind in stayRequestKinds }
+            if (showAnswered && families) {
                 val all = runCatching { API.get<StaysRequestList>("/provider-requests", mapOf("scope" to "all", "locationId" to location)) }.getOrNull()
                 answered = (all?.items ?: emptyList()).filter { it.kind in stayRequestKinds && it.status !in listOf("pending", "proposed") }
             }

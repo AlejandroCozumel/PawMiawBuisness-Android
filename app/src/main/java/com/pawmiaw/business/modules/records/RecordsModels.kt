@@ -178,6 +178,10 @@ data class RecordsFollowUp(
     val appointmentServiceLabel: String? = null,
     val assignedMember: RecordsMemberRef? = null,
 ) {
+    /** Made from a record. Someone who doesn't read that pet gets neither its title nor the note. */
+    val fromRecord: Boolean get() = providerRecordId.nonEmpty != null
+    /** Its record opens only for whoever is told its title. */
+    val opensRecord: Boolean get() = fromRecord && recordTitle.nonEmpty != null
     /** Still to act on: open, reminded, or put off. */
     val isPending: Boolean get() = (status ?: "open") in listOf("open", "contacted", "snoozed")
     /** A finished visit's paperwork: it closes itself when the note or report exists (docs/visit-paperwork.md). */
@@ -331,6 +335,14 @@ data class RecordsClient(
     val status: String? = null,
 ) {
     val activePets: List<RecordsClientPet> get() = (pets ?: emptyList()).filter { it.status != "archived" }
+
+    companion object {
+        /** A client known only by what a visit says of them. */
+        fun named(id: String?, name: String?, householdId: String?, pet: RecordsClientPet?): RecordsClient? {
+            val client = id.nonEmpty ?: return null
+            return RecordsClient(id = client, ownerName = name, householdId = householdId, pets = listOfNotNull(pet))
+        }
+    }
 }
 
 /** The visit a record was written at (only what the record's page shows). */

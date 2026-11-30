@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -98,7 +99,7 @@ fun SearchTopBarButton(modifier: Modifier = Modifier) {
 
 /**
  * The docked sidebar's search bar (web `variant="bar"`): 36 tall, a capsule, the magnifier
- * and "Buscar pacientes, clientes…". Not drawn in the phone's slide-in sidebar (the top bar has it).
+ * and "Buscar pacientes, clientes…"; in the rail, the magnifier in a circle. Not drawn in the phone's slide-in sidebar (the top bar has it).
  */
 @Composable
 fun SearchSidebarField(
@@ -134,26 +135,34 @@ fun SearchSidebarField(
     if (LocalSizeClass.current != SizeClass.regular) return
 
     val capsule = RoundedCornerShape(50)
-    Row(
+    val collapsed = LocalSidebarRail.current.collapsed
+    Box(
         modifier
-            .fillMaxWidth()
-            .height(36.dp)
-            .plainButton(label = L("Search")) { shown = SearchSidebarSheet.palette }
-            .background(Theme.surface, capsule)
-            .border(1.dp, Theme.borderSoft, capsule)
-            .padding(start = 12.dp, end = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .then(if (collapsed) Modifier.size(48.dp) else Modifier.fillMaxWidth().height(36.dp))
+            .plainButton(label = L("Search")) { shown = SearchSidebarSheet.palette },
+        contentAlignment = Alignment.Center,
     ) {
-        Glyph("search", 16.dp, tint = Theme.inkSoft)
-        Text(
-            L("Search patients, clients…"),
-            style = Theme.text(14),
-            color = Theme.inkSoft,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Row(
+            Modifier
+                .then(if (collapsed) Modifier.size(36.dp) else Modifier.fillMaxSize())
+                .background(Theme.surface, capsule)
+                .border(1.dp, Theme.borderSoft, capsule)
+                .padding(start = if (collapsed) 0.dp else 12.dp, end = if (collapsed) 0.dp else 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Glyph("search", 16.dp, tint = Theme.inkSoft)
+            if (!collapsed) {
+                Text(
+                    L("Search patients, clients…"),
+                    style = Theme.text(14),
+                    color = Theme.inkSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 
     shown?.let { sheet ->

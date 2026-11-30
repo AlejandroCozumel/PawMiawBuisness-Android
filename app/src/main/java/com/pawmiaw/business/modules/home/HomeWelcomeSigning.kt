@@ -345,7 +345,7 @@ private fun HomeCredentialRow(credential: HomeWelcomeState.Credential) {
             )
             if (line.isNotEmpty()) Text(line.joinToString(" · "), style = Theme.text(12), color = Theme.inkSoft)
         }
-        TeamCredentialStatusChip(status = credential.status, verified = credential.verified)
+        TeamCredentialStatusChip(status = credential.status, verified = credential.verified, registryChecked = credential.registryCheckedAt != null)
     }
 }
 

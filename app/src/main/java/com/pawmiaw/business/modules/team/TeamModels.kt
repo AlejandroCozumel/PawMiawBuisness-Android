@@ -48,6 +48,8 @@ data class TeamMember(
     val profileNotes: String? = null,
     val maxConcurrentVisits: Int? = null,
     val locationIds: List<String>? = null,
+    /** Whose history they see: "all", "assigned", or null = what the business chose. */
+    val patientAccess: String? = null,
     val role: String? = null,
     val permissionAllow: List<String>? = null,
     val permissionDeny: List<String>? = null,

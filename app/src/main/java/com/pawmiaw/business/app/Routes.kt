@@ -10,8 +10,10 @@ import com.pawmiaw.business.clients.ClientPetScreen
 import com.pawmiaw.business.clients.ClientsScreen
 import com.pawmiaw.business.clients.DueScreen
 import com.pawmiaw.business.clients.InvitationsScreen
+import com.pawmiaw.business.clients.LocalChartReading
 import com.pawmiaw.business.clients.PatientChartScreen
 import com.pawmiaw.business.clients.PatientsScreen
+import com.pawmiaw.business.clients.PetHistoryScreen
 import com.pawmiaw.business.home.HomeScreen
 import com.pawmiaw.business.hospital.HospitalDetailScreen
 import com.pawmiaw.business.hospital.HospitalScreen
@@ -32,6 +34,7 @@ import com.pawmiaw.business.places.RelocateScreen
 import com.pawmiaw.business.places.RoomsScreen
 import com.pawmiaw.business.records.NewRecordScreen
 import com.pawmiaw.business.records.RecordDetailScreen
+import com.pawmiaw.business.records.RecordsListView
 import com.pawmiaw.business.records.RecordsScreen
 import com.pawmiaw.business.schedule.AppointmentDetailScreen
 import com.pawmiaw.business.schedule.AppointmentsListScreen
@@ -64,7 +67,8 @@ fun RouteView(route: ProviderRoute, modifier: Modifier = Modifier) {
     // Where this page sits on its stack, for its bar's back button (the page under it names it).
     val navigator = LocalNavigator.current
     val depth = remember(navigator) { navigator.depth }
-    CompositionLocalProvider(LocalPageSlot provides PageSlot(navigator, depth)) {
+    // Every page starts as a normal one: only `PetHistoryScreen` is read-only, and nothing opened from it is.
+    CompositionLocalProvider(LocalPageSlot provides PageSlot(navigator, depth), LocalChartReading provides false) {
         Box(modifier) {
             when (route) {
                 is ProviderRoute.section -> SectionView(section = route.section)
@@ -72,6 +76,7 @@ fun RouteView(route: ProviderRoute, modifier: Modifier = Modifier) {
                 is ProviderRoute.client -> ClientDetailScreen(clientId = route.id)
                 is ProviderRoute.clientPet -> ClientPetScreen(clientId = route.clientId, petId = route.petId)
                 is ProviderRoute.patientChart -> PatientChartScreen(petId = route.petId)
+                is ProviderRoute.petHistory -> PetHistoryScreen(clientId = route.clientId, petId = route.petId)
                 is ProviderRoute.record -> RecordDetailScreen(recordId = route.id)
                 is ProviderRoute.hospitalization -> HospitalDetailScreen(hospitalizationId = route.id)
                 is ProviderRoute.staffMember -> StaffMemberScreen(memberId = route.id)
@@ -79,6 +84,9 @@ fun RouteView(route: ProviderRoute, modifier: Modifier = Modifier) {
                 is ProviderRoute.invoice -> InvoiceDetailScreen(invoiceId = route.id)
                 is ProviderRoute.sale -> SaleDetailScreen(saleId = route.id)
                 is ProviderRoute.stay -> StayDetailScreen(stayId = route.id)
+                is ProviderRoute.storeRegister -> StoreScreen(opensRegister = true, registerLocationId = route.locationId)
+                is ProviderRoute.invoicesToCharge -> InvoicesScreen(opensOnCharging = true, chargingLocationId = route.locationId)
+                ProviderRoute.recordsToComplete -> RecordsScreen(initialView = RecordsListView.toComplete)
                 is ProviderRoute.bookVisit -> BookVisitScreen(prefill = route.prefill)
                 is ProviderRoute.storeCheckout -> StoreCheckoutScreen(prefill = route.prefill)
                 is ProviderRoute.schedule -> ScheduleScreen(filter = route.filter)
@@ -125,6 +133,7 @@ fun SectionView(section: ProviderSection, modifier: Modifier = Modifier) {
             ProviderSection.notificationSettings -> NotificationSettingsScreen()
             ProviderSection.relocate -> RelocateScreen()
             ProviderSection.accountSecurity -> AccountSecurityScreen()
+            ProviderSection.workspaceInvitations -> WorkspaceInvitationsScreen()
         }
     }
 }

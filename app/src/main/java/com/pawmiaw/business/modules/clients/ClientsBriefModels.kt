@@ -396,6 +396,14 @@ object ClientsBriefWords {
             time?.let { LF("We couldn’t write the summary this time. You can try again at %@.", it) } ?: L("We couldn’t write the summary this time. Try again in a few minutes.")
     }
 
+    /** The same where nothing can be tried again (a chart only being read). */
+    fun failureToRead(code: String?): String = when (code) {
+        "provider_configuration" -> failure(code, time = null)
+        "summary_refused", "invalid_citation", "invalid_summary", "ungrounded_summary" ->
+            L("We couldn’t write a summary we can stand behind for this chart, so none is shown.")
+        else -> L("We couldn’t write the summary this time.")
+    }
+
     /** "1 oct to 3 nov · 4 visits · 12 records · care card". */
     fun readLine(read: ClientsBriefRead): String {
         val from = read.from

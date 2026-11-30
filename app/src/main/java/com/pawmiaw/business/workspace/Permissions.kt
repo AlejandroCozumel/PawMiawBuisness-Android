@@ -101,7 +101,8 @@ enum class MoneyLevel(val rawValue: Int) {
 }
 
 enum class WorkspaceRole(val rawValue: String) {
-    owner("owner"), admin("admin"), vet("vet"), supportStaff("support_staff"), receptionist("receptionist");
+    owner("owner"), admin("admin"), vet("vet"), supportStaff("support_staff"),
+    careStaff("care_staff"), receptionist("receptionist");
 
     val id: String get() = rawValue
 
@@ -111,6 +112,7 @@ enum class WorkspaceRole(val rawValue: String) {
             admin -> L("Admin")
             vet -> L("Vet")
             supportStaff -> L("Support staff")
+            careStaff -> L("Grooming, walking and care")
             receptionist -> L("Receptionist")
         }
 
@@ -120,6 +122,7 @@ enum class WorkspaceRole(val rawValue: String) {
             admin -> L("Manages staff, money and clinic workflows; only the owner changes the workspace plan.")
             vet -> L("Handles clinical work, appointments, clients, pets and records, and charges their own visits.")
             supportStaff -> L("Keeps the day moving: check-ins, visits, drafts of notes for the vet to sign, and the desk.")
+            careStaff -> L("Takes their own visits and sees the allergies, behaviour and care of the pets given to them. Doesn’t see clinical records.")
             receptionist -> L("Focuses on booking, check-in, client contact, and front-desk coordination.")
         }
 

@@ -26,7 +26,11 @@ phone over USB: `adb reverse tcp:3000 tcp:3000` and build with
 
 Debug builds only: a design review can open the app signed in on a page with intent extras
 (`PAWMIAW_DEBUG_SESSION_TOKEN`, `PAWMIAW_DEBUG_SECTION` = a `ProviderSection` raw value,
-`PAWMIAW_API_BASE_URL`); see `core/APIConfig.kt`.
+`PAWMIAW_API_BASE_URL`, `PAWMIAW_WEB_ORIGIN`); see `core/APIConfig.kt`.
+
+"Continue with Apple" and "Continue with Google" are off until the owner's setup for this app is done:
+`PORTING.md`, "Apple and Google". A release build doesn't show a button that is off; a debug build does,
+and says it isn't set up.
 
 ## Layout
 
@@ -36,7 +40,7 @@ Debug builds only: a design review can open the app signed in on a page with int
 | `workspace/` | the business, its locations and permissions |
 | `design/` | the design kit: Theme, Lucide glyphs, buttons, fields, menus, sheets (`ProviderModal`), module header, client/pet picker, shared cards |
 | `app/` | activity, root, shell (top bar, sidebar), sections and routes |
-| `auth/` | sign in, business chooser |
+| `auth/` | sign in, sign up, email code, forgot password, Apple and Google, business chooser |
 | `modules/<area>/` | Clients, Home, Hospital, Inbox, Money, Places, Records, Schedule, Search, Services, Stays, Stock, Team — one Kotlin file per iOS Swift file, same names |
 
 How the Swift was carried over (names, bindings, sheets, navigation): `PORTING.md`.

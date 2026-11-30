@@ -739,6 +739,7 @@
  "The stock changed while this was open: %@. Check your count and record it again.": "Las existencias cambiaron mientras esto estaba abierto: %@. Revisa tu conteo y regístralo de nuevo.",
  "The stock could not be loaded.": "No se pudo cargar el inventario.",
  "The stock of this product is not counted yet. Receiving this delivery starts counting it.": "Aún no se lleva el inventario de este producto. Al recibir esta entrega se empieza a llevar.",
+ "The stock search could not be completed.": "No se pudo completar la búsqueda de inventario.",
  "The supplier, the invoice and the note are too long together. Shorten the note.": "El proveedor, la factura y la nota son demasiado largos juntos. Acorta la nota.",
  "The system has %@.": "El sistema tiene %@.",
  "The system has %@: it matches.": "El sistema tiene %@: coincide.",

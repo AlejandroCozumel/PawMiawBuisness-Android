@@ -440,6 +440,7 @@ private fun SvcDoneFold(done: List<SvcGroomItem>, simple: Boolean, showDone: Mut
         ) {
             Column {
                 for (item in done) {
+                    val opensChart = Workspace.shared.opensChart(taken = item.groomer != null)
                     RowDivider()
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -448,7 +449,7 @@ private fun SvcDoneFold(done: List<SvcGroomItem>, simple: Boolean, showDone: Mut
                     ) {
                         PetAvatar(
                             name = item.pet.name, species = item.pet.species, photoURL = item.pet.photoUrl, size = 32.dp,
-                            modifier = Modifier.plainButton { push(ProviderRoute.patientChart(item.pet.id)) },
+                            modifier = if (opensChart) Modifier.plainButton { push(ProviderRoute.patientChart(item.pet.id)) } else Modifier,
                         )
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -457,7 +458,7 @@ private fun SvcDoneFold(done: List<SvcGroomItem>, simple: Boolean, showDone: Mut
                                 color = Theme.inkStrong,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.plainButton { push(ProviderRoute.patientChart(item.pet.id)) },
+                                modifier = if (opensChart) Modifier.plainButton { push(ProviderRoute.patientChart(item.pet.id)) } else Modifier,
                             )
                             Text(
                                 listOfNotNull(item.serviceLabel.nonEmpty, item.client.name.nonEmpty, item.groomer?.name.nonEmpty).joinToString(" · "),
@@ -513,6 +514,8 @@ private fun SvcGroomCard(
     val shape = RoundedCornerShape(Theme.boxRadius)
     val edge = ProviderState.groom(stage).color
     val shadow = Color.Black.copy(alpha = 0.08f)
+    // One nobody has taken shows the care role its care card, not its chart.
+    val opensChart = Workspace.shared.opensChart(taken = item.groomer != null)
 
     fun attentionText(attention: String): String = when (attention) {
         "carried_over" -> LF("Here since %@ · never handed over", SvcTime.day(item.startsAt))
@@ -544,7 +547,7 @@ private fun SvcGroomCard(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             PetAvatar(
                 name = item.pet.name, species = item.pet.species, photoURL = item.pet.photoUrl, size = 40.dp,
-                modifier = Modifier.plainButton(label = LF("Open %@’s chart", item.pet.name)) { push(ProviderRoute.patientChart(item.pet.id)) },
+                modifier = if (opensChart) Modifier.plainButton(label = LF("Open %@’s chart", item.pet.name)) { push(ProviderRoute.patientChart(item.pet.id)) } else Modifier,
             )
             Column(Modifier.weight(1f)) {
                 Text(
@@ -553,7 +556,7 @@ private fun SvcGroomCard(
                     color = Theme.inkStrong,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.plainButton { push(ProviderRoute.patientChart(item.pet.id)) },
+                    modifier = if (opensChart) Modifier.plainButton { push(ProviderRoute.patientChart(item.pet.id)) } else Modifier,
                 )
                 Text(
                     listOfNotNull(item.client.name.nonEmpty, item.pet.breed.nonEmpty).joinToString(" · "),

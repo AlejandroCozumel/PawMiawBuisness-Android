@@ -33,7 +33,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- The app's own scheme (iOS URL type `pawmiawnegocios`). -->
+            <!--
+                The app's own scheme (iOS URL type `pawmiawnegocios`): any address opens the app.
+                Apple's answer comes back here too, as `pawmiawnegocios://auth/apple?…`
+                (AppleSignIn.kt), so a narrower filter must still take that one.
+            -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

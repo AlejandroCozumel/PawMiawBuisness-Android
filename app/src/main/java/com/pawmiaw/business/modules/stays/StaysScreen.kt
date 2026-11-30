@@ -69,6 +69,9 @@ class StaysBookingPreset(
     val id: UUID = UUID.randomUUID()
 }
 
+/** What the board's stays depend on: its first day, how many it shows, the place. */
+private data class StaysBoardKey(val from: String, val days: Int, val locationId: String?)
+
 @Composable
 private fun StaysPageView() {
     val workspace = Workspace.shared
@@ -77,8 +80,13 @@ private fun StaysPageView() {
     val scope = rememberCoroutineScope()
 
     val tab = remember { mutableStateOf(StaysTab.board) }
-    var fromDay by remember { mutableStateOf(StaysDay.add(StaysDay.today(), -1)) }
+    /** The first day chosen: it becomes the board's together with its stays, never before them. */
+    var askedFrom by remember { mutableStateOf(StaysDay.add(StaysDay.today(), -1)) }
+    val boardAnswers = remember { LatestAnswer<StaysBoardKey>() }
+    val pageAnswers = remember { LatestAnswer<String?>() }
     var page by remember { mutableStateOf<StaysPage?>(null) }
+    /** What `page` was read for: the days on screen. */
+    var shownBoard by remember { mutableStateOf<StaysBoardKey?>(null) }
     var units by remember { mutableStateOf<List<StaysUnit>>(emptyList()) }
     var held by remember { mutableStateOf<List<StaysStay>>(emptyList()) }
     var familyWaiting by remember { mutableIntStateOf(0) }
@@ -87,6 +95,7 @@ private fun StaysPageView() {
     var booking by remember { mutableStateOf<StaysBookingPreset?>(null) }
 
     val days = if (sizeClass == SizeClass.regular) 14 else 7
+    val currentDays by rememberUpdatedState(days)
     val compact = sizeClass != SizeClass.regular
     val canManage = workspace.can(Permission.staysManage)
     val offersSitting = workspace.offers(BusinessCategory.sitter)
@@ -96,19 +105,36 @@ private fun StaysPageView() {
     val stays = page?.items ?: emptyList()
 
     suspend fun loadBoard() {
-        val to = StaysDay.add(fromDay, days - 1)
+        fun key() = StaysBoardKey(askedFrom, currentDays, workspace.locationId)
+        val asked = key()
+        val reading = boardAnswers.start(asked)
         try {
-            page = API.get<StaysPage>("/provider-stays", mapOf("from" to fromDay, "to" to to, "locationId" to workspace.locationId))
+            val loaded = API.get<StaysPage>("/provider-stays", mapOf("from" to asked.from, "to" to StaysDay.add(asked.from, asked.days - 1), "locationId" to asked.locationId))
+            if (!boardAnswers.takes(reading, key())) return
+            page = loaded
+            shownBoard = asked
             error = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!boardAnswers.stands(reading, key())) return
             error = errorText(e)
+            val shown = shownBoard ?: return
+            if (shown.locationId != asked.locationId) {
+                // Another place's stays are never left under this one.
+                page = null
+                shownBoard = null
+            } else if (shown.from != asked.from) {
+                // Those days could not be read: back to the ones on screen.
+                Toast.error(e)
+                askedFrom = shown.from
+            }
         }
     }
 
     suspend fun load() = coroutineScope {
         val location = workspace.locationId
+        val reading = pageAnswers.start(location)
         val todayKey = StaysDay.today()
         val seesOnline = workspace.can(Permission.appointmentsView)
         val sitting = offersSitting
@@ -124,12 +150,18 @@ private fun StaysPageView() {
         }
         val homeCall = async { if (sitting) runCatching { API.get<StaysHomeDay>("/provider-homestays/visits", mapOf("locationId" to location)) }.getOrNull() else null }
         loadBoard()
-        units = unitsCall.await() ?: units
-        held = heldCall.await()?.items ?: emptyList()
+        val loadedUnits = unitsCall.await()
+        val loadedHeld = heldCall.await()
+        val requests = requestsCall.await()
+        val online = onlineCall.await()
+        val home = homeCall.await()
+        if (!pageAnswers.takes(reading, workspace.locationId)) return@coroutineScope
+        units = loadedUnits ?: units
+        held = loadedHeld?.items ?: emptyList()
         val stayKinds = setOf("boarding", "daycare", "homestay")
-        val families = (requestsCall.await()?.items ?: emptyList()).count { it.kind in stayKinds && it.shownStatus == "pending" }
-        familyWaiting = families + (onlineCall.await()?.count ?: 0)
-        homeVisits = (homeCall.await()?.visits ?: emptyList()).filter { it.status != "cancelled" }
+        val families = (requests?.items ?: emptyList()).count { it.kind in stayKinds && it.shownStatus == "pending" }
+        familyWaiting = families + (online?.count ?: 0)
+        homeVisits = (home?.visits ?: emptyList()).filter { it.status != "cancelled" }
     }
 
     // MARK: Header and numbers
@@ -230,9 +262,9 @@ private fun StaysPageView() {
     @Composable
     fun DayStepper() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconCircleButton(systemImage = "chevron-left", label = L("Earlier"), tint = Theme.blue) { fromDay = StaysDay.add(fromDay, -days) }
-            PMButton(L("Today"), variant = ButtonVariant.outline, size = ButtonSize.compact) { fromDay = StaysDay.add(StaysDay.today(), -1) }
-            IconCircleButton(systemImage = "chevron-right", label = L("Later"), tint = Theme.blue) { fromDay = StaysDay.add(fromDay, days) }
+            IconCircleButton(systemImage = "chevron-left", label = L("Earlier"), tint = Theme.blue) { askedFrom = StaysDay.add(askedFrom, -days) }
+            PMButton(L("Today"), variant = ButtonVariant.outline, size = ButtonSize.compact) { askedFrom = StaysDay.add(StaysDay.today(), -1) }
+            IconCircleButton(systemImage = "chevron-right", label = L("Later"), tint = Theme.blue) { askedFrom = StaysDay.add(askedFrom, days) }
         }
     }
 
@@ -267,12 +299,15 @@ private fun StaysPageView() {
         when (tab.value) {
             StaysTab.board -> {
                 val shown = page
-                if (shown != null) {
+                val board = shownBoard
+                if (shown != null && board != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                        StaysBoardView(
-                            units = units, stays = shown.items ?: emptyList(), fromDay = fromDay, days = days, today = today,
-                            canBook = canManage, offersRooms = offersRooms, offersSitting = offersSitting,
-                        ) { preset -> booking = preset }
+                        DayGlide(rememberDayGlide(shown = board.from, asked = askedFrom)) {
+                            StaysBoardView(
+                                units = units, stays = shown.items ?: emptyList(), fromDay = board.from, days = board.days, today = today,
+                                canBook = canManage, offersRooms = offersRooms, offersSitting = offersSitting,
+                            ) { preset -> booking = preset }
+                        }
                         StaysTodayMovements(stays = shown.items ?: emptyList(), today = today)
                     }
                 } else if (error != null) {
@@ -298,7 +333,7 @@ private fun StaysPageView() {
     }
 
     ReloadsOnScope { load() }
-    StaysOnChanged(fromDay) { loadBoard() }
+    StaysOnChanged(askedFrom) { loadBoard() }
     StaysOnChanged(days) { loadBoard() }
 }
 

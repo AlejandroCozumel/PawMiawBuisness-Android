@@ -59,6 +59,7 @@ fun HomeProgramRequests(modifier: Modifier = Modifier) {
     var seenShowAnswered by remember { mutableStateOf(showAnswered) }
 
     suspend fun load() {
+        if (workspace.onlyOwnCare) return
         val location = workspace.locationId
         val list = runCatching { API.get<StaysRequestList>("/provider-requests", mapOf("scope" to "open", "locationId" to location)) }.getOrNull()
         open = (list?.items ?: emptyList()).filter { it.kind == "program" }

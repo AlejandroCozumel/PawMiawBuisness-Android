@@ -22,6 +22,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -433,6 +434,9 @@ fun SvcTodaySessionCard(
 
 // MARK: - The day's group sessions on Domicilio
 
+/** What a day's sessions depend on. */
+private data class SvcSessionsKey(val day: String, val timeZone: String?, val locationId: String?)
+
 /**
  * The day's group walks and classes on Domicilio, the day's route (web: groups/group-sessions-pointer.tsx).
  * A walk that picks its dogs up is part of the route: its stops in order, "on my way", picked up, the start
@@ -446,24 +450,30 @@ fun SvcGroupSessionsPointer(
     modifier: Modifier = Modifier,
 ) {
     val workspace = Workspace.shared
-    var sessions by remember { mutableStateOf<List<SvcSession>>(emptyList()) }
+    // Read by the listener below too, which outlives the day it started on.
+    val asked by rememberUpdatedState(SvcSessionsKey(dayKey, timeZone, workspace.locationId))
+    val answers = remember { LatestAnswer<SvcSessionsKey>() }
+    /** The sessions with what they were read for: another day's, or another place's, are never shown. */
+    var loaded by remember { mutableStateOf<Pair<SvcSessionsKey, List<SvcSession>>?>(null) }
 
     /** The business's day, midnight to midnight on its clock. */
     suspend fun load() {
-        val zone = SvcTime.zone(timeZone)
-        val parts = dayKey.split("-").mapNotNull { it.toIntOrNull() }
+        val reading = answers.start(asked)
+        val of = reading.key
+        val parts = of.day.split("-").mapNotNull { it.toIntOrNull() }
         if (parts.size != 3) return
-        val start = runCatching { LocalDate.of(parts[0], parts[1], parts[2]).atStartOfDay(zone) }.getOrNull() ?: return
+        val start = runCatching { LocalDate.of(parts[0], parts[1], parts[2]).atStartOfDay(SvcTime.zone(of.timeZone)) }.getOrNull() ?: return
         val end = start.plusDays(1)
-        val loaded = attempt {
+        val answer = attempt {
             API.get<List<SvcSession>>(
                 "/provider-sessions",
-                mapOf("from" to DateText.iso(start.toInstant()), "to" to DateText.iso(end.toInstant()), "locationId" to workspace.locationId),
+                mapOf("from" to DateText.iso(start.toInstant()), "to" to DateText.iso(end.toInstant()), "locationId" to of.locationId),
             )
         }
-        if (loaded != null) sessions = loaded
+        if (answer != null && answers.takes(reading, asked)) loaded = of to answer
     }
 
+    val sessions = loaded?.takeIf { it.first == asked }?.second ?: emptyList()
     val active = sessions.filter { it.active }
     val pickups = active.filter { it.isPickup }
     val meeting = active.filter { !it.isPickup }

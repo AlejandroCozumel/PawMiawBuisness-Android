@@ -77,6 +77,17 @@ data class RecordsAccess(
     val writeRecords: Boolean get() = createRecords && (assignSelf || assignAnyone)
     /** A signed record reaches the family: only someone who can sign changes it. */
     fun canEdit(record: RecordsRecord): Boolean = editRecords && (record.isDraft || signRecords)
+
+    /**
+     * Reading a patient's records isn't changing them (docs/patient-access.md in PawMiawIos): a
+     * colleague's is changed by who works with every record. `me` is null while it isn't known:
+     * then it is as before. One with nobody is signed or thrown away by anyone who may (`orNobodys`).
+     */
+    fun works(record: RecordsRecord, me: String?, orNobodys: Boolean = false): Boolean {
+        if (assignAnyone || me == null) return true
+        val theirs = record.assignedMember?.id.nonEmpty ?: return orNobodys
+        return theirs == me
+    }
 }
 
 /** How to reach a family: WhatsApp needs a phone, PawMiaw a linked household. Unknown lets the server decide. */
@@ -90,7 +101,7 @@ data class RecordsReach(
  * (the screen's `rememberCoroutineScope()`).
  */
 @Stable
-class RecordsListModel(private val scope: CoroutineScope) {
+class RecordsListModel(private val scope: CoroutineScope, private val initialView: RecordsListView? = null) {
     var access by mutableStateOf(RecordsAccess())
         private set
     var members by mutableStateOf<List<RecordsMember>>(emptyList())
@@ -150,8 +161,10 @@ class RecordsListModel(private val scope: CoroutineScope) {
     var loadingMore by mutableStateOf(false)
         private set
 
-    var clientsTotal by mutableStateOf<Int?>(null)
-        private set
+    private var clientsTotal by mutableStateOf<Int?>(null)
+    /** The clients counted are one person's (the reader's, or the "whose" filter's), not the business's. */
+    private var clientsNarrowed by mutableStateOf(false)
+    val noClientsYet: Boolean get() = Workspace.shared.businessHasNoClients(clientsTotal, narrowed = clientsNarrowed)
     var reach by mutableStateOf<Map<String, RecordsReach>>(emptyMap())
         private set
 
@@ -212,7 +225,7 @@ class RecordsListModel(private val scope: CoroutineScope) {
         loadCounts()
         if (!opened) {
             val stored = RecordsListView.fromRaw(AppContext.defaults.getString(VIEW_KEY, null))
-            view = if (toCompleteCount > 0) RecordsListView.toComplete else (stored ?: RecordsListView.records)
+            view = initialView ?: if (toCompleteCount > 0) RecordsListView.toComplete else (stored ?: RecordsListView.records)
             signChoice = if (access.signRecords && access.records && (drafts ?: 0) > 0) RecordsSignChoice.draft else RecordsSignChoice.all
             opened = true
         }
@@ -265,6 +278,7 @@ class RecordsListModel(private val scope: CoroutineScope) {
         val clientsResult = clientsPage.await()
         if (clientsResult != null) {
             clientsTotal = clientsResult.total ?: clientsResult.items.size
+            clientsNarrowed = clients.first != null || clients.second
             val next = LinkedHashMap<String, RecordsReach>()
             for (client in clientsResult.items) {
                 if (!next.containsKey(client.id)) next[client.id] = RecordsReach(phone = client.ownerPhone.nonEmpty, onPawMiaw = client.householdId.nonEmpty != null)

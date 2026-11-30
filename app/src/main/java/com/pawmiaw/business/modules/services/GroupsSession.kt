@@ -48,9 +48,9 @@ import com.pawmiaw.business.stays.StaysPlainMoney
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import kotlin.math.max
 
 //
@@ -221,6 +221,11 @@ private fun SvcSessionFacts(session: SvcSessionDetail) {
             }
             Spacer(Modifier.weight(1f))
         }
+        // The header's summary may be folded: when it is, always in sight.
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph("calendar-clock", 16.dp, tint = Theme.inkStrong)
+            Text("${DateText.dayTime(session.startsAt)} – ${DateText.time(session.endsAt)}", style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
+        }
         FlowLayout(spacing = 6.dp) {
             session.assignedMember?.name?.let { Fact(it, icon = "user-round") }
             session.room?.let { Fact(it, icon = "door-open") }
@@ -277,7 +282,7 @@ fun SvcSessionRoster(
 
     fun statusLabel(status: String): String = when (status) {
         "checked_in" -> if (session.isPickup) L("Picked up") else L("Roster · Here")
-        "in_progress" -> if (session.isPickup) L("On the walk") else L("In class")
+        "in_progress" -> if (session.isWalk) L("On the walk") else L("In class")
         "completed" -> L("Roster · Done")
         "no_show" -> L("Didn’t come")
         "cancelled", "canceled" -> L("Session · Cancelled")
@@ -289,20 +294,30 @@ fun SvcSessionRoster(
         val underWay = rows.any { it.status == "in_progress" }
         scope.launch {
             try {
-                API.post<SvcIgnored>("/provider-appointments/${row.appointmentId}/check-in", emptyMap())
-                // Late, once the others started: they join the walk or the class right away.
-                if (underWay && workspace.can(Permission.appointmentsComplete)) {
-                    API.post<SvcIgnored>("/provider-sessions/${session.id}/start", emptyMap())
-                    Toast.show(if (session.isPickup) LF("%@ picked up and on the walk.", row.name) else LF("%@ is here and in the class.", row.name))
-                } else {
-                    Toast.show(if (session.isPickup) LF("%@ picked up.", row.name) else LF("%@ is here.", row.name))
+                try {
+                    API.post<SvcIgnored>("/provider-appointments/${row.appointmentId}/check-in", emptyMap())
+                    // Checked in from here, whatever becomes of joining the others.
+                    try {
+                        // Late, once the others started: they join the walk or the class right away.
+                        if (underWay && workspace.can(Permission.appointmentsComplete)) {
+                            API.post<SvcIgnored>("/provider-sessions/${session.id}/start", emptyMap())
+                            Toast.show(
+                                if (session.isPickup) LF("%@ picked up and on the walk.", row.name)
+                                else if (session.isWalk) LF("%@ joined the walk.", row.name)
+                                else LF("%@ is here and in the class.", row.name),
+                            )
+                        } else {
+                            Toast.show(if (session.isPickup) LF("%@ picked up.", row.name) else LF("%@ is here.", row.name))
+                        }
+                    } finally {
+                        announceDataChanged()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.error(e)
                 }
-                announceDataChanged()
                 reload()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Toast.error(e)
             } finally {
                 working = null
             }
@@ -871,7 +886,12 @@ fun SvcSessionFormSheet(
             notes.value = session.notes ?: ""
         } else {
             label.value = L("Group walk")
-            start.value = LocalDate.now(zone).atTime(9, 0).atZone(zone).toInstant()
+            // 9:00, or the next quarter hour once that has passed.
+            val now = ZonedDateTime.now(zone)
+            val nine = now.toLocalDate().atTime(9, 0).atZone(zone)
+            val nextQuarter = now.truncatedTo(ChronoUnit.MINUTES).plusMinutes((15 - now.minute % 15).toLong())
+            start.value = maxOf(nine.toInstant(), nextQuarter.toInstant())
+            date.value = start.value
             if (people.isEmpty()) loadedPeople = svcSessionLeaders(svcLoadMembers(workspace), workspace = workspace)
             val list = if (people.isEmpty()) loadedPeople else people
             memberId.value = list.firstOrNull { it.isCurrentMember == true && !workspace.can(Permission.appointmentsAssignAnyone) }?.id ?: list.firstOrNull()?.id ?: ""

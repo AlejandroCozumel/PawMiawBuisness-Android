@@ -1,5 +1,8 @@
 package com.pawmiaw.business.places
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,9 +37,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
+import com.pawmiaw.business.team.LocalLeaveTeamEditor
 import com.pawmiaw.business.team.SettingsScreen
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 //
 //  PlacesSwitcher.kt (iOS PlacesSwitcher.swift)
@@ -104,9 +106,9 @@ fun PlacesSwitcherMenu(
     modifier: Modifier = Modifier,
 ) {
     val workspace = Workspace.shared
+    val leaveTeamEditor = LocalLeaveTeamEditor.current
     var toRelocate by remember { mutableIntStateOf(0) }
     var opened by remember { mutableStateOf<PlacesSwitcherDestination?>(null) }
-    val scope = rememberCoroutineScope()
 
     val name = workspace.current?.name.nonEmpty ?: L("Provider workspace")
     val others = workspace.workspaces.filter { it.clinicId != workspace.current?.clinicId }
@@ -124,6 +126,12 @@ fun PlacesSwitcherMenu(
     val chooser = workspace.multiLocation && workspace.canSwitchLocation
     val current = if (workspace.allLocationsChosen) null else workspace.selectedLocation
     val placeLabel = if (workspace.allLocationsChosen) L("All locations") else current?.name
+    // In the phone's narrow pill: "Centro" and "Norte", not "Suc…" for both.
+    val pillLabel = when {
+        workspace.allLocationsChosen -> L("All@locations")
+        current == null -> name
+        else -> PlacesLocationRules.distinctName(current.name, choices.map { it.name })
+    }
     val openShift = (workspace.locationsResponse?.openShiftLocationIds ?: emptyList()).toSet()
     val actionable = chooser || canAddLocations || showsLocations || showsSettings || others.isNotEmpty()
 
@@ -134,23 +142,29 @@ fun PlacesSwitcherMenu(
     fun choose(location: ProviderLocation) {
         if (location.status != "active") return
         if (!workspace.allLocationsChosen && location.id == workspace.selectedLocation?.id) return
-        workspace.setLocation(location.id)
-        Toast.show(LF("Now showing %@.", location.name))
+        leaveTeamEditor {
+            workspace.setLocation(location.id)
+            Toast.show(LF("Now showing %@.", location.name))
+        }
     }
 
     fun chooseAll() {
         if (workspace.allLocationsChosen) return
-        workspace.setAllLocations()
-        Toast.show(L("Now showing every location."))
+        leaveTeamEditor {
+            workspace.setAllLocations()
+            Toast.show(L("Now showing every location."))
+        }
     }
 
     fun chooseWorkspace(other: ProviderWorkspace) {
-        scope.launch {
-            workspace.choose(other)
-            if (workspace.current?.clinicId == other.clinicId) {
-                Toast.show(LF("Now working in %@.", other.name))
-            } else {
-                Toast.error(L("That workspace couldn’t open. Try again."))
+        leaveTeamEditor {
+            workspace.launch {
+                workspace.choose(other)
+                if (workspace.current?.clinicId == other.clinicId) {
+                    Toast.show(LF("Now working in %@.", other.name))
+                } else {
+                    Toast.error(L("That workspace couldn’t open. Try again."))
+                }
             }
         }
     }
@@ -221,20 +235,31 @@ fun PlacesSwitcherMenu(
     }
 
     if (sidebar) {
+        // In the rail only the mark is drawn: its name and its place are said.
+        val collapsed = LocalSidebarRail.current.collapsed
+        val spoken = if (collapsed) listOfNotNull(name, placeLabel).joinToString(", ") else null
         if (actionable) {
-            AppMenu(label = { SwitcherSidebarFace(name, placeLabel, chevron = true) }, modifier = modifier.fillMaxWidth(), content = menu)
+            AppMenu(
+                label = { SwitcherSidebarFace(name, placeLabel, chevron = true) },
+                modifier = if (collapsed) modifier else modifier.fillMaxWidth(),
+                accessibilityLabel = spoken,
+                content = menu,
+            )
         } else {
-            SwitcherSidebarFace(name, placeLabel, chevron = false, modifier = modifier)
+            SwitcherSidebarFace(
+                name, placeLabel, chevron = false,
+                modifier = if (spoken != null) modifier.clearAndSetSemantics { contentDescription = spoken } else modifier,
+            )
         }
     } else if (actionable) {
         AppMenu(
-            label = { SwitcherFace(name, placeLabel, chevron = true) },
+            label = { SwitcherFace(pillLabel, chevron = true) },
             modifier = modifier,
             accessibilityLabel = LF("%@. Change location or workspace", placeLabel?.let { "$name · $it" } ?: name),
             content = menu,
         )
     } else if (placeLabel != null) {
-        SwitcherFace(name, placeLabel, chevron = false, modifier = modifier)
+        SwitcherFace(pillLabel, chevron = false, modifier = modifier.semantics { contentDescription = placeLabel })
     }
 
     LaunchedEffect("${workspace.current?.clinicId ?: ""}-$canRelocate-${workspace.scopeVersion}") {
@@ -272,8 +297,7 @@ private fun addPathHint(path: PlacesAddPath): String = when (path) {
 
 /** The place as a pill (the top bar), web `MobileSwitcherRow`. */
 @Composable
-private fun SwitcherFace(name: String, placeLabel: String?, chevron: Boolean, modifier: Modifier = Modifier) {
-    val workspace = Workspace.shared
+private fun SwitcherFace(text: String, chevron: Boolean, modifier: Modifier = Modifier) {
     val capsule = RoundedCornerShape(50)
     Row(
         modifier
@@ -284,9 +308,9 @@ private fun SwitcherFace(name: String, placeLabel: String?, chevron: Boolean, mo
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Glyph(if (workspace.allLocationsChosen) "layers" else "map-pin", 14.dp, tint = Theme.inkSoft)
+        // No pin: the name needs the room between the wordmark and the buttons.
         Text(
-            placeLabel ?: name,
+            text,
             style = Theme.text(12, FontWeight.SemiBold),
             color = Theme.inkStrong,
             maxLines = 1,
@@ -297,10 +321,14 @@ private fun SwitcherFace(name: String, placeLabel: String?, chevron: Boolean, mo
     }
 }
 
-/** The sidebar's header row: the mark (40), the name in Fredoka 16, the place under it. */
+/** The sidebar's header row: the mark (40), the name in Fredoka 16, the place under it; in the rail, the mark. */
 @Composable
 private fun SwitcherSidebarFace(name: String, placeLabel: String?, chevron: Boolean, modifier: Modifier = Modifier) {
     val workspace = Workspace.shared
+    if (LocalSidebarRail.current.collapsed) {
+        Box(modifier.padding(4.dp)) { BusinessMarkView(name = name, logoURL = workspace.current?.logoUrl, size = 40.dp) }
+        return
+    }
     Row(
         modifier
             .fillMaxWidth()

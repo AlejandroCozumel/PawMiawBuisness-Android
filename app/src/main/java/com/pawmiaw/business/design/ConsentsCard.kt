@@ -378,6 +378,7 @@ object ConsentWords {
         if (api != null) {
             if (api.isOffline) return api.message
             api.code?.let { code -> known(code)?.let { return it } }
+            if (api.code == PatientAccessRules.readOnlyCode) return api.message
             if (api.status == 403) return L("You don’t have permission to do this.")
             if (api.status == 404) return L("It wasn’t found. It may have been removed.")
             if (api.message.isNotEmpty() && (api.isRefusal || LocalizationManager.currentLanguage != AppLanguage.spanish)) return api.message

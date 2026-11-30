@@ -1,5 +1,6 @@
 package com.pawmiaw.business
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 
 import androidx.compose.foundation.layout.navigationBars
@@ -164,6 +165,8 @@ fun PageScroll(
     spacing: Dp = 20.dp,
     maxWidth: Dp = 820.dp,
     refresh: (suspend () -> Unit)? = null,
+    /** For a page that moves itself (setup's steps start at their top). */
+    scroll: ScrollState = rememberScrollState(),
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -191,7 +194,7 @@ fun PageScroll(
         },
     ) {
         Column(
-            Modifier.fillMaxSize().scrollDismissesKeyboard().verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().scrollDismissesKeyboard().verticalScroll(scroll),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
@@ -930,6 +933,22 @@ fun LoadingState(text: String? = null, modifier: Modifier = Modifier) {
         CircularProgressIndicator(Modifier.size(36.dp), color = Theme.blue, strokeWidth = 3.dp)
         if (text != null) Text(text, style = Theme.smallFont, color = Theme.inkSoft)
     }
+}
+
+/**
+ * "Ver historial de Luna": a pet's whole history (the patient chart, only to read), where a
+ * visit or a stay is open. Only for whoever can open the chart, else nothing is drawn; a list
+ * row's way in stays the pet's photo and name. (docs/patient-chart.md in PawMiawIos)
+ */
+@Composable
+fun PetHistoryButton(petName: String, clientId: String? = null, petId: String?, modifier: Modifier = Modifier) {
+    val id = petId.nonEmpty ?: return
+    if (!Workspace.shared.can(Permission.clientsView)) return
+    val nav = LocalNavigator.current
+    PMButton(
+        LF("See %@’s history", petName), systemImage = "file-text", variant = ButtonVariant.outline,
+        fullWidth = LocalSizeClass.current != SizeClass.regular, modifier = modifier,
+    ) { nav.push(ProviderRoute.petHistory(clientId = clientId.nonEmpty, petId = id)) }
 }
 
 /**

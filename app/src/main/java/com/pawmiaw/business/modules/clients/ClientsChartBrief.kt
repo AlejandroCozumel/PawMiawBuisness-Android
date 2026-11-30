@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.rememberAsyncImagePainter
 import com.pawmiaw.business.*
+import com.pawmiaw.business.records.RecordsPayload
 import com.pawmiaw.business.inbox.*
 import com.pawmiaw.business.services.*
 import kotlinx.coroutines.delay
@@ -169,6 +170,7 @@ fun ClientsChartBrief(
     onFollowUps: () -> Unit,
 ) {
     val workspace = Workspace.shared
+    val reading = LocalChartReading.current
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val olfato = remember { InboxOlfatoViewer() }
@@ -186,7 +188,7 @@ fun ClientsChartBrief(
 
     val path = "/provider-clients/${chart.client.id}/pets/${chart.pet.id}"
     /** "Preguntar a Olfato": the chat's own rule (`InboxOlfatoViewer.showsEntry`) for someone who may chat. */
-    val asksOlfato = workspace.can(Permission.olfatoChat) && olfato.showsEntry
+    val asksOlfato = !reading && workspace.can(Permission.olfatoChat) && olfato.showsEntry
 
     // MARK: Loading
 
@@ -221,7 +223,8 @@ fun ClientsChartBrief(
         }
     }
 
-    suspend fun load() {
+    /** `ensures`: whether it may ask the server to write it. A tap on a chart only being read never does. */
+    suspend fun load(ensures: Boolean = true) {
         if (chart.viewer?.seesRecords != true) return
         try {
             val answer: ClientsBrief = API.get("$path/summary", mapOf("language" to m.language))
@@ -237,7 +240,7 @@ fun ClientsChartBrief(
                     null
                 }
             }
-            ensure(answer)
+            if (ensures) ensure(answer)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -328,8 +331,11 @@ fun ClientsChartBrief(
         }
         BriefFacts(chart)
         if (m.organized || m.writing) BriefStatusLine(m)
-        val message = briefStatusMessage(m)
-        if (message != null) {
+        val message = briefStatusMessage(m, reading)
+        if (reading && m.loadFailed && !m.off) {
+            // Its Retry is among the controls hidden: this one only reads.
+            ErrorState(message = L("We could not load the summary. Try again.")) { load(ensures = false) }
+        } else if (message != null) {
             Text(
                 message,
                 style = Theme.text(14),
@@ -341,8 +347,8 @@ fun ClientsChartBrief(
             )
         }
         val diagnostics = m.brief?.diagnostics
-        if ((m.failed || m.nothing) && diagnostics != null) BriefTechnical(diagnostics, techOpen) { techOpen = !techOpen }
-        BriefOffLines(m) { nav.push(ProviderRoute.section(ProviderSection.settings)) }
+        if (!reading && (m.failed || m.nothing) && diagnostics != null) BriefTechnical(diagnostics, techOpen) { techOpen = !techOpen }
+        if (!reading) BriefOffLines(m) { nav.push(ProviderRoute.section(ProviderSection.settings)) }
         if (m.writing && shown == null && !m.delayed && m.branded) {
             // Nothing written to show yet: the shape of what is coming.
             val bar = Theme.borderSoft.copy(alpha = 0.72f)
@@ -376,7 +382,7 @@ fun ClientsChartBrief(
         if ((m.generated || m.textless) && read != null) {
             BriefWhatWasRead(m, read, readOpen) { readOpen = it }
         }
-        if (shown != null && m.current && !m.dimmed) {
+        if (shown != null && m.current && !m.dimmed && !reading) {
             BriefRating(
                 chosen = rating ?: m.brief?.rating?.rating,
                 ratingSent = ratingSent, ratingFailed = ratingFailed,
@@ -398,7 +404,12 @@ fun ClientsChartBrief(
 
     openSource?.let { target ->
         AppSheet(onDismissRequest = { openSource = null }) {
-            ClientsBriefSourceSheet(sources = target.sources, index = target.index, petId = chart.pet.id, onFollowUps = onFollowUps) { next ->
+            ClientsBriefSourceSheet(
+                sources = target.sources, index = target.index, petId = chart.pet.id,
+                // Only the visit's id is known here: whose it is isn't.
+                opensVisits = ClientsChartAccess(chart.viewer, reading).let { !it.says || workspace.can(Permission.appointmentsAssignAnyone) },
+                onFollowUps = onFollowUps,
+            ) { next ->
                 scope.launch {
                     delay(350)
                     nav.push(next)
@@ -448,7 +459,8 @@ private fun BriefHeader(
                 style = Theme.text(14), color = Theme.inkSoft,
             )
         }
-        val controls = !(m.off || m.empty) && m.brief != null
+        val reading = LocalChartReading.current
+        val controls = !reading && !(m.off || m.empty) && m.brief != null
         if (asksOlfato || controls) {
             FlowLayout(spacing = 8.dp) {
                 if (asksOlfato) {
@@ -479,7 +491,7 @@ private fun BriefHeader(
             }
         }
         val at = m.brief?.retryAt
-        if (m.retryLater && at != null) {
+        if (m.retryLater && at != null && !reading) {
             Text(LF("You can try again at %@.", DateText.time(at)), style = Theme.text(12), color = Theme.inkSoft)
         }
     }
@@ -721,18 +733,21 @@ private fun BriefStatusLine(m: ClientsBriefModel) {
     }
 }
 
-private fun briefStatusMessage(m: ClientsBriefModel): String? {
+/** `reading`: without the sentences that send to a control it doesn't have. */
+private fun briefStatusMessage(m: ClientsBriefModel, reading: Boolean): String? {
     if (m.off) return if (m.status == "disabled") L("Olfato AI isn’t available yet. The pet’s records are below.") else null
     if (m.loadFailed) return L("We could not load the summary. Try again.")
     val brief = m.brief ?: return null
     if (m.empty) return L("Nothing to summarize yet.")
     if (m.paused) return L("Today’s limit of Olfato AI summaries has been reached. This one will be written automatically once there is room again.")
+    if (m.failed && reading) return ClientsBriefWords.failureToRead(brief.errorCode)
     if (m.failed) return ClientsBriefWords.failure(brief.errorCode, time = if (m.retryLater) DateText.time(brief.retryAt) else null)
     if (m.nothing) {
         return if (brief.nothingReason == "unverified_documents") L("There is an attached document that hasn’t been verified; open it in Files.")
         else L("Olfato AI found nothing in this chart it could say reliably, so no summary is shown. The pet’s records are below.")
     }
     if (m.refreshFailed) return L("We could not update the summary. Try again.")
+    if (m.held && reading) return L("This chart is being updated. The summary will be rewritten a few minutes after the last change.")
     if (m.held) return L("This chart is being updated. The summary will be rewritten a few minutes after the last change. Press Refresh to rewrite it now.")
     if (m.delayed) return L("Taking longer than usual. The pet’s records are below.")
     if ((brief.coverage?.pending ?: 0) > 0 && m.queuedOrRunning) return L("Reading the attached documents before writing the summary…")
@@ -1332,11 +1347,13 @@ private fun ClientsBriefSourceSheet(
     sources: List<ClientsBriefSource>,
     index: Int,
     petId: String,
+    opensVisits: Boolean,
     onFollowUps: () -> Unit,
     /** Opens a visit, a record or a hospitalization from the page under the sheet. */
     onOpen: (ProviderRoute) -> Unit,
 ) {
     val dismiss = LocalDismiss.current
+    val reading = LocalChartReading.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var position by remember { mutableStateOf(index) }
@@ -1406,16 +1423,16 @@ private fun ClientsBriefSourceSheet(
                 Text(row.value, style = Theme.text(14), color = Theme.inkStrong)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            val attachment = source.attachmentId
+        val attachment = source.attachmentId
+        if (attachment != null || !reading) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (attachment != null) {
                 PMButton(L("Open original"), systemImage = "file", variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = opening) { openOriginal(attachment) }
             }
             val parts = source.id.split(":", limit = 2)
             val kindKey = parts.firstOrNull() ?: ""
             val id = if (parts.size > 1) parts[1] else ""
-            when (kindKey) {
-                "visit" -> PMButton(L("Open record@brief"), variant = ButtonVariant.outline, size = ButtonSize.compact) { dismiss(); onOpen(ProviderRoute.appointment(id)) }
+            when (if (reading) "" else kindKey) {
+                "visit" -> if (opensVisits) PMButton(L("Open record@brief"), variant = ButtonVariant.outline, size = ButtonSize.compact) { dismiss(); onOpen(ProviderRoute.appointment(id)) }
                 "clinic_record" -> PMButton(L("Open record@brief"), variant = ButtonVariant.outline, size = ButtonSize.compact) { dismiss(); onOpen(ProviderRoute.record(id)) }
                 "hospitalization" -> PMButton(L("Open record@brief"), variant = ButtonVariant.outline, size = ButtonSize.compact) { dismiss(); onOpen(ProviderRoute.hospitalization(id)) }
                 "follow_up" -> PMButton(L("Open follow-ups"), variant = ButtonVariant.outline, size = ButtonSize.compact) { dismiss(); onFollowUps() }
@@ -1489,7 +1506,8 @@ object ClientsBriefFields {
             is JsonObject -> for (childKey in value.keys.sortedWith(order)) collect(childKey, value[childKey] ?: JsonNull, parent = key, into = into, title = title)
             is JsonArray -> {
                 if (value.all { it !is JsonObject }) {
-                    val text = value.mapNotNull { item -> item.string?.let { optionValue(key, it) } }.joinToString(", ")
+                    val text = if (parent == RECORD_FIELDS) RecordsPayload.value(key, value)
+                    else value.mapNotNull { item -> item.string?.let { optionValue(key, it, parent) } }.joinToString(", ")
                     if (text.isNotEmpty()) into.add(Row(label, text, internalKeys.contains(key)))
                 } else {
                     value.forEachIndexed { i, item ->
@@ -1501,14 +1519,14 @@ object ClientsBriefFields {
                 }
             }
             is JsonPrimitive -> {
-                val text = format(key, value) ?: return
+                val text = format(key, value, parent) ?: return
                 if (text.isEmpty() || text == title) return
                 into.add(Row(label, text, internalKeys.contains(key)))
             }
         }
     }
 
-    private fun format(key: String, value: JsonPrimitive): String? {
+    private fun format(key: String, value: JsonPrimitive, parent: String?): String? {
         if (!value.isString) {
             value.booleanOrNull?.let { return if (it) L("Yes") else L("No") }
             return value.string
@@ -1517,24 +1535,31 @@ object ClientsBriefFields {
         if (Regex("""^\d{4}-\d{2}-\d{2}$""").containsMatchIn(text)) return ClientsText.shortDay(text)
         if (Regex("""^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$""").containsMatchIn(text)) return text
         if (Regex("""^\d{4}-\d{2}-\d{2}T""").containsMatchIn(text)) return ClientsText.dayTime(text)
-        return optionValue(key, text)
+        return optionValue(key, text, parent)
     }
 
     private fun spanish(): Boolean = LocalizationManager.currentLanguage == AppLanguage.spanish
 
-    private fun optionValue(key: String, value: String): String {
+    /**
+     * Where a record keeps its type's own fields: their words are the record page's. Only there:
+     * elsewhere the same name may hold what someone wrote (a hospital order's reason).
+     */
+    private const val RECORD_FIELDS = "payload"
+
+    private fun optionValue(key: String, value: String, parent: String?): String {
         if (listOf("handling_tags", "services", "authorized_extras", "coat", "skin", "behaviour", "progress").contains(key)) return SvcReportText.option(value)
         if (listOf("status", "verificationStatus", "clinical_state", "clinicalState").contains(key)) statuses[value]?.let { return if (spanish()) it.second else it.first }
         if (key == "recordType") return ClientsText.recordType(value)
         if (listOf("service_category", "kind", "asked_by", "areas", "poop", "ate", "schedule_kind", "sitting_mode", "mood").contains(key)) {
             codes[value]?.let { return if (spanish()) it.second else it.first }
         }
-        return value
+        return if (parent == RECORD_FIELDS) RecordsPayload.value(key, JsonPrimitive(value)) else value
     }
 
     fun label(key: String, parent: String?): String {
         if (parent != null) contextLabels["$parent.$key"]?.let { return if (spanish()) it.second else it.first }
         labels[key]?.let { return if (spanish()) it.second else it.first }
+        if (parent == RECORD_FIELDS) return RecordsPayload.label(key)
         val words = key.replace("_", " ").replace(Regex("([a-z])([A-Z])"), "$1 $2").lowercase()
         return words.take(1).uppercase() + words.drop(1)
     }

@@ -45,7 +45,8 @@ enum class ProviderSection(val rawValue: String) {
     due("due"), invitations("invitations"), records("records"), olfato("olfato"),
     store("store"), inventory("inventory"), pharmacy("pharmacy"), catalog("catalog"), invoices("invoices"), finance("finance"),
     billing("billing"), settings("settings"), staff("staff"), availability("availability"), rooms("rooms"), locations("locations"),
-    notifications("notifications"), notificationSettings("notificationSettings"), relocate("relocate"), accountSecurity("accountSecurity");
+    notifications("notifications"), notificationSettings("notificationSettings"), relocate("relocate"), accountSecurity("accountSecurity"),
+    workspaceInvitations("workspaceInvitations");
 
     val id: String get() = rawValue
 
@@ -81,6 +82,7 @@ enum class ProviderSection(val rawValue: String) {
             notificationSettings -> L("Notification settings")
             relocate -> L("To relocate")
             accountSecurity -> L("Your account")
+            workspaceInvitations -> L("Business invitations")
         }
 
     /** The web sidebar's Lucide icon (provider-shell.tsx). */
@@ -95,7 +97,7 @@ enum class ProviderSection(val rawValue: String) {
             homeVisits -> "house"
             clients, patients -> "users-round"
             due -> "bell-ring"
-            invitations -> "mail-plus"
+            invitations, workspaceInvitations -> "mail-plus"
             records -> "file-text"
             olfato -> "stethoscope"
             store -> "shopping-cart"
@@ -167,6 +169,7 @@ enum class ProviderSection(val rawValue: String) {
             notificationSettings -> "bell.and.waves.left.and.right.fill"
             relocate -> "arrow.triangle.swap"
             accountSecurity -> "lock.shield.fill"
+            workspaceInvitations -> "envelope.badge.fill"
         }
 
     private val permission: Permission?
@@ -233,6 +236,8 @@ data class BookingPrefill(
     val notes: String? = null,
     /** "Sin cita": the pet is here now. */
     val walkIn: Boolean = false,
+    /** The visit this is booked again from: it says who they are when the client's page doesn't open. */
+    val visitId: String? = null,
 )
 
 /** A sale at the Store, filled in by the screen that sends someone to the counter. */
@@ -279,6 +284,8 @@ sealed class ProviderRoute {
     data class clientPet(val clientId: String, val petId: String) : ProviderRoute()
     /** The patient chart (expediente) of a client's pet, from any screen. */
     data class patientChart(val petId: String) : ProviderRoute()
+    /** The same chart only to read ("Historial de Luna"), from a visit or a stay; with no client id, the client is found first. */
+    data class petHistory(val clientId: String?, val petId: String) : ProviderRoute()
     data class record(val id: String) : ProviderRoute()
     data class hospitalization(val id: String) : ProviderRoute()
     data class staffMember(val id: String) : ProviderRoute()
@@ -286,6 +293,11 @@ sealed class ProviderRoute {
     data class invoice(val id: String) : ProviderRoute()
     data class sale(val id: String) : ProviderRoute()
     data class stay(val id: String) : ProviderRoute()
+    /** The Store on its register, at that place (a notification). */
+    data class storeRegister(val locationId: String?) : ProviderRoute()
+    /** Invoices on what is left to charge, at that place (a notification). */
+    data class invoicesToCharge(val locationId: String?) : ProviderRoute()
+    data object recordsToComplete : ProviderRoute()
     /** Book a visit with what the asking screen knows (Schedule's booking). */
     data class bookVisit(val prefill: BookingPrefill) : ProviderRoute()
     /** The Store's counter with a client, pet and lines already in the cart. */

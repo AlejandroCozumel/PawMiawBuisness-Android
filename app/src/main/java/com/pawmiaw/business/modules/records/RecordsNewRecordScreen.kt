@@ -30,7 +30,20 @@ private data class RecordsVisitContext(
     val providerClientId: String? = null,
     val providerClientPetId: String? = null,
     val assignedMember: RecordsMemberRef? = null,
-)
+    val clientName: String? = null,
+    val clientHouseholdId: String? = null,
+    val petName: String? = null,
+    val petSpecies: String? = null,
+    val petBreed: String? = null,
+    val petPhotoUrl: String? = null,
+) {
+    /** The client and pet the visit names, for someone whose access doesn't open the client's page. */
+    val known: RecordsClient?
+        get() = RecordsClient.named(
+            id = providerClientId, name = clientName, householdId = clientHouseholdId,
+            pet = providerClientPetId.nonEmpty?.let { RecordsClientPet(id = it, petName = petName, petSpecies = petSpecies, petBreed = petBreed, photoUrl = petPhotoUrl) },
+        )
+}
 
 @Composable
 fun NewRecordScreen(prefill: RecordPrefill, modifier: Modifier = Modifier) {
@@ -57,7 +70,7 @@ fun NewRecordScreen(prefill: RecordPrefill, modifier: Modifier = Modifier) {
             if (visit != null) {
                 if (next.clientId == null) next = next.copy(clientId = visit.providerClientId.nonEmpty)
                 if (next.petId == null) next = next.copy(petId = visit.providerClientPetId.nonEmpty)
-                next = next.copy(assigneeId = visit.assignedMember?.id.nonEmpty)
+                next = next.copy(assigneeId = visit.assignedMember?.id.nonEmpty, known = visit.known)
             }
         }
         val pet = next.petId

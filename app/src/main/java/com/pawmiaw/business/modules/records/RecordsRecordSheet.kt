@@ -126,6 +126,8 @@ data class RecordsSheetContext(
     val appointmentId: String? = null,
     val kind: RecordsKind? = null,
     val assigneeId: String? = null,
+    /** Who they are, from the visit: used when the client's own page doesn't open for this person. */
+    val known: RecordsClient? = null,
 ) {
     companion object {
         /** The web's record type key ("vaccination", "vet_visit"…), and the names other screens may use for one. */
@@ -308,7 +310,7 @@ private fun RecordsRecordSheetBody(
     LaunchedEffect(Unit) {
         if (record != null || client != null || clientId.isEmpty()) return@LaunchedEffect
         val wanted = clientId
-        val loaded = recordsStart { RecordsAPI.client(wanted) }.await() ?: return@LaunchedEffect
+        val loaded = recordsStart { RecordsAPI.client(wanted) }.await() ?: context.known ?: return@LaunchedEffect
         if (loaded.id != clientId) return@LaunchedEffect
         client = loaded
         if (petId.isEmpty() && loaded.activePets.size == 1) petId = loaded.activePets[0].id

@@ -1,8 +1,6 @@
 package com.pawmiaw.business
 
 import android.text.format.DateFormat
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -19,6 +17,19 @@ import java.util.Locale
 //  is read on its own clock (`Workspace.shared.timeZone`). Swift `Date` is `Instant` here,
 //  `TimeZone` is `ZoneId`.
 //
+
+object PetWeight {
+    /**
+     * A weight typed by a person ("12.5", "12,5") to grams; null when it can't be read or isn't a real
+     * weight. Read as a decimal: `toDoubleOrNull` takes "NaN" (rounding it crashes) and "12f".
+     */
+    fun grams(text: String, unitInGrams: Double = 1_000.0, maximumGrams: Int = Int.MAX_VALUE): Int? {
+        val value = text.trim().replace(",", ".").toBigDecimalOrNull()?.toDouble() ?: return null
+        val unrounded = value * unitInGrams
+        if (!unrounded.isFinite() || unrounded > maximumGrams) return null
+        return Math.round(unrounded).toInt().takeIf { it > 0 }
+    }
+}
 
 object Money {
     /** "$1,234.50 MXN" — the web's `formatMoney`. */
@@ -37,21 +48,74 @@ object Money {
         return "$" + formatter.format(value)
     }
 
-    /** An amount typed by a person ("123.50", "1,500", "$12") to cents; null when it can't be read. */
-    fun parse(text: String): Int? {
-        var cleaned = text.trim().replace("$", "").replace(" ", "")
-        if (cleaned.isEmpty()) return null
-        val comma = cleaned.lastIndexOf(','); val dot = cleaned.lastIndexOf('.')
-        if (comma >= 0 && dot >= 0) {
-            cleaned = if (comma > dot) cleaned.replace(".", "").replace(",", ".") else cleaned.replace(",", "")
-        } else if (comma >= 0) {
-            val parts = cleaned.split(",")
-            cleaned = if (parts.size == 2 && parts[1].length <= 2) parts.joinToString(".") else cleaned.replace(",", "")
-        }
-        val value = cleaned.toBigDecimalOrNull() ?: return null
-        if (value < BigDecimal.ZERO) return null
-        return value.multiply(BigDecimal(100)).setScale(0, RoundingMode.HALF_UP).toInt()
+    /** An amount typed by a person to cents; null when there is none or it can't be read. */
+    fun parse(text: String): Int? = (read(text) as? Reading.Amount)?.cents
+
+    sealed interface Reading {
+        data object Empty : Reading
+        data object Unreadable : Reading
+        data class Amount(val cents: Int) : Reading
     }
+
+    private const val currencyCode = "(?:MXN|USD|COP|EUR|ARS|CLP|PEN|GTQ|CRC)"
+    private val currencyBefore = Regex("^(?:$currencyCode\\s*[$€£]?|(?:MX|US)?[$€£])\\s*", RegexOption.IGNORE_CASE)
+    private val currencyAfter = Regex("\\s*(?:$currencyCode|[$€£])$", RegexOption.IGNORE_CASE)
+    private val groupingSpace = Regex("(?<=[0-9])[ \u00a0\u202f'’](?=[0-9]{3}(?![0-9]))")
+
+    /**
+     * The web's one reader of typed amounts (`src/lib/money-input.ts`), same rules: a point is the
+     * decimal mark, a comma before exactly three digits groups thousands ("1,500"), a lone comma
+     * before one or two is the decimal mark, with both the last one is ("1.500,00"), and spaces,
+     * apostrophes or several points group ("1.500.000"). What can't be read safely is refused,
+     * never guessed: "45.000" is forty-five, or forty-five thousand. So is more than an `Int` holds.
+     */
+    fun read(text: String): Reading {
+        var body = text.trim()
+        if (body.isEmpty()) return Reading.Empty
+        if (body.none { it in '0'..'9' } || Regex("^[^0-9.,]*[-−–]").containsMatchIn(body)) return Reading.Unreadable
+        body = body.replaceFirst(currencyBefore, "").replaceFirst(currencyAfter, "").replace(groupingSpace, "")
+        if (body.isEmpty() || !body.all { it in '0'..'9' || it == '.' || it == ',' }) return Reading.Unreadable
+
+        fun grouped(value: String, mark: Char) = Regex("^[0-9]{1,3}(${Regex.escape(mark.toString())}[0-9]{3})+$").matches(value)
+        val points = body.count { it == '.' }
+        val commas = body.count { it == ',' }
+        var whole = body
+        var decimals = ""
+        if (points > 0 && commas > 0) {
+            val decimalMark = if (body.lastIndexOf('.') > body.lastIndexOf(',')) '.' else ','
+            val groupMark = if (decimalMark == '.') ',' else '.'
+            val parts = body.split(decimalMark)
+            if (parts.size != 2 || !grouped(parts[0], groupMark)) return Reading.Unreadable
+            whole = parts[0].filter { it != groupMark }
+            decimals = parts[1]
+        } else if (points + commas > 1) {
+            val mark = if (commas > 0) ',' else '.'
+            if (!grouped(body, mark)) return Reading.Unreadable
+            whole = body.filter { it != mark }
+        } else if (points + commas == 1) {
+            val mark = if (commas > 0) ',' else '.'
+            val (head, tail) = body.split(mark)
+            if (mark == ',' && tail.length == 3 && Regex("^[1-9][0-9]{0,2}$").matches(head)) {
+                whole = head + tail
+            } else {
+                whole = head
+                decimals = tail
+            }
+        }
+        if ((whole.isEmpty() && decimals.isEmpty()) || decimals.length > 2) return Reading.Unreadable
+        // Cents are an `Int` here (iOS has 64 bits): a larger amount is refused, never wrapped into another one.
+        val cents = (whole.ifEmpty { "0" } + decimals.padEnd(2, '0')).toIntOrNull() ?: return Reading.Unreadable
+        return Reading.Amount(cents)
+    }
+
+    /**
+     * What a money box shows once the cursor leaves it: the amount as it was understood ("1,500"
+     * becomes "1,500.00"), so a misreading is seen before saving. Unreadable text stays as typed.
+     */
+    fun tidy(text: String): String = parse(text)?.let { short(it).drop(1) } ?: text
+
+    /** The sentence under an amount that can't be read. */
+    val unreadableMessage: String get() = L("This amount isn’t clear. Write it like 45000 or 45,000.00.")
 
     /** Cents as the text a money field starts with ("123.50"). */
     fun input(cents: Int?): String = if (cents == null) "" else String.format(Locale.US, "%.2f", cents / 100.0)
@@ -132,15 +196,24 @@ object DateText {
 }
 
 object NameText {
+    private val titles = setOf("dr", "dra", "mvz", "lic", "ing", "mr", "mrs", "ms", "prof", "profa")
+
+    /** "Dra. Vera Campos" → "Vera Campos": a title is not part of anyone's initials. */
+    private fun withoutTitle(name: String?): String {
+        val words = (name ?: "").split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.size < 2 || words[0].lowercase().filter { it.isLetter() } !in titles) return words.joinToString(" ")
+        return words.drop(1).joinToString(" ")
+    }
+
     /** "MG" from "María García". */
     fun initials(name: String?): String {
-        val letters = (name ?: "").split(" ").filter { it.isNotEmpty() }.take(2).map { it.first().toString() }.joinToString("")
+        val letters = withoutTitle(name).split(" ").filter { it.isNotEmpty() }.take(2).map { it.first().toString() }.joinToString("")
         return if (letters.isEmpty()) "?" else letters.uppercase()
     }
 
     /** The first two letters of a name ("Prueba Destino" → "PR"), as the web's client avatars draw them. */
     fun firstLetters(name: String?): String {
-        val letters = (name ?: "").trim().filter { it.isLetter() }.take(2)
+        val letters = withoutTitle(name).filter { it.isLetter() }.take(2)
         return if (letters.isEmpty()) "?" else letters.uppercase()
     }
 

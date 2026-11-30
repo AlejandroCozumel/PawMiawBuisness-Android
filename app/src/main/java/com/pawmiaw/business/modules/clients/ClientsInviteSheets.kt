@@ -82,6 +82,7 @@ fun ClientsInviteSheet(client: ClientsClient, modifier: Modifier = Modifier) {
     var saving by remember { mutableStateOf(false) }
     var resending by remember { mutableStateOf(false) }
     var created by remember { mutableStateOf<ClientsInvitation?>(null) }
+    var requestedEmail by remember { mutableStateOf(false) }
     var reviewing by remember { mutableStateOf<ClientsInvitation?>(null) }
     var readdressing by remember { mutableStateOf<ClientsInvitation?>(null) }
 
@@ -137,9 +138,9 @@ fun ClientsInviteSheet(client: ClientsClient, modifier: Modifier = Modifier) {
                     ),
                 )
                 invitation.url?.let { clipboard.setText(AnnotatedString(it)) }
-                Toast.show(if (sendEmail) L("Invite email sent and link copied.") else L("Invite link created and copied."))
-                announceDataChanged()
+                requestedEmail = sendEmail
                 created = invitation
+                announceDataChanged()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Throwable) {
@@ -162,8 +163,9 @@ fun ClientsInviteSheet(client: ClientsClient, modifier: Modifier = Modifier) {
         resending = true
         scope.launch {
             try {
-                API.post<ClientsInvitation>("/provider-client-invitations/${invitation.id}/resend")
-                Toast.show(L("Existing invite email resent."))
+                val result: ClientsInvitation = API.post("/provider-client-invitations/${invitation.id}/resend")
+                ClientsInvitationWords.reportEmailResult(result, previous = invitation)
+                loadInvitations()
                 announceDataChanged()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -178,9 +180,16 @@ fun ClientsInviteSheet(client: ClientsClient, modifier: Modifier = Modifier) {
     val done = created
     if (done != null) {
         ProviderModal(title = L("Invite customer to connect"), systemImage = "link-2", accent = ModalAccent.aqua, cancelTitle = L("Done"), modifier = modifier) {
+            val (tone, title) = when {
+                done.emailStatus == "sent" ->
+                    NoticeCard.Tone.success to (if (done.url == null) L("Invitation email sent.") else L("Invite email sent and link copied."))
+                done.emailStatus == "queued" || done.emailStatus == "sending" -> NoticeCard.Tone.info to L("Sending email…")
+                requestedEmail -> NoticeCard.Tone.warning to L("The email could not be sent. You can still share the invitation link.")
+                else -> NoticeCard.Tone.success to (if (done.url == null) L("Invitation created.") else L("Invite link created and copied."))
+            }
             NoticeCard(
-                tone = NoticeCard.Tone.success,
-                title = if (done.emailStatus == "sent" || done.emailSentAt != null) L("Invite email sent and link copied.") else L("Invite link created and copied."),
+                tone = tone,
+                title = title,
                 message = LF("Invitation for %@", done.recipientEmail ?: ""),
             )
             done.url.nonEmpty?.let { url ->
@@ -266,6 +275,8 @@ fun ClientsInviteSheet(client: ClientsClient, modifier: Modifier = Modifier) {
 @Composable
 private fun ClientsOpenInviteNotice(invitation: ClientsInvitation, onReview: () -> Unit, onReaddress: () -> Unit) {
     val awaitingClinic = invitation.status == "awaiting_clinic"
+    val email = invitation.recipientEmail ?: "—"
+    val recipient = if (ClientsInvitationWords.wasEmailed(invitation)) LF("Invitation sent to %@", email) else LF("Invitation link created for %@", email)
     NoticeCard(
         tone = NoticeCard.Tone.custom(Theme.aqua),
         title = if (awaitingClinic) L("Someone accepted the open invitation") else L("Active invite already exists"),
@@ -273,8 +284,8 @@ private fun ClientsOpenInviteNotice(invitation: ClientsInvitation, onReview: () 
         content = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                if (awaitingClinic) LF("They used another account than %@. Confirm or decline it in Invitations before inviting again.", invitation.recipientEmail ?: "")
-                else LF("Sent to %@. It expires %@. Use the existing link or resend it instead of creating a duplicate.", invitation.recipientEmail ?: "", ClientsText.dayTime(invitation.expiresAt)),
+                if (awaitingClinic) LF("They used another account than %@. Confirm or decline it in Invitations before inviting again.", email)
+                else LF("%@. It expires %@. Use the existing link or resend it instead of creating a duplicate.", recipient, ClientsText.dayTime(invitation.expiresAt)),
                 style = Theme.text(14),
                 color = Theme.inkSoft,
             )

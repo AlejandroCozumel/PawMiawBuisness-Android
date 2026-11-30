@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -120,6 +121,10 @@ fun StockInventoryPage(
     var whole by remember { mutableStateOf<List<StockRow>?>(null) }
     var found by remember { mutableStateOf<List<StockRow>?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    /** The search `found` answers. */
+    var foundFor by remember { mutableStateOf<String?>(null) }
+    var searchJob by remember { mutableStateOf<Job?>(null) }
     val query = remember { mutableStateOf("") }
     var searched by remember { mutableStateOf("") }
     // Swift `.onAppear` (once): the filter the page opens on.
@@ -155,18 +160,32 @@ fun StockInventoryPage(
 
     val seesCost = workspace.moneyLevel >= MoneyLevel.finances && value(wholeRows) != null
 
+    /**
+     * Reloading the same search keeps its rows on screen. It runs in the page's scope, where only a
+     * newer search stops it: typing on and going back would leave it without an answer.
+     */
     suspend fun search() {
-        if (searched.isEmpty()) {
+        val term = searched
+        searchJob?.cancel()
+        searchJob = null
+        searchError = null
+        if (foundFor != term) {
             found = null
-            return
+            foundFor = null
         }
-        try {
-            found = API.get<List<StockRow>>("/provider-stock", mapOf("q" to searched))
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Exception) {
-            loadError = errorText(error)
+        if (term.isEmpty()) return
+        val job = scope.launch {
+            try {
+                found = API.get<List<StockRow>>("/provider-stock", mapOf("q" to term))
+                foundFor = term
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                if (foundFor != term) searchError = errorText(error)
+            }
         }
+        searchJob = job
+        job.join()
     }
 
     suspend fun load() {
@@ -314,6 +333,7 @@ fun StockInventoryPage(
     @Composable
     fun Content() {
         val failed = loadError
+        val searchFailed = searchError
         if (whole == null && failed == null) {
             LoadingState()
         } else if (failed != null && whole == null) {
@@ -325,6 +345,17 @@ fun StockInventoryPage(
                 action = { scope.launch { load() } },
                 accent = Theme.pink,
             )
+        } else if (searchFailed != null && searched.isNotEmpty()) {
+            EmptyState(
+                systemImage = "search",
+                title = L("The stock search could not be completed."),
+                message = searchFailed,
+                actionTitle = L("Try again"),
+                action = { scope.launch { search() } },
+                accent = Theme.pink,
+            )
+        } else if (searched.isNotEmpty() && found == null) {
+            LoadingState()
         } else if (listed.isEmpty()) {
             if (rows.isEmpty() && searched.isEmpty()) {
                 EmptyState(

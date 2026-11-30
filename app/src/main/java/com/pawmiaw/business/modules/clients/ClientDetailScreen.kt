@@ -382,7 +382,7 @@ fun ClientDetailScreen(clientId: String, modifier: Modifier = Modifier) {
                     EmptyState(
                         systemImage = "users-round",
                         title = L("Client not found"),
-                        message = L("This provider client either does not exist anymore or belongs to a different provider workspace."),
+                        message = L("This client may have been combined or removed, or someone else on the team looks after them."),
                         actionTitle = L("Back to clients"),
                         action = { nav.push(ProviderRoute.section(ProviderSection.clients)) },
                         accent = Theme.lime,
@@ -807,13 +807,15 @@ private fun ClientsPetRow(
                 PMButton(L("Record"), systemImage = "plus", variant = ButtonVariant.outline, size = ButtonSize.compact, fullWidth = fill,
                     modifier = (if (fill) Modifier.weight(1f) else Modifier).semantics { contentDescription = label }, action = onRecord)
             }
-            if (canEdit) {
+            // On a phone Edit is in ⋯, so the other two are read whole.
+            if (canEdit && wide) {
                 val label = LF("Edit %@", pet.petName)
-                PMButton(L("Edit"), systemImage = "pencil", variant = ButtonVariant.outline, size = ButtonSize.compact, fullWidth = fill,
-                    modifier = (if (fill) Modifier.weight(1f) else Modifier).semantics { contentDescription = label }, action = onEdit)
+                PMButton(L("Edit"), systemImage = "pencil", variant = ButtonVariant.outline, size = ButtonSize.compact,
+                    modifier = Modifier.semantics { contentDescription = label }, action = onEdit)
             }
             if (canEdit || onUnlink != null) {
                 AppMenu(label = { IconCircleLabel() }, accessibilityLabel = LF("More for %@", pet.petName)) {
+                    if (canEdit && !wide) item(L("Edit"), icon = "pencil") { onEdit() }
                     if (onCombine != null) item(L("Combine with another pet"), icon = "git-merge") { onCombine() }
                     if (onMove != null) item(L("Move to another client"), icon = "arrow-right-left") { onMove() }
                     if (canEdit && pet.isArchived && onRestore != null) item(L("Restore"), icon = "rotate-ccw") { onRestore() }

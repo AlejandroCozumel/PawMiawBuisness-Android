@@ -75,6 +75,18 @@ private fun cortesMono(size: Int): TextStyle = TextStyle(fontFamily = FontFamily
 
 private fun cortesZone(id: String?): ZoneId? = id?.let { runCatching { ZoneId.of(it) }.getOrNull() }
 
+/** What a day's close depends on (no day: today). */
+private data class CortesKey(val day: String?, val clinicId: String?, val locationId: String?)
+
+/** An answer or its failure; being cancelled is neither. */
+private suspend fun <T> cortesAnswer(work: suspend () -> T): Result<T> = try {
+    Result.success(work())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Throwable) {
+    Result.failure(failure)
+}
+
 /** The day's statics (iOS `CashFinanceCortes.dayTitle` / `refundReason`). */
 object CashFinanceCortes {
     /** "Sábado, 3 de octubre de 2026": only the first letter raised. */
@@ -116,9 +128,14 @@ fun CashFinanceCortes(
     var error by remember { mutableStateOf<String?>(null) }
     var exceptionsError by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf<String?>(null) }
+    val answers = remember { LatestAnswer<CortesKey>() }
+    /** What `data` was read for, and the day it is on screen as. */
+    var loaded by remember { mutableStateOf<CortesKey?>(null) }
 
     val today = data?.today ?: CashDay.today
-    val current = day.value ?: data?.day ?: today
+    /** The day chosen, which the arrows count from; the one read stays on screen until it is. */
+    val current = day.value ?: today
+    val glide = rememberDayGlide(shown = if (data == null) "" else loaded?.day ?: today, asked = current)
     val firstDay: String? = if (workspace.moneyLevel >= MoneyLevel.finances) null else CashDay.frontDeskFirst(today)
 
     fun go(next: String) {
@@ -127,35 +144,42 @@ fun CashFinanceCortes(
     }
 
     suspend fun load() {
-        val query: Map<String, String?> = mapOf("day" to (day.value ?: "today"), "locationId" to workspace.listLocationFilter)
+        fun key() = CortesKey(day.value, workspace.current?.clinicId, workspace.listLocationFilter)
+        val asked = key()
+        val reading = answers.start(asked)
+        val query: Map<String, String?> = mapOf("day" to (asked.day ?: "today"), "locationId" to asked.locationId)
+        // With no day on screen, the last one's error isn't this one's.
+        if (data == null) error = null
         supervisorScope {
             val close = async { API.get<CashDayClose>("/provider-finance/day-close", query) }
             val list = async { API.get<CashExceptions>("/provider-finance/exceptions", query) }
-            try {
-                data = close.await()
+            val closed = cortesAnswer { close.await() }
+            val listed = cortesAnswer { list.await() }
+            // Both at once: the day's money never stands beside another day's exceptions.
+            val value = closed.getOrNull()
+            if (value != null) {
+                if (!answers.takes(reading, key())) return@supervisorScope
+                data = value
+                loaded = asked
                 error = null
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Throwable) {
-                if (data == null || day.value != null) {
-                    data = null
-                    error = errorText(failure)
-                }
-            }
-            try {
-                exceptions = list.await()
-                exceptionsError = null
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Throwable) {
+                exceptions = listed.getOrNull()
+                exceptionsError = listed.exceptionOrNull()?.let { errorText(it) }
+            } else {
+                if (!answers.stands(reading, key())) return@supervisorScope
+                // The same day read again: what is on screen still holds. Another day's money
+                // (or another place's) is never left under the one chosen.
+                if (data != null && loaded == asked) return@supervisorScope
+                data = null
+                loaded = null
                 exceptions = null
-                exceptionsError = errorText(failure)
+                exceptionsError = null
+                error = closed.exceptionOrNull()?.let { errorText(it) }
             }
         }
     }
 
     val latestLoad by rememberUpdatedState<suspend () -> Unit>({ load() })
-    LaunchedEffect(day.value ?: "today", workspace.scopeVersion) { load() }
+    LaunchedEffect(day.value, workspace.scopeVersion) { load() }
     LaunchedEffect(Unit) { AppEvents.dataChanged.collect { launch { latestLoad() } } }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -165,7 +189,7 @@ fun CashFinanceCortes(
                 IconCircleButton(systemImage = "chevron-left", label = L("Day before"), enabled = !(firstDay != null && current <= firstDay)) { go(CashDay.shift(current, -1)) }
                 CortesDayPill(current, firstDay, today) { go(it) }
                 IconCircleButton(systemImage = "chevron-right", label = L("Day after"), enabled = current < today) { go(CashDay.shift(current, 1)) }
-                if (data?.isToday == false) {
+                if (current < today) {
                     PMButton(L("Today"), variant = ButtonVariant.outline, size = ButtonSize.compact) { day.value = null }
                 }
             }
@@ -179,21 +203,23 @@ fun CashFinanceCortes(
                 )
             }
         }
-        val loaded = data
+        val close = data
         val failed = error
-        if (loaded != null) {
-            Text(
-                if (loaded.isToday) "${L("Today")} · ${CashFinanceCortes.dayTitle(loaded.day)}" else CashFinanceCortes.dayTitle(loaded.day),
-                modifier = Modifier.padding(horizontal = 4.dp),
-                style = Theme.heading(20),
-                color = Theme.inkStrong,
-            )
-            CortesClose(loaded, wide, expanded, onExpand = { expanded = it })
-            CortesExceptions(exceptions, exceptionsError, onRetry = { load() }, onShift = { expanded = it })
-        } else if (failed != null) {
-            CashFinError(title = L("Could not load this day."), message = failed) { load() }
-        } else {
-            LoadingState()
+        DayGlide(glide, spacing = 16.dp) {
+            if (close != null) {
+                Text(
+                    if (close.isToday) "${L("Today")} · ${CashFinanceCortes.dayTitle(close.day)}" else CashFinanceCortes.dayTitle(close.day),
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                    style = Theme.heading(20),
+                    color = Theme.inkStrong,
+                )
+                CortesClose(close, wide, expanded, onExpand = { expanded = it })
+                CortesExceptions(exceptions, exceptionsError, onRetry = { load() }, onShift = { expanded = it })
+            } else if (failed != null) {
+                CashFinError(title = L("Could not load this day."), message = failed) { load() }
+            } else {
+                LoadingState()
+            }
         }
     }
 }

@@ -201,6 +201,27 @@ fun HomeRegionCard(modifier: Modifier = Modifier) {
     }
 }
 
+/** "¿Quién ve el historial de tus pacientes?": asked of a business from before the choice. Nothing changes until it is made. */
+@Composable
+fun HomePatientAccessCard(modifier: Modifier = Modifier) {
+    val nav = LocalNavigator.current
+    Card(padding = 16.dp, tint = Hue.mint.color, modifier = modifier) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Glyph("file-heart", 20.dp, tint = Theme.inkStrong, modifier = Modifier.padding(top = 2.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(L("Who sees your patients’ history?"), style = brandHeading(20), color = Theme.inkStrong)
+                Text(
+                    L("Choose whether vets and support staff see every patient’s history or only the ones in their care. We recommend all. Until you choose, everyone sees what they see today, plus what is in their care."),
+                    style = Theme.text(14), color = Theme.inkSoft,
+                )
+                PMButton(L("Choose"), systemImage = "arrow-right", size = ButtonSize.compact, modifier = Modifier.padding(top = 8.dp)) {
+                    nav.push(ProviderRoute.page("team-settings:patients") { TeamSettingsSectionScreen(section = "patients") })
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun HomeRegionSheet() {
     val workspace = Workspace.shared

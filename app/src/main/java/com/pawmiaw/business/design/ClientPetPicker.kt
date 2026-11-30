@@ -1,5 +1,7 @@
 package com.pawmiaw.business
 
+import com.pawmiaw.business.clients.ClientsCreateSheet
+import com.pawmiaw.business.clients.ClientsClient
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -101,6 +103,16 @@ data class PickedClient(
     val activePets: List<PickedPet> get() = (pets ?: emptyList()).filter { it.status != "archived" }
 }
 
+/** A client just added, as the picker keeps one (iOS `PickedClient.init(_:)`). */
+fun PickedClient(client: ClientsClient): PickedClient = PickedClient(
+    id = client.id, ownerName = client.ownerName, ownerEmail = client.ownerEmail, ownerPhone = client.ownerPhone,
+    householdId = client.householdId, photoUrl = client.photoUrl, status = client.status,
+    pets = client.allPets.map {
+        PickedPet(it.id, it.petName, it.petSpecies, it.petBreed, it.photoUrl, it.status, it.microchipNumber, it.weight)
+    },
+    petCount = client.petCount,
+)
+
 object ClientSearch {
     /** Searches start at two characters (one matches almost everyone). */
     const val minimumCharacters = 2
@@ -152,6 +164,8 @@ fun ClientPetPicker(
     // The list is open (choosing); once a client is chosen it folds to that client so the pets
     // show. A client handed in (a pet's page, a follow-up) starts folded.
     var listOpen by remember { mutableStateOf(client.value == null) }
+    // "Add “Marta”": the new-client form over this sheet, started with what was typed.
+    var adding by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     val query = ClientSearch.query(search.value)
@@ -196,6 +210,19 @@ fun ClientPetPicker(
         client.value = entry
         val available = entry.activePets.filter { petNote?.invoke(it)?.second != true }
         petIds.value = if (pets != ClientPetPicker.Pets.none && available.size == 1) listOf(available[0].id) else emptyList()
+    }
+
+    /** Someone already on file, found while adding: they are the one. */
+    fun choose(id: String) {
+        scope.launch {
+            try {
+                choose(API.get<PickedClient>("/provider-clients/$id"))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.error(e)
+            }
+        }
     }
 
     fun toggle(id: String) {
@@ -250,8 +277,10 @@ fun ClientPetPicker(
                         loading = loading,
                         hasMore = hasMore,
                         query = query,
+                        narrowed = assignedMemberId != null,
                         clientError = form?.error(key),
                         onChoose = { choose(it) },
+                        onAdd = { adding = query ?: "" },
                         onLoadMore = { scope.launch { load(reset = false) } },
                     )
                 }
@@ -279,6 +308,11 @@ fun ClientPetPicker(
             }
         }
     }
+    adding?.let { typed ->
+        AppSheet(onDismissRequest = { adding = null }) {
+            ClientsCreateSheet(typed = typed, choosing = true, onOpenClient = { choose(it) }) { choose(PickedClient(it)) }
+        }
+    }
 }
 
 // MARK: Clients
@@ -295,8 +329,11 @@ private fun ClientList(
     loading: Boolean,
     hasMore: Boolean,
     query: String?,
+    /** Only one person's clients are listed. */
+    narrowed: Boolean,
     clientError: String?,
     onChoose: (PickedClient) -> Unit,
+    onAdd: () -> Unit,
     onLoadMore: () -> Unit,
 ) {
     val box = RoundedCornerShape(Theme.boxRadius)
@@ -320,7 +357,13 @@ private fun ClientList(
         if (loading && shown.isEmpty()) {
             PickerEmpty(L("Searching clients…"))
         } else if (shown.isEmpty()) {
-            PickerEmpty(if (query != null) L("No clients matched that search.") else L("No clients exist yet. Add a client and their pet first."))
+            PickerEmpty(
+                when {
+                    query != null -> L("No clients matched that search.")
+                    Workspace.shared.businessHasNoClients(0, narrowed = narrowed) -> L("No clients exist yet. Add a client and their pet first.")
+                    else -> L("You have no clients of your own yet.")
+                }
+            )
         } else {
             LazyColumn(
                 Modifier.fillMaxWidth().heightIn(max = 280.dp),
@@ -345,6 +388,17 @@ private fun ClientList(
         }
         if (pinned && foundIsEmpty && !loading && query != null) {
             Text(LF("Nobody else matches “%@”.", query), style = Theme.text(14), color = Theme.inkSoft)
+        }
+        // Someone new (a walk-in): added here, without leaving what is being made.
+        // The client list's own rule: it makes a pet too, and someone takes care of them.
+        val workspace = Workspace.shared
+        val canAdd = workspace.can(Permission.clientsCreate) && workspace.can(Permission.petsCreate) &&
+            (workspace.can(Permission.clientsAssignSelf) || workspace.can(Permission.clientsAssignAnyone))
+        if (canAdd && !loading && (query != null || shown.isEmpty())) {
+            PMButton(
+                query?.let { LF("Add “%@”", it) } ?: L("Add client"),
+                systemImage = "user-round-plus", variant = ButtonVariant.outline, size = ButtonSize.compact, fullWidth = true, action = onAdd,
+            )
         }
         if (clientError != null) Text(clientError, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
     }

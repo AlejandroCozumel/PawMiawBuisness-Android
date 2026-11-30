@@ -330,6 +330,7 @@ object StockRxWords {
             if (error.body["deceased"].bool == false) return L("This pet is archived — restore it before writing a prescription.")
         }
         if (code != null) messages[code]?.let { return L(it) }
+        if (code == PatientAccessRules.readOnlyCode) return stockErrorText(error, fallback)
         if (status == 403) return L("You don’t have permission to do this.")
         if (status == 404) return L("It wasn’t found. It may have been removed.")
         return stockErrorText(error, fallback)

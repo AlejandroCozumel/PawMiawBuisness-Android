@@ -242,7 +242,7 @@ fun SchedVisitList(
                         SchedVisitRow(
                             appointment = visit,
                             action = SchedRowAction.next(visit, canCheckIn = workspace.can(Permission.appointmentsCheckIn), canStart = workspace.can(Permission.appointmentsComplete)),
-                            canOpenChart = workspace.can(Permission.clientsView),
+                            canOpenChart = workspace.opensChart(taken = visit.assignedMember != null),
                             onAction = { act(visit, it) },
                             modifier = Modifier.onScrolledIntoView { pager.loadMoreIfNeeded(visit) },
                         )

@@ -53,6 +53,9 @@ object CountryPicker {
         return if (shown.isNullOrEmpty()) upper else shown
     }
 
+    /** The countries PawMiaw knows the currency, tax and language of (backend `country-defaults.ts`). */
+    val known = setOf("MX", "US", "CO", "AR", "CL", "PE", "ES", "GT", "CR", "CA")
+
     /** Every country, by name in the app's language. */
     val all: List<Pair<String, String>>
         get() {
@@ -79,6 +82,8 @@ fun CountryPicker(selection: String, onPick: (String) -> Unit) {
     val shown = remember(countries, needle) {
         countries.filter { (code, name) -> needle.isEmpty() || CountryPicker.fold(name).contains(needle) || code.lowercase() == needle }
     }
+    // Not searching, the ones PawMiaw knows come first.
+    val sections = if (needle.isEmpty()) shown.partition { it.first in CountryPicker.known }.toList() else listOf(shown)
     Column(Modifier.fillMaxWidth().sheetPresentation(setOf(PresentationDetent.large)).background(Theme.canvas)) {
         // The navigation bar: Cancel, the title inline.
         Box(Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 44.dp).padding(horizontal = 16.dp)) {
@@ -124,13 +129,15 @@ fun CountryPicker(selection: String, onPick: (String) -> Unit) {
             Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         ) {
-            itemsIndexed(shown, key = { _, country -> country.first }) { index, (code, name) ->
+            sections.forEachIndexed { section, countries ->
+            if (section > 0) item { Spacer(Modifier.height(20.dp)) }
+            itemsIndexed(countries, key = { _, country -> country.first }) { index, (code, name) ->
                 val radius = Theme.boxRadius
                 val shape = RoundedCornerShape(
                     topStart = if (index == 0) radius else 0.dp,
                     topEnd = if (index == 0) radius else 0.dp,
-                    bottomStart = if (index == shown.lastIndex) radius else 0.dp,
-                    bottomEnd = if (index == shown.lastIndex) radius else 0.dp,
+                    bottomStart = if (index == countries.lastIndex) radius else 0.dp,
+                    bottomEnd = if (index == countries.lastIndex) radius else 0.dp,
                 )
                 Column(Modifier.fillMaxWidth().background(Theme.surface, shape)) {
                     Row(
@@ -148,10 +155,11 @@ fun CountryPicker(selection: String, onPick: (String) -> Unit) {
                         Text(name, style = Theme.text(16), color = Theme.inkStrong, modifier = Modifier.weight(1f))
                         if (code == selection) Glyph("check", 17.dp, tint = Theme.blue)
                     }
-                    if (index != shown.lastIndex) {
+                    if (index != countries.lastIndex) {
                         Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(Theme.borderSoft))
                     }
                 }
+            }
             }
         }
         Spacer(Modifier.navigationBarsPadding())

@@ -276,13 +276,8 @@ private fun StaysStayDetailView(
                             Text(guest.petName, style = brandHeading(20), color = Theme.inkStrong)
                             Text(guest.petBreed ?: StaysWords.petSpecies(guest.petSpecies), style = Theme.text(14), color = Theme.inkSoft)
                         }
-                        val petId = guest.providerClientPetId
-                        if (petId != null) {
-                            IconCircleButton(systemImage = "file-text", label = L("Open the chart"), tint = Theme.blue) {
-                                navigator.push(ProviderRoute.patientChart(petId = petId))
-                            }
-                        }
                     }
+                    PetHistoryButton(petName = guest.petName, clientId = stay.providerClientId, petId = guest.providerClientPetId)
                     StaysAllergies(allergies = guest.allergies ?: emptyList())
                     val checks = guest.vaccineCheck
                     if (!checks.isNullOrEmpty()) {
@@ -334,7 +329,7 @@ private fun StaysStayDetailView(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(L("Owner"), style = brandHeading(16.8), color = Theme.inkStrong)
                             val clientId = stay.providerClientId
-                            if (clientId != null) {
+                            if (clientId != null && Workspace.shared.linksToClients) {
                                 Row(
                                     Modifier.plainButton { navigator.push(ProviderRoute.client(clientId)) },
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),

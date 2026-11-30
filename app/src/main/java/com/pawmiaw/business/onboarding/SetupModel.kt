@@ -119,6 +119,8 @@ data class OnboardCountryDefaults(val countries: List<Entry>? = null) {
         val pricesIncludeTax: Boolean? = null,
         val language: String? = null,
         val timezone: String? = null,
+        /** Cents in `currency`: about five US dollars. */
+        val cashDifferenceAlertAmount: Int? = null,
     )
 }
 
@@ -185,7 +187,9 @@ class OnboardSetupModel {
     val tax = mutableStateOf("")
     val included = mutableStateOf(true)
     val language = mutableStateOf("es")
-    val cashAlert = mutableStateOf<Int?>(50_000)
+    val cashAlert = mutableStateOf<Int?>(null)
+    /** The amount suggested last: while it is still the one in the box, a new currency brings its own. */
+    private var suggestedAlert: Int? = null
 
     // The business.
     val personName = mutableStateOf("")
@@ -268,10 +272,13 @@ class OnboardSetupModel {
             country.value = region.country?.uppercase() ?: ""
             language.value = region.clientLanguage ?: TeamRegion.defaultLanguage(country.value) ?: "es"
             cashAlert.value = region.cashDifferenceAlertAmount
+            suggestedAlert = alertDefault(currency.value, countries)
             return
         }
         language.value = if (LocalizationManager.currentLanguage.rawValue == "es") "es" else "en"
-        cashAlert.value = region?.cashDifferenceAlertAmount ?: 50_000
+        // Never "no warning" by accident, even when the countries' defaults couldn't be read.
+        cashAlert.value = alertDefault(currency.value, countries)
+        suggestedAlert = cashAlert.value
         // A guess the person confirms: what is saved, else this device's region when we know it.
         val device = Locale.getDefault().country.uppercase().takeIf { it.isNotEmpty() }
         val guess = region?.country?.uppercase() ?: device?.takeIf { code -> countries.any { it.country == code } }
@@ -293,7 +300,15 @@ class OnboardSetupModel {
         tax.value = TeamRegion.percent(preset.defaultTaxRateBps ?: 0)
         included.value = preset.pricesIncludeTax ?: included.value
         language.value = TeamRegion.defaultLanguage(code) ?: preset.language ?: language.value
-        cashAlert.value = 50_000
+        suggestAlert()
+    }
+
+    /** The suggestion follows the currency, unless the person typed theirs. */
+    fun suggestAlert() {
+        if (cashAlert.value != suggestedAlert) return
+        val suggestion = alertDefault(currency.value, countries)
+        cashAlert.value = suggestion
+        suggestedAlert = suggestion
     }
 
     val taxBps: Int?
@@ -471,7 +486,7 @@ class OnboardSetupModel {
                 daycareEnd.value = settings?.get("daycareEndTime").string ?: ""
             }
             val active = activeUnits
-            stayPlace = if (active.size > 1) StayPlace.many else if (active.size == 1) StayPlace.one else StayPlace.unanswered
+            stayPlace = if (active.size > 1) StayPlace.many else StayPlace.one // The only way to start: more are added in Stays.
             stayCapacity.value = if (active.size == 1) max(1, active[0].capacity ?: 1) else 1
         }
     }
@@ -485,6 +500,10 @@ class OnboardSetupModel {
         (state?.offeredServices ?: emptyList()).filter { it.category == category }.map { it.serviceId }
 
     companion object {
+        /** 500 (the owner's choice, 29 Sep 2026), or the currency's own when 500 is next to nothing in it (Colombian pesos). */
+        fun alertDefault(currency: String, countries: List<OnboardCountryDefaults.Entry>): Int =
+            maxOf(50_000, countries.firstOrNull { it.currency == currency }?.cashDifferenceAlertAmount ?: 0)
+
         /** Boarding and daycare may stay on with no service ticked (they can be on for Stays alone). */
         val stayOnly: Set<String> = setOf("boarding", "daycare")
 

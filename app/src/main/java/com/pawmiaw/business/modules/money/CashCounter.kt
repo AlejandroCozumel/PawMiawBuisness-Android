@@ -61,7 +61,9 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.pawmiaw.business.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.ceil
@@ -189,6 +191,9 @@ private class CashCounterModel {
     val query = mutableStateOf("")
     var type by mutableStateOf("product")
     var products by mutableStateOf(listOf<CashProduct>())
+    /** The search `products` (or its error) answers. */
+    var loadedProductsFor by mutableStateOf<String?>(null)
+    val productsQuery: String get() = "$type|${query.value}"
     var otherMatches by mutableIntStateOf(0)
     var loadingProducts by mutableStateOf(true)
     var productsError by mutableStateOf<String?>(null)
@@ -266,28 +271,40 @@ private class CashCounterModel {
     // MARK: Actions
 
     suspend fun loadProducts() {
+        val lookup = productsQuery
+        val term = query.value.nonEmpty
         loadingProducts = true
         try {
             val listed = if (type == "all") null else type
             try {
-                val found: List<CashProduct> = API.get("/provider-store/products", mapOf("q" to query.value.nonEmpty, "type" to listed))
+                val found: List<CashProduct> = API.get("/provider-store/products", mapOf("q" to term, "type" to listed))
+                if (lookup != productsQuery) return
+                loadedProductsFor = lookup
                 products = if (listed != null) found.filter { it.itemType == listed } else found
                 productsError = null
                 // Fresh catalog figures for what is already in the sale (a price typed stays as typed).
                 cart = cart.map { line -> found.firstOrNull { it.catalogItemId == line.id }?.let { line.copy(product = it) } ?: line }
                 otherMatches = 0
-                if (products.isEmpty() && listed != null && query.value.nonEmpty != null) {
+                if (products.isEmpty() && listed != null && term != null) {
                     val other = if (listed == "product") "service" else "product"
-                    val more: List<CashProduct>? = attempt { API.get("/provider-store/products", mapOf("q" to query.value.nonEmpty, "type" to other)) }
+                    val more: List<CashProduct>? = attempt { API.get("/provider-store/products", mapOf("q" to term, "type" to other)) }
+                    if (lookup != productsQuery) return
                     otherMatches = more?.count { it.itemType == other } ?: 0
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
+                if (lookup != productsQuery) return
+                // The same search keeps the products it had.
+                if (loadedProductsFor != lookup) {
+                    products = emptyList()
+                    otherMatches = 0
+                }
+                loadedProductsFor = lookup
                 productsError = errorText(error)
             }
         } finally {
-            loadingProducts = false
+            if (lookup == productsQuery && currentCoroutineContext().isActive) loadingProducts = false
         }
     }
 
@@ -522,6 +539,8 @@ private class CashCounterModel {
                     "note" to null,
                 )
                 body.putAll(delivery)
+                // Where it is sold when no register is open; an open register decides instead.
+                Workspace.shared.locationId?.let { body["locationId"] = it }
                 val result: CashCheckoutResult = API.post("/provider-store/checkout", body)
                 val sale: CashSale? = result.saleId?.let { saleId -> attempt { API.get<CashSale>("/provider-store/sales/$saleId") } }
                 pendingDone = CashChargeDone(sale = sale, checkout = result, stockMoved = stockMoved, emailedTo = result.receipt?.emailedTo, clientEmail = buyer.ownerEmail)
@@ -539,6 +558,8 @@ private class CashCounterModel {
                     "note" to null,
                 )
                 body.putAll(delivery)
+                // Where it is sold when no register is open; an open register decides instead.
+                Workspace.shared.locationId?.let { body["locationId"] = it }
                 if (buyer == null) body["saveReceiptEmail"] = false
                 val sale: CashSale = API.post("/provider-store/sales", body)
                 pendingDone = CashChargeDone(sale = sale, checkout = null, stockMoved = stockMoved, emailedTo = delivery["receiptEmail"] as? String, clientEmail = buyer?.ownerEmail)
@@ -757,7 +778,7 @@ private fun ProductsColumn(m: CashCounterModel) {
         }
         val error = m.productsError
         when {
-            m.loadingProducts && m.products.isEmpty() -> LoadingState()
+            m.loadedProductsFor != m.productsQuery || (m.loadingProducts && m.products.isEmpty()) -> LoadingState()
             error != null && m.products.isEmpty() -> ErrorState(message = error) { m.loadProducts() }
             m.products.isEmpty() -> EmptyProducts(m)
             else -> {
@@ -1088,9 +1109,13 @@ private fun CartRow(m: CashCounterModel, index: Int, line: CashCartLine) {
 private fun TotalsSection(m: CashCounterModel, openRegister: () -> Unit) {
     val currency = m.currency
     val totals = m.totals
+    val amounts = remember { UnreadableAmounts() }
     if (m.canDiscount && m.cart.isNotEmpty()) {
         key("discount-${m.resets}") {
-            MoneyField(label = L("Discount"), cents = m.ticketDiscount, key = "discount-amount", form = m.form, optional = true)
+            // A page, not a sheet: an unreadable discount would be charged as no discount.
+            CompositionLocalProvider(LocalUnreadableAmounts provides amounts) {
+                MoneyField(label = L("Discount"), cents = m.ticketDiscount, key = "discount-amount", form = m.form, optional = true)
+            }
         }
     }
     if (m.ticketNeedsReason) {
@@ -1144,7 +1169,7 @@ private fun TotalsSection(m: CashCounterModel, openRegister: () -> Unit) {
             }
         }
         PMButton(LF("Charge %@", cashMoney(m.grandTotal, currency)), systemImage = "banknote", fullWidth = true, enabled = !m.blocked, modifier = Modifier.weight(1f)) {
-            if (m.checkReasons()) m.paying = true
+            if (!amounts.stop() && m.checkReasons()) m.paying = true
         }
     }
 }
@@ -1391,6 +1416,7 @@ fun CashCounterPaySheet(
     val tenders = remember {
         CashTenders().also { it.start(total = total, credit = credit, registerOpen = device.sessionId != null, allowBalance = client != null, currency = null) }
     }
+    val form = remember { FormState() }
     var working by remember { mutableStateOf(false) }
     val email = remember { mutableStateOf("") }
     val sendReceipt = remember { mutableStateOf(false) }
@@ -1399,6 +1425,8 @@ fun CashCounterPaySheet(
     fun submit() {
         tenders.problem(registerOpen)?.let { problem ->
             Toast.error(problem)
+            // With cash and no shift, what to do is further down: "Open".
+            if (tenders.wantsCash && !registerOpen) form.scrollTo("register-gate")
             return
         }
         working = true
@@ -1421,7 +1449,7 @@ fun CashCounterPaySheet(
     ProviderModal(
         title = LF("Charge %@", cashMoney(total)),
         subtitle = L("Split it across methods if the customer pays part in cash and part by card."),
-        systemImage = "credit-card", accent = ModalAccent.aqua, isDirty = false,
+        systemImage = "credit-card", accent = ModalAccent.aqua, isDirty = false, form = form,
         primaryTitle = if (tenders.remaining > 0 && client != null) LF("Charge %@ · %@ on account", cashMoney(tenders.paid), cashMoney(tenders.remaining)) else L("Complete sale"),
         isWorking = working, cancelTitle = L("Back"), primaryIcon = "banknote",
         onPrimary = { submit() },
@@ -1431,7 +1459,7 @@ fun CashCounterPaySheet(
             CashContextPills(client = client.name, linked = client.householdId != null, pets = client.activePets.filter { it.id == petId }.map { it.name })
         }
         CashTendersView(state = tenders, registerOpen = registerOpen)
-        CashRegisterGate(device = device, wantsCash = tenders.wantsCash)
+        CashRegisterGate(device = device, wantsCash = tenders.wantsCash, modifier = Modifier.formScrollTarget("register-gate", form))
         CashReceiptEmailField(clientEmail = client?.ownerEmail, automatic = automaticReceipts, email = email, send = sendReceipt)
     }
 }

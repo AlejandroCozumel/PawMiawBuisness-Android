@@ -371,7 +371,11 @@ fun CashRegisterGate(device: CashDeviceRegister, wantsCash: Boolean, giving: Boo
     var closing by remember { mutableStateOf(false) }
     var seed by remember { mutableIntStateOf(0) }
 
+    // Its own button, not the sheet's: an unreadable starting cash would open the register with 0.
+    val amounts = remember { UnreadableAmounts() }
+
     fun open(register: CashRegister) {
+        if (amounts.stop()) return
         opening = true
         scope.launch {
             try {
@@ -421,7 +425,9 @@ fun CashRegisterGate(device: CashDeviceRegister, wantsCash: Boolean, giving: Boo
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                     key(seed) {
-                        MoneyField(label = L("Starting cash"), cents = openingCash, modifier = Modifier.weight(1f))
+                        CompositionLocalProvider(LocalUnreadableAmounts provides amounts) {
+                            MoneyField(label = L("Starting cash"), cents = openingCash, modifier = Modifier.weight(1f))
+                        }
                     }
                     PMButton(L("Open@verb"), systemImage = "lock-open", size = ButtonSize.compact, isWorking = opening, modifier = Modifier.padding(bottom = 4.dp)) { open(register) }
                 }

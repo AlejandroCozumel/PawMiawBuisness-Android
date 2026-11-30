@@ -1,5 +1,8 @@
 package com.pawmiaw.business
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateDpAsState
@@ -155,7 +158,8 @@ class FormState {
         return true
     }
 
-    private fun scrollTo(key: String) {
+    /** Brings a part of the form into view (it says itself what is missing). */
+    fun scrollTo(key: String) {
         scrollTarget = key
         scrollRequest += 1
     }
@@ -239,10 +243,12 @@ fun FormField(
     caps: Boolean = false,
     required: Boolean = false,
     strongHint: Boolean = false,
+    /** What the control itself can't accept (an amount that can't be read): said before the form's error. */
+    problem: String? = null,
     modifier: Modifier = Modifier,
     control: @Composable () -> Unit,
 ) {
-    val error = key?.let { form?.error(it) }
+    val error = problem ?: key?.let { form?.error(it) }
     // The web's Label: 14 medium, sentence case; 8 to the control; errors 12 medium coral.
     Column(
         modifier.formScrollTarget(key ?: label, form),
@@ -427,7 +433,7 @@ fun PMTextField(
                     PlainTextField(
                         text,
                         prompt ?: "0",
-                        Modifier.weight(1f),
+                        Modifier.weight(1f).semantics { contentDescription = label },
                         keyboard = numberKeyboard,
                         capitalization = KeyboardCapitalization.None,
                         autocorrect = false,
@@ -442,7 +448,7 @@ fun PMTextField(
                 else -> PlainTextField(
                     text,
                     prompt ?: "",
-                    Modifier.weight(1f),
+                    Modifier.weight(1f).semantics { contentDescription = label },
                     keyboard = keyboard,
                     capitalization = if (keyboard == KeyboardType.Email) KeyboardCapitalization.None else capitalization,
                     autocorrect = !plainKeyboard,
@@ -467,30 +473,86 @@ fun MoneyField(
     required: Boolean = false,
     /** The Store / Inventory / Pharmacy small-caps label. */
     caps: Boolean = false,
+    /** The currency after the amount, when it isn't the business's saved one (setup's choice). */
+    currency: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val text = remember { mutableStateOf("") }
-    // iOS `.onChange(of: text)`: every change of the words, typed or set here, reads the cents.
-    OnChange(text.value) { value ->
-        cents.value = Money.parse(value)
-        if (key != null) form?.clear(key)
-    }
-    LaunchedEffect(Unit) { if (text.value.isEmpty()) cents.value?.let { text.value = Money.input(it) } }
-    // An amount set by code (a total, a suggested price) shows; typing never loops back here.
-    OnChange(cents.value) { value -> if (Money.parse(text.value) != value) text.value = Money.input(value) }
-    FormField(label, key = key, hint = hint, form = form, optional = optional, caps = caps, required = required, modifier = modifier) {
+    val box = readsAmount(text, into = cents) { if (key != null) form?.clear(key) }
+    FormField(
+        label, key = key, hint = hint, form = form, optional = optional, caps = caps, required = required,
+        problem = if (box.unreadable) Money.unreadableMessage else null, modifier = modifier,
+    ) {
         val requester = remember { FocusRequester() }
         FieldChrome(
-            invalid = key?.let { form?.error(it) } != null,
+            invalid = box.unreadable || key?.let { form?.error(it) } != null,
             modifier = Modifier.pointerInput(Unit) { detectTapGestures { runCatching { requester.requestFocus() } } },
         ) {
             Text("$", style = Theme.text(16, FontWeight.Bold), color = Theme.inkSoft)
             Spacer(Modifier.width(6.dp))
-            PlainTextField(text, "0.00", Modifier.weight(1f), keyboard = KeyboardType.Decimal, autocorrect = false, focusRequester = requester)
+            PlainTextField(
+                text, "0.00", Modifier.weight(1f).semantics { contentDescription = label }.then(box.focus),
+                keyboard = KeyboardType.Decimal, autocorrect = false, focusRequester = requester,
+            )
             Spacer(Modifier.width(6.dp))
-            Text(Workspace.shared.currency, style = Theme.captionFont, color = Theme.inkSoft)
+            Text(currency ?: Workspace.shared.currency, style = Theme.captionFont, color = Theme.inkSoft)
         }
     }
+}
+
+/**
+ * The money boxes of a sheet (or page) whose text can't be read. While there is one nothing is
+ * saved: an optional price is never saved as "no price" because of how it was typed.
+ * iOS `UnreadableAmounts` (a preference key).
+ */
+class UnreadableAmounts {
+    private val boxes = mutableSetOf<Any>()
+
+    fun set(box: Any, unreadable: Boolean) { if (unreadable) boxes.add(box) else boxes.remove(box) }
+
+    /** Says so and returns true when something can't be read: whatever saves stops there. */
+    fun stop(): Boolean {
+        if (boxes.isEmpty()) return false
+        Toast.error(Money.unreadableMessage)
+        return true
+    }
+}
+
+/** Who is told about unreadable amounts; `ProviderModal` and setup's pages provide their own. */
+val LocalUnreadableAmounts = compositionLocalOf<UnreadableAmounts?> { null }
+
+/** What `readsAmount` gives a money box: whether its text can't be read, and the modifier its text field takes. */
+class AmountBox(val unreadable: Boolean, val focus: Modifier)
+
+/**
+ * A money box's text and its cents, for every box that takes an amount (iOS `.readsAmount`).
+ * Text that can't be read gives no cents, and tells the sheet around it. Once the cursor leaves,
+ * the box shows the amount as it was understood.
+ */
+@Composable
+fun readsAmount(text: MutableState<String>, into: MutableState<Int?>, onEdit: () -> Unit): AmountBox {
+    // Every change of the words, typed or set here, reads the cents.
+    OnChange(text.value) { value ->
+        val read = Money.parse(value)
+        if (read != into.value) into.value = read
+        onEdit()
+    }
+    LaunchedEffect(Unit) { if (text.value.isEmpty()) into.value?.let { text.value = Money.input(it) } }
+    // An amount set by code (a total, a suggested price) shows; typing never loops back here.
+    OnChange(into.value) { value -> if (Money.parse(text.value) != value) text.value = Money.input(value) }
+
+    val unreadable = Money.read(text.value) == Money.Reading.Unreadable
+    val amounts = LocalUnreadableAmounts.current
+    val owner = remember { Any() }
+    DisposableEffect(amounts, unreadable) {
+        amounts?.set(owner, unreadable)
+        onDispose { amounts?.set(owner, false) }
+    }
+    val typing = remember { booleanArrayOf(false) }
+    return AmountBox(unreadable, Modifier.onFocusChanged { focus ->
+        if (typing[0] && !focus.isFocused) text.value = Money.tidy(text.value)
+        typing[0] = focus.isFocused
+    })
 }
 
 /** A row with a label and a switch (the web's SwitchCard). */

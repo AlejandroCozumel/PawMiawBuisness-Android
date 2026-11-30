@@ -161,7 +161,7 @@ fun RecordsPetCell(
                 Text(kind, style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val client = RecordsText.highlight(pet.clientName, needle)
-            if (canViewClients && onOpen != null) {
+            if (Workspace.shared.linksToClients && onOpen != null) {
                 Text(
                     client, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.plainButton { onOpen(ProviderRoute.client(pet.clientId)) },
@@ -370,9 +370,9 @@ fun RecordsFollowUpRow(
     /** Where the row opens: its record, else its visit, else its client. */
     val source: ProviderRoute? = run {
         if (compact) return@run null
-        followUp.providerRecordId.nonEmpty?.let { record -> if (access.viewRecords) return@run ProviderRoute.record(record) }
+        followUp.providerRecordId.nonEmpty?.let { record -> if (access.viewRecords && followUp.opensRecord) return@run ProviderRoute.record(record) }
         followUp.providerAppointmentId.nonEmpty?.let { visit -> if (access.viewAppointments) return@run ProviderRoute.appointment(visit) }
-        if (access.viewClients) return@run ProviderRoute.client(followUp.providerClientId)
+        if (Workspace.shared.linksToClients) return@run ProviderRoute.client(followUp.providerClientId)
         null
     }
 
@@ -384,7 +384,7 @@ fun RecordsFollowUpRow(
         val shownSource = sourceName?.let { if (titleText.lowercase().contains(it.lowercase())) null else it }
         val parts = mutableListOf<String>()
         if (!compact) {
-            if (shownSource != null) parts.add(LF("From %@", shownSource)) else if (sourceName == null) parts.add(L("Added by hand"))
+            if (shownSource != null) parts.add(LF("From %@", shownSource)) else if (sourceName == null && !followUp.fromRecord) parts.add(L("Added by hand"))
         }
         RecordsText.followUpNote(followUp.note)?.let { parts.add(it) }
         RecordsText.resolutionLabel(followUp)?.let { parts.add(it) }

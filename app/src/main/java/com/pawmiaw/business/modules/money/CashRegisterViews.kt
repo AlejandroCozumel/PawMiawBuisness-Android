@@ -757,8 +757,8 @@ private fun CountHelper(
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     listOf(true, false).forEach { bills ->
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text((if (bills) L("Bills") else L("Coins")).uppercase(), style = microCaps, color = Theme.inkSoft)
-                            AdaptiveGrid(minimum = 140.dp, spacing = 8.dp, cells = pieces.filter { it.isBill == bills }.map { piece ->
+                            Text((if (bills) L("Banknotes") else L("Coins")).uppercase(), style = microCaps, color = Theme.inkSoft)
+                            AdaptiveGrid(minimum = 152.dp, spacing = 8.dp, cells = pieces.filter { it.isBill == bills }.map { piece ->
                                 @Composable {
                                     val face = CashDenominations.face(piece.value)
                                     val label = LF("How many of %@", face)
@@ -767,7 +767,7 @@ private fun CountHelper(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text(face, style = Theme.text(14, FontWeight.ExtraBold).monospacedDigit(), color = Theme.inkStrong, maxLines = 1, modifier = Modifier.width(56.dp))
+                                        Text(face, style = Theme.text(14, FontWeight.ExtraBold).monospacedDigit(), color = Theme.inkStrong, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 56.dp))
                                         Text("×", style = Theme.text(12), color = Theme.inkSoft)
                                         Box(
                                             Modifier
@@ -849,7 +849,10 @@ fun CashRegisterTab(device: CashDeviceRegister, modifier: Modifier = Modifier) {
         addingWorking = true
         scope.launch {
             try {
-                API.post<EmptyResponse>("/provider-store/registers", mapOf("name" to name, "locationId" to workspace.locationId))
+                val body = linkedMapOf<String, Any?>("name" to name)
+                // One location: none to choose, so the key is left out (a null would be sent).
+                workspace.locationId?.let { body["locationId"] = it }
+                API.post<EmptyResponse>("/provider-store/registers", body)
                 Toast.show(LF("%@ is ready. Choose it at the top on the device that uses it.", name))
                 newName.value = ""
                 adding = false

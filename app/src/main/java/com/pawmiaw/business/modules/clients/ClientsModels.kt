@@ -451,7 +451,48 @@ data class ClientsChartViewer(
     val canSign: Boolean? = null,
     val seesBilling: Boolean? = null,
     val seesFollowUps: Boolean? = null,
+    /** Reading isn't changing. Left out by an older server: as it was. */
+    val canChange: Boolean? = null,
+    /** Whether the client's own page opens for this person. */
+    val opensClient: Boolean? = null,
+    /** Owners and admins: who opened this history. */
+    val seesAccessLog: Boolean? = null,
 )
+
+/**
+ * What the chart offers on top of each permission (docs/patient-access.md in PawMiawIos): seeing
+ * someone's patient isn't changing it, nor does it open their client. Nothing it shows may end in
+ * "not found". What an older server leaves out stays as it was; only read (`reading`), it offers nothing.
+ */
+class ClientsChartAccess(private val viewer: ClientsChartViewer?, private val reading: Boolean) {
+    /** Writes on the pet itself: its weight, a prescription, its care card. */
+    val changes: Boolean = !reading && viewer?.canChange != false
+    /** The client's page, and all that reads it first: booking, starting a visit, collecting. */
+    val opensClient: Boolean = !reading && viewer?.opensClient != false
+    /** On the pet as its client's: a new record, editing, combining, moving, archiving, its death, restoring, unlinking. */
+    val changesAsClient: Boolean = changes && opensClient
+    val seesLog: Boolean = !reading && viewer?.seesAccessLog == true
+    /** Says whose patients this person sees (an older server doesn't). */
+    val says: Boolean = viewer?.canChange != null
+
+    /**
+     * The server says whether a visit opens (`opens`). `visit` is null when only its id is known
+     * (an incident's, a consent's, not among the ones shown): it opens for whoever sees
+     * `everyone`'s, or on a patient of their own client, as it did.
+     */
+    fun opensVisit(visit: ClientsChartVisit?, everyone: Boolean): Boolean = when {
+        reading -> false
+        visit != null -> visit.opens != false
+        else -> !says || everyone || opensClient
+    }
+
+    /** The server says whose draft it is to sign (`signs`); the role and the place are still asked. */
+    fun signs(record: ClientsChartRecord): Boolean =
+        !reading && record.status == "draft" && viewer?.canSign == true && record.actionable != false && record.signs != false
+
+    /** One written while the pet was with another client is that patient's: all of it is read here. */
+    fun opensRecord(record: ClientsChartRecord): Boolean = !reading && (record.carriedOver != true || opensClient)
+}
 
 @Serializable
 data class ClientsChart(
@@ -505,6 +546,8 @@ data class ClientsChartRecord(
     val amendedAt: String? = null,
     val attachments: List<ClientsAttachment>? = null,
     val actionable: Boolean? = null,
+    /** This person may sign it, if it is a draft. Left out by an older server. */
+    val signs: Boolean? = null,
     val carriedOver: Boolean? = null,
     /** The latest signed version (2+ once a correction was signed); null for a draft or an older server. */
     val signedVersion: Int? = null,
@@ -542,6 +585,8 @@ data class ClientsChartVisit(
     val assigned: ClientsPersonRef? = null,
     val location: ClientsPlaceRef? = null,
     val actionable: Boolean? = null,
+    /** Its page opens for this person. Left out by an older server. */
+    val opens: Boolean? = null,
     val carriedOver: Boolean? = null,
     val records: List<ClientsChartRecord>? = null,
     val weights: List<ClientsChartWeight>? = null,

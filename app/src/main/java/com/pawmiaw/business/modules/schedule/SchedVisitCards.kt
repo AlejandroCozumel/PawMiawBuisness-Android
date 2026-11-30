@@ -332,9 +332,9 @@ fun SchedVisitChart(
         record.followUpAt?.take(10) ?: record.text("next_due_date")?.take(10)
 
     fun saveWeight() {
-        val kg = weight.value.trim().replace(",", ".").toDoubleOrNull()
-        if (kg == null || kg <= 0 || kg > 200) {
-            Toast.error(L("Enter the weight in kg, like 12.4"))
+        val weightGrams = PetWeight.grams(weight.value, maximumGrams = 200_000)
+        if (weightGrams == null) {
+            Toast.error(L("Enter the weight in kg, up to 200, like 12.4"))
             return
         }
         saving = true
@@ -342,7 +342,7 @@ fun SchedVisitChart(
             try {
                 API.post<EmptyResponse>(
                     "/provider-appointments/$appointmentId/weight",
-                    mapOf("weightGrams" to Math.round(kg * 1000).toInt(), "recordedAt" to DateText.iso(Instant.now()), "isSharedWithOwner" to true),
+                    mapOf("weightGrams" to weightGrams, "recordedAt" to DateText.iso(Instant.now()), "isSharedWithOwner" to true),
                 )
                 weight.value = ""
                 Toast.show(L("Weight saved."))

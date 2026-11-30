@@ -19,10 +19,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
@@ -40,9 +38,6 @@ import java.time.Instant
 //  ("Salir" for a home stay's visit) — exactly as on the Home visits page,
 //  whose pieces it uses. Everything else about a visit (the way there,
 //  access, the report) is on that page.
-//
-//  Android: as in HomeRows.kt, the kit's `EdgeRow` keeps the time column
-//  centred on the whole row (iOS moves it to the first line on a phone).
 //
 
 @Composable
@@ -136,7 +131,10 @@ private fun HomeHomeVisitRow(item: SvcHomeVisitItem, day: SvcHomeVisitsDay, now:
         else -> Theme.aqua
     }
 
-    val hasSteps = actions != null && (item.actions?.arrive == true || item.actions?.finish == true)
+    // A finish with nowhere to do it (no visit to open) draws no button, so it is no step.
+    val finishes = item.actions?.finish == true &&
+        (item.isStay || SvcHomeRules.finishesHere(item.serviceCategory) || item.appointmentId != null)
+    val hasSteps = actions != null && (item.actions?.arrive == true || finishes)
 
     fun openPage() {
         actions?.route = ProviderRoute.section(ProviderSection.homeVisits)
@@ -179,37 +177,25 @@ private fun HomeHomeVisitRow(item: SvcHomeVisitItem, day: SvcHomeVisitsDay, now:
             .plainButton { openPage() }
             .semantics { customActions = listOf(CustomAccessibilityAction(openLabel) { openPage(); true }) },
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        EdgeRowBody(
+            picture = {
                 if (item.pets.size > 1) {
                     PetStack(pets = item.pets.map { Triple(it.name, it.species, it.photoUrl) }, size = 40.dp)
                 } else {
                     PetAvatar(name = item.pets.firstOrNull()?.name ?: item.petNames, species = item.pets.firstOrNull()?.species, photoURL = item.pets.firstOrNull()?.photoUrl, size = 40.dp)
                 }
-                // The details.
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        buildAnnotatedString {
-                            withStyle(Theme.text(16, FontWeight.Bold).toSpanStyle().copy(color = Theme.inkStrong)) { append(item.petNames) }
-                            withStyle(Theme.text(16).toSpanStyle().copy(color = Theme.inkSoft)) { append(" · " + item.serviceText) }
-                        },
-                        style = Theme.text(16),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val details = listOf(item.client.name, item.address?.line, item.assigned?.name?.let { LF("with %@", it) })
-                        .mapNotNull { it.nonEmpty }.joinToString(" · ")
-                    if (details.isNotEmpty()) {
-                        Text(details, Modifier.padding(top = 2.dp), style = Theme.text(12.8), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (chip != null) {
-                        FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 6.dp)) { Chip(text = chip.first, tone = chip.second) }
-                    }
+            },
+            words = {
+                HomeRowsTitle(item.petNames, " · " + item.serviceText)
+                val details = listOf(item.client.name, item.address?.line, item.assigned?.name?.let { LF("with %@", it) })
+                    .mapNotNull { it.nonEmpty }.joinToString(" · ")
+                if (details.isNotEmpty()) {
+                    Text(details, style = Theme.text(12.8), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (!phone && hasSteps) steps()
-            }
-            if (phone && hasSteps) steps()
-        }
+            },
+            facts = { if (chip != null) Chip(text = chip.first, tone = chip.second) },
+            step = { if (hasSteps) steps() },
+        )
     }
 }
 

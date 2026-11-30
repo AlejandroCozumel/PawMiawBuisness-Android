@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import com.pawmiaw.business.*
+import com.pawmiaw.business.services.SvcHandling
+import com.pawmiaw.business.services.SvcReportText
 import java.text.Normalizer
 import java.text.NumberFormat
 import java.time.Instant
@@ -22,6 +24,11 @@ import kotlin.coroutines.cancellation.CancellationException
 
 object ClientsText {
     // MARK: Pets
+
+    /** A handling tag of the care card in its own words ("Muerde"); one not known here is at least readable. */
+    fun handling(tag: String): String =
+        if (tag in SvcHandling.all) SvcReportText.option(tag)
+        else tag.split("_").joinToString(" ") { word -> word.lowercase().replaceFirstChar { it.uppercase() } }
 
     fun species(species: String?): String = when (species) {
         "dog" -> L("Dog")
@@ -72,12 +79,7 @@ object ClientsText {
     }
 
     /** Kilograms typed by a person ("12.5", "12,5") to grams. */
-    fun grams(fromKilograms: String): Int? {
-        val cleaned = fromKilograms.trim().replace(",", ".")
-        val value = cleaned.toDoubleOrNull() ?: return null
-        if (value <= 0) return null
-        return Math.round(value * 1000).toInt()
-    }
+    fun grams(fromKilograms: String): Int? = PetWeight.grams(fromKilograms)
 
     fun kilogramsInput(grams: Double?): String {
         if (grams == null || grams <= 0) return ""

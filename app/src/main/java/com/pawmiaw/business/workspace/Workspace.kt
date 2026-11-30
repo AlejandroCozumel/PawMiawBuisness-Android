@@ -4,6 +4,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.text.Collator
 import java.time.ZoneId
@@ -138,6 +146,35 @@ class Workspace private constructor() {
 
         private fun locationKey(clinicId: String) = "pawmiaw_negocios_location_$clinicId"
 
+        /**
+         * What a country's businesses start with, until their own settings load
+         * (the backend's `src/lib/country-defaults.ts`; anywhere else, US dollars).
+         */
+        fun startingCurrency(country: String?): String {
+            val code = country.nonEmpty ?: return "MXN"
+            return when (code.uppercase(java.util.Locale.ROOT)) {
+                "MX" -> "MXN"
+                "CO" -> "COP"
+                "AR" -> "ARS"
+                "CL" -> "CLP"
+                "PE" -> "PEN"
+                "ES" -> "EUR"
+                "GT" -> "GTQ"
+                "CR" -> "CRC"
+                "CA" -> "CAD"
+                else -> "USD"
+            }
+        }
+
+        /** Swift `try?`, but a cancelled read stays cancelled. */
+        private suspend fun <T> attempt(block: suspend () -> T): T? = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+
         fun sorted(locations: List<ProviderLocation>): List<ProviderLocation> {
             val collator = Collator.getInstance(appLocale)
             return locations.sortedWith { a, b ->
@@ -148,6 +185,21 @@ class Workspace private constructor() {
                 }
             }
         }
+    }
+
+    // MARK: Work that outlives its screen
+
+    /**
+     * Opening a business takes away the screen that asked (and a language change redraws them all),
+     * which cancels that screen's coroutines: this work runs here instead, as iOS's `Task { }`.
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private suspend fun <T> detached(block: suspend () -> T): T = scope.async { block() }.await()
+
+    /** For a screen's work that opens another business, with what it says afterwards. */
+    fun launch(block: suspend () -> Unit) {
+        scope.launch { block() }
     }
 
     // MARK: Permissions
@@ -228,7 +280,7 @@ class Workspace private constructor() {
     /** The business's clock: the place's, else the workspace's (iOS `TimeZone` → `ZoneId`). */
     val timeZone: ZoneId
         get() {
-            val id = (if (multiLocation) (selectedLocation?.timezone ?: selectedLocation?.availability?.timezone) else null)
+            val id = (if (allLocationsChosen) null else (selectedLocation?.timezone ?: selectedLocation?.availability?.timezone))
                 ?: current?.availability?.timezone
             return id?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
         }
@@ -241,13 +293,30 @@ class Workspace private constructor() {
 
     fun setAllLocations() = setLocation(allLocationsId)
 
+    /** Whether [id] is a place this member may work at, other than the one chosen. */
+    private fun isAnotherLocation(id: String): Boolean =
+        (selectedLocation?.id != id || allLocationsChosen) && memberLocations.any { it.id == id }
+
+    /** The place a page opens at, when that isn't the one chosen (the register and the bills to charge of a notification). */
+    fun locationChange(route: ProviderRoute): String? {
+        val id = when (route) {
+            is ProviderRoute.storeRegister -> route.locationId.takeIf { can(Permission.salesSell) || moneyLevel >= MoneyLevel.frontDesk }
+            is ProviderRoute.invoicesToCharge -> route.locationId.takeIf { moneyLevel >= MoneyLevel.frontDesk }
+            else -> null
+        }
+        return id?.takeIf { isAnotherLocation(it) }
+    }
+
     // MARK: Loading
 
-    suspend fun load() {
-        if (current == null) phase = Phase.loading
+    /** Answers the error when the businesses couldn't load, for a screen that stays open and says so itself. */
+    suspend fun load(showLoading: Boolean = true): Exception? = detached { read(showLoading) }
+
+    private suspend fun read(showLoading: Boolean): Exception? {
+        if (current == null && showLoading) phase = Phase.loading
         try {
             val list: List<ProviderWorkspace> = API.get("/provider-workspaces")
-            val active: ProviderWorkspace? = runCatching { API.get<ProviderWorkspace>("/provider-workspaces/active") }.getOrNull()
+            val active: ProviderWorkspace? = attempt { API.get<ProviderWorkspace>("/provider-workspaces/active") }
             workspaces = list
             val resolved = active ?: list.firstOrNull { it.isActive == true } ?: list.singleOrNull()
             when {
@@ -255,33 +324,51 @@ class Workspace private constructor() {
                 resolved != null -> enter(resolved)
                 else -> phase = Phase.choosing
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
+            return null
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            phase = if (current == null) Phase.failed(errorText(e)) else Phase.ready
+            if (current != null) phase = Phase.ready
+            else if (showLoading) phase = Phase.failed(errorText(e))
+            return e
         }
     }
 
     /** Re-reads the current business (permissions, plan) without leaving the screen. */
-    suspend fun refresh() {
-        val id = current?.clinicId ?: return
-        runCatching { API.get<List<ProviderWorkspace>>("/provider-workspaces") }.getOrNull()?.let { list ->
+    suspend fun refresh(): Unit = detached {
+        val id = current?.clinicId ?: return@detached
+        val list = attempt { API.get<List<ProviderWorkspace>>("/provider-workspaces") }
+        if (list != null) {
+            if (current?.clinicId != id || phase != Phase.ready) return@detached
             workspaces = list
-            list.firstOrNull { it.clinicId == id }?.let {
-                current = it
-                // Open again: a later pause shows its screen first, not straight read-only.
-                if (PlanAccess.of(it).open) readOnlyClinicId = null
+            val updated = list.firstOrNull { it.clinicId == id }
+            if (updated == null) {
+                // No longer in this business.
+                clear()
+                read(showLoading = true)
+                return@detached
             }
+            current = updated
+            // Open again: a later pause shows its screen first, not straight read-only.
+            if (PlanAccess.of(updated).open) readOnlyClinicId = null
         }
-        loadLocations()
+        loadScope()
     }
 
-    suspend fun choose(workspace: ProviderWorkspace) {
+    suspend fun openJoinedBusiness(joined: ProviderWorkspace): Unit = detached {
+        phase = Phase.loading
+        val list = attempt { API.get<List<ProviderWorkspace>>("/provider-workspaces") }
+        if (list != null) workspaces = list
+        else if (workspaces.none { it.id == joined.id }) workspaces = workspaces + joined
+        enter(workspaces.firstOrNull { it.id == joined.id } ?: joined)
+    }
+
+    suspend fun choose(workspace: ProviderWorkspace): Unit = detached {
         phase = Phase.loading
         try {
             val active: ProviderWorkspace? = API.post("/provider-workspaces/active", mapOf("clinicId" to workspace.clinicId, "organizationId" to workspace.organizationId))
             enter(active ?: workspace)
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             phase = Phase.failed(errorText(e))
@@ -294,24 +381,42 @@ class Workspace private constructor() {
 
     private suspend fun enter(workspace: ProviderWorkspace) {
         if (readOnlyClinicId != workspace.clinicId || PlanAccess.of(workspace).open) readOnlyClinicId = null
+        if (current?.clinicId != workspace.clinicId) {
+            locationsResponse = null
+            currency = startingCurrency(workspace.country)
+        }
         current = workspace
         storedLocationId = AppContext.defaults.getString(locationKey(workspace.clinicId), null)
-        loadLocations()
-        runCatching { API.get<StoreSettingsCurrency>("/provider-store/settings") }.getOrNull()?.currency?.nonEmpty?.let { currency = it }
+        loadScope()
         scopeVersion += 1
         phase = Phase.ready
     }
 
-    private suspend fun loadLocations() {
-        locationsResponse = runCatching { API.get<ProviderLocationsResponse>("/provider-locations", mapOf("includeArchived" to "true")) }.getOrNull()
+    private suspend fun loadScope() {
+        val clinicId = current?.clinicId ?: return
+        val (updatedLocations, updatedSettings) = coroutineScope {
+            val locations = async { attempt { API.get<ProviderLocationsResponse>("/provider-locations", mapOf("includeArchived" to "true")) } }
+            val settings = async { attempt { API.get<StoreSettingsCurrency>("/provider-store/settings") } }
+            locations.await() to settings.await()
+        }
+        if (current?.clinicId != clinicId) return
+        if (updatedLocations != null) locationsResponse = updatedLocations
+        updatedSettings?.currency.nonEmpty?.let { currency = it }
     }
 
+    /** Signed out: what was still opening a business stops, so it can't come back for the next person. */
     fun reset() {
+        scope.coroutineContext.cancelChildren()
+        clear()
+    }
+
+    private fun clear() {
         workspaces = emptyList()
         current = null
         locationsResponse = null
         storedLocationId = null
         readOnlyClinicId = null
+        currency = "MXN"
         phase = Phase.idle
     }
 }

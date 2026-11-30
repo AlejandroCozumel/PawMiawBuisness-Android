@@ -55,7 +55,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun HomeChecklistCard(checklist: HomeChecklist, onChange: (HomeChecklist) -> Unit, modifier: Modifier = Modifier) {
-    var open by remember { mutableStateOf(AppContext.defaults.getString(HomeChecklistCardKeys.openKey, null) != "closed") }
+    val clinicId = Workspace.shared.current?.clinicId
+    var open by remember(clinicId) { mutableStateOf(AppContext.defaults.getString(HomeChecklistCardKeys.openKey(clinicId), null) != "closed") }
     var showHidden by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -91,7 +92,7 @@ fun HomeChecklistCard(checklist: HomeChecklist, onChange: (HomeChecklist) -> Uni
                     .fillMaxWidth()
                     .plainButton {
                         open = !open
-                        AppContext.defaults.edit().putString(HomeChecklistCardKeys.openKey, if (open) "open" else "closed").apply()
+                        AppContext.defaults.edit().putString(HomeChecklistCardKeys.openKey(clinicId), if (open) "open" else "closed").apply()
                     }
                     .semantics { selected = open },
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -173,9 +174,9 @@ fun HomeChecklistCard(checklist: HomeChecklist, onChange: (HomeChecklist) -> Uni
     }
 }
 
-/** `HomeChecklistCard.openKey`. */
+/** `HomeChecklistCard.openKey`: each business its own, folding one never folds another's. */
 object HomeChecklistCardKeys {
-    const val openKey = "pawmiaw_negocios_setup_checklist_open"
+    fun openKey(clinicId: String?) = "pawmiaw_negocios_setup_checklist_open.${clinicId ?: ""}"
 }
 
 /** Each checklist item's words (setup-checklist.tsx `ITEM_META`, `checklistWhy`) and where it is done. */

@@ -114,16 +114,24 @@ private class StaysBookingModel(val preset: StaysBookingPreset) {
         settings = settingsCall.await()
         units = unitsCall.await() ?: emptyList()
         applyDefaultTimes()
+        // The dates may have loaded first, with no rooms to check yet.
+        clearRoomIfUnfit()
         applyRoomRate()
-        loadRange()
     }
 
     suspend fun loadRange() {
         if (!datesReady) return
-        val to = if (effectiveCheckOut < checkInDay.value) checkInDay.value else effectiveCheckOut
-        val page = runCatching {
-            API.get<StaysPage>("/provider-stays", mapOf("from" to checkInDay.value, "to" to to, "locationId" to workspace.locationId))
-        }.getOrNull()
+        val from = checkInDay.value
+        val to = effectiveCheckOut
+        val location = workspace.locationId
+        val page = try {
+            API.get<StaysPage>("/provider-stays", mapOf("from" to from, "to" to to, "locationId" to location))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (from != checkInDay.value || to != effectiveCheckOut || location != workspace.locationId) return
         rangeStays = page?.items ?: emptyList()
         clearRoomIfUnfit()
     }
@@ -177,7 +185,7 @@ private class StaysBookingModel(val preset: StaysBookingPreset) {
         working = true
         scope.launch {
             try {
-                val body: Map<String, Any?> = mapOf(
+                val body = linkedMapOf<String, Any?>(
                     "providerClientId" to client.id,
                     "providerClientPetIds" to petIds.value,
                     "kind" to kind.value,
@@ -190,8 +198,9 @@ private class StaysBookingModel(val preset: StaysBookingPreset) {
                     "rateCents" to (if ((rate ?: 0) > 0) rate else null),
                     "ownerInstructions" to ownerInstructions.value.nonEmpty,
                     "internalNotes" to internalNotes.value.nonEmpty,
-                    "locationId" to workspace.locationId,
                 )
+                // One location: none to choose, so the key is left out (a null would be sent).
+                workspace.locationId?.let { body["locationId"] = it }
                 val stay: StaysStay = API.post("/provider-stays", body = body)
                 val range = if (kind.value == "daycare") StaysDay.short(checkInDay.value) else "${StaysDay.short(checkInDay.value)} – ${StaysDay.short(effectiveCheckOut)}"
                 Toast.show(LF("%@ booked · %@", stay.petNames, range))
@@ -267,8 +276,7 @@ fun StaysBookingSheet(
         m.applyDefaultTimes()
         m.clearRoomIfUnfit()
     }
-    StaysOnChanged(m.checkInDay.value) { m.loadRange() }
-    StaysOnChanged(m.checkOutDay.value) { m.loadRange() }
+    LaunchedEffect(m.checkInDay.value, m.effectiveCheckOut, m.workspace.locationId) { m.loadRange() }
     StaysOnChanged(m.unitId.value) { m.applyRoomRate() }
 }
 

@@ -1,5 +1,6 @@
 package com.pawmiaw.business
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 
 import androidx.compose.animation.animateColorAsState
@@ -289,12 +290,25 @@ fun ProviderModal(
     val dismiss = LocalDismiss.current
     var confirmDiscard by remember { mutableStateOf(false) }
     val fallbackForm = remember { FormState() }
+    // A money box with text that can't be read: nothing is saved until it can.
+    val amounts = remember { UnreadableAmounts() }
     val sheet = LocalAppSheet.current
     val inCard = sheet != null && AppSheetSizing.presentationIsRoomy()
 
     // A question with nothing between its header and its answer (a confirm, "Discard the changes?").
     val body = content?.takeIf { showsBody }
     val hasBody = body != null
+
+    // Each step starts at its top.
+    val scroll = rememberScrollState()
+    val step = steps?.current
+    val seenStep = remember { arrayOf(step) }
+    LaunchedEffect(step) {
+        if (seenStep[0] != step) {
+            seenStep[0] = step
+            scroll.scrollTo(0)
+        }
+    }
 
     // The sheet's ground and corners (iOS `.presentationBackground`, `.presentationCornerRadius`).
     if (sheet != null) {
@@ -332,7 +346,7 @@ fun ProviderModal(
                     .fillMaxWidth()
                     .background(Theme.surface)
                     .scrollDismissesKeyboard()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(scroll),
             ) {
                 FormScroll(form ?: fallbackForm) {
                     StepSlide(steps?.current ?: 0) {
@@ -343,8 +357,10 @@ fun ProviderModal(
                                     .fillMaxWidth()
                                     .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                                content = body,
-                            )
+                            ) {
+                                val column = this
+                                CompositionLocalProvider(LocalUnreadableAmounts provides amounts) { body(column) }
+                            }
                         }
                     }
                 }
@@ -356,12 +372,13 @@ fun ProviderModal(
             footerSummary = footerSummary,
             primaryNote = primaryNote,
             primaryTitle = primaryTitle,
-            onPrimary = onPrimary,
+            onPrimary = onPrimary?.let { save -> { if (!amounts.stop()) save() } },
             primaryIcon = primaryIcon,
             primaryVariant = primaryVariant,
             primaryDisabled = primaryDisabled,
             isWorking = isWorking,
             secondaryActions = secondaryActions,
+            onSecondary = { extra -> if (extra.variant == ButtonVariant.destructive || !amounts.stop()) extra.action() },
             onBack = onBack,
             showsCancel = showsCancel,
             cancelTitle = cancelTitle,
@@ -465,6 +482,7 @@ private fun ModalFooter(
     primaryDisabled: Boolean,
     isWorking: Boolean,
     secondaryActions: List<ModalAction>,
+    onSecondary: (ModalAction) -> Unit,
     onBack: (() -> Unit)?,
     showsCancel: Boolean,
     cancelTitle: String,
@@ -505,7 +523,7 @@ private fun ModalFooter(
             tint = extra.tint,
             enabled = !(extra.disabled || isWorking),
             modifier = modifier,
-            action = extra.action,
+            action = { onSecondary(extra) },
         )
     }
 
@@ -541,7 +559,8 @@ private fun ModalFooter(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             footerSummary?.invoke()
-            if (buttonCount == 2 && primaryNote == null) {
+            // A long action ("Finish and send to the desk") is read whole: the two stack.
+            if (buttonCount == 2 && primaryNote == null && (primaryTitle?.length ?: 0) <= 22) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // Cancel or Back on the left; with neither, the one other action takes its place.
                     if (leadingCount == 1) {

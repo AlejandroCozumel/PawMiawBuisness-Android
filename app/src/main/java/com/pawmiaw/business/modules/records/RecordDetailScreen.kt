@@ -136,19 +136,21 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
 
     suspend fun load() {
         val a = access
-        if (!a.records) return
+        if (!a.viewRecords) return
         val clinic = workspace.current?.clinicId
-        val needTeam = a.editRecords && members.isEmpty() && clinic != null
+        val needTeam = (a.editRecords || a.signRecords) && members.isEmpty() && clinic != null
         val id = recordId
         try {
+            val team = recordsStart(needTeam) { RecordsAPI.members(clinic ?: "") }
             val fetched = RecordsAPI.record(id)
+            // Whose it is decides what can be done with it: known before it shows.
+            if (!a.assignAnyone) team.await()?.let { members = it }
             record = fetched
             loadError = null
             notFound = false
             val visitId = if (a.viewAppointments) fetched.appointmentId.nonEmpty else null
             val visit = recordsStart(visitId != null) { RecordsAPI.appointment(visitId ?: "") }
             val follow = recordsStart(a.viewFollowUps) { RecordsAPI.followUps(limit = 10, offset = 0, status = "all", record = id) }
-            val team = recordsStart(needTeam) { RecordsAPI.members(clinic ?: "") }
             appointment = visit.await()
             followUps = follow.await()?.items ?: followUps
             team.await()?.let { members = it }
@@ -166,6 +168,12 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
     }
 
     // MARK: Actions
+
+    val me = members.firstOrNull { it.isCurrentMember == true }?.id
+    fun signs(record: RecordsRecord): Boolean = access.signRecords && access.works(record, me, orNobodys = true)
+
+    var askToSign by remember { mutableStateOf<SignatureAsk?>(null) }
+    AsksToSign(askToSign) { askToSign = null }
 
     fun sign(current: RecordsRecord) {
         if (signing) return
@@ -287,11 +295,11 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
      */
     @Composable
     fun MoreMenu(record: RecordsRecord) {
-        val canEditThis = access.canEdit(record)
+        val canEditThis = access.canEdit(record) && access.works(record, me)
         AppMenu(label = { IconCircleLabel() }, accessibilityLabel = L("More")) {
             if (access.viewClients) {
                 item(LF("Open %@’s chart", record.petText), icon = "paw-print") { nav.push(ProviderRoute.patientChart(petId = record.providerClientPetId)) }
-                item(L("Open client"), icon = "user-round") { nav.push(ProviderRoute.client(record.providerClientId)) }
+                if (workspace.linksToClients) item(L("Open client"), icon = "user-round") { nav.push(ProviderRoute.client(record.providerClientId)) }
             }
             val visit = record.appointmentId.nonEmpty
             if (visit != null && access.viewAppointments) {
@@ -309,7 +317,7 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
                 )
             }
             item(L("History of changes"), icon = "rotate-ccw") { scrollTarget = "record-history" }
-            if (access.editRecords && record.isEmptyDraft) {
+            if (access.editRecords && access.works(record, me, orNobodys = true) && record.isEmptyDraft) {
                 divider()
                 item(L("Discard this empty draft"), icon = "trash-2", destructive = true) { confirmDiscard = true }
             }
@@ -324,14 +332,14 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
         val next = openOnes.sortedBy { it.dueAt ?: "" }.firstOrNull()
         val familyValue = if (draft) L("Not shared") else if (household) L("Shared") else L("Not on PawMiaw")
         val familyHint = if (draft) {
-            if (access.signRecords) (if (household) L("Draft — sign it to share") else L("Draft — sign it to make it part of the chart")) else L("Draft — waiting for a vet")
+            if (signs(record)) (if (household) L("Draft — sign it to share") else L("Draft — sign it to make it part of the chart")) else L("Draft — waiting for a vet")
         } else {
             if (household) LF("Signed %@", RecordsText.day(record.signedAt)) else LF("Signed %@ · only your clinic sees it", RecordsText.day(record.signedAt))
         }
         val stats = mutableListOf(
             ModuleStat(
                 "shared", label = L("Family"), value = familyValue, hint = familyHint, icon = if (draft) "pen-line" else "badge-check",
-                accent = if (draft) ProviderState.waiting.color else ProviderState.done.color, attention = draft && access.signRecords,
+                accent = if (draft) ProviderState.waiting.color else ProviderState.done.color, attention = draft && signs(record),
                 action = { scrollTarget = "record-note" },
             ),
         )
@@ -364,8 +372,8 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
      */
     @Composable
     fun Header(record: RecordsRecord) {
-        val canSign = record.isDraft && access.signRecords
-        val canEditThis = access.canEdit(record)
+        val canSign = record.isDraft && signs(record)
+        val canEditThis = access.canEdit(record) && access.works(record, me)
         ModuleHeader(
             icon = record.kind.systemImage,
             title = record.titleText,
@@ -381,7 +389,7 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
             storageKey = "record",
         ) {
             if (canSign) {
-                PMButton(if (signing) L("Signing…") else L("Sign"), systemImage = "badge-check", isWorking = signing) { sign(record) }
+                PMButton(if (signing) L("Signing…") else L("Sign"), systemImage = "badge-check", isWorking = signing) { askToSign = SignatureAsk { sign(record) } }
             }
             if (canEditThis) {
                 PMButton(L("Edit"), systemImage = "pencil", variant = ButtonVariant.outline) { editing = RecordsSheetTarget(record = record) }
@@ -561,20 +569,20 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
 
     @Composable
     fun MainColumn(record: RecordsRecord) {
-        val canEditThis = access.canEdit(record)
+        val canEditThis = access.canEdit(record) && access.works(record, me)
         val openEdit: (() -> Unit)? = if (canEditThis) ({ editing = RecordsSheetTarget(record = record) }) else null
 
         if (record.isDraft) {
             NoticeCard(
                 tone = NoticeCard.Tone.warning,
                 title = L("Draft — only your team can see it."),
-                message = if (access.signRecords) {
+                message = if (signs(record)) {
                     if (record.onPawMiaw) LF("Sign it and %@ sees it in their app.", record.clientText) else L("Sign it to make it part of the chart.")
                 } else {
                     if (record.onPawMiaw) L("A vet signs it before the family sees it.") else L("A vet signs it before it becomes part of the chart.")
                 },
-                actionTitle = if (access.signRecords) L("Sign") else null,
-                action = if (access.signRecords) ({ sign(record) }) else null,
+                actionTitle = if (signs(record)) L("Sign") else null,
+                action = if (signs(record)) ({ askToSign = SignatureAsk { sign(record) } }) else null,
             )
         } else if (record.correctedVersion != null) {
             // A signed correction: a new version its author signed.
@@ -678,7 +686,7 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
                 RowDivider()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (access.viewClients) {
+                        if (workspace.linksToClients) {
                             Text(
                                 record.clientText, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f).plainButton { nav.push(ProviderRoute.client(record.providerClientId)) },
@@ -757,7 +765,7 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
             val shown = record
             val failure = loadError
             when {
-                !access.records -> NoAccessState(message = L("Ask the workspace owner to let your role see records."))
+                !access.viewRecords -> NoAccessState(message = L("Ask the workspace owner to let your role see records."))
                 shown != null -> Content(shown)
                 notFound -> EmptyState(
                     systemImage = "file-search",

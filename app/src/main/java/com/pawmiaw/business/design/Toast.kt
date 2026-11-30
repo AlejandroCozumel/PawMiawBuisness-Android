@@ -116,7 +116,8 @@ fun Modifier.toastHost(): Modifier = composed {
     this
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+/** The activity a view is in. */
+tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null

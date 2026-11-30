@@ -61,11 +61,11 @@ class RecordsSheetTarget(val record: RecordsRecord?) {
 private const val maxPeopleChips = 4
 
 @Composable
-fun RecordsScreen(modifier: Modifier = Modifier) {
+fun RecordsScreen(initialView: RecordsListView? = null, modifier: Modifier = Modifier) {
     val workspace = Workspace.shared
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    val model = remember { RecordsListModel(scope) }
+    val model = remember { RecordsListModel(scope, initialView) }
     val query = remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<RecordsSheetTarget?>(null) }
     var signTarget by remember { mutableStateOf<RecordsRecord?>(null) }
@@ -80,7 +80,7 @@ fun RecordsScreen(modifier: Modifier = Modifier) {
 
     fun openCreate() {
         if (!access.writeRecords) return
-        if (model.clientsTotal == 0) {
+        if (model.noClientsYet) {
             if (access.viewClients) nav.push(ProviderRoute.section(ProviderSection.clients))
             return
         }
@@ -391,7 +391,7 @@ fun RecordsScreen(modifier: Modifier = Modifier) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             EmptyState(systemImage = if (isRecords) "file-text" else "bell-ring", title = title, message = message, accent = if (isRecords) Theme.aqua else Theme.pink)
             if (filtered || create || seeRecords) {
-                FlowLayout(spacing = 8.dp, modifier = Modifier.recordsPullUp(12.dp).padding(bottom = 28.dp)) {
+                FlowLayout(spacing = 8.dp, centered = true, modifier = Modifier.recordsPullUp(12.dp).padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
                     if (filtered) {
                         val seeAll = drafts && needle.isEmpty()
                         PMButton(
@@ -504,13 +504,13 @@ fun RecordsScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    providerPage(L("Records"), root = true, modifier = modifier) {
+    providerPage(L("Records"), root = initialView == null, modifier = modifier) {
         PageScroll(refresh = { model.load(workspace) }) {
             if (!access.seesPage) {
                 NoAccessState(message = L("Ask the workspace owner to let your role see records or follow-ups."))
             } else {
                 Header()
-                if (model.clientsTotal == 0 && !model.filtered) {
+                if (model.noClientsYet && !model.filtered) {
                     EmptyState(
                         systemImage = "paw-print",
                         title = L("Add your first client and pet"),

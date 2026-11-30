@@ -1,5 +1,9 @@
 package com.pawmiaw.business
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.aspectRatio
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.util.Base64
@@ -15,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Text
@@ -39,7 +42,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
@@ -50,7 +52,7 @@ import kotlin.math.roundToInt
 //
 //  Sign with a finger: the strokes become the PNG data URL the server keeps
 //  (consents, closing a file, a prescription, the person's own signature).
-//  The strokes are kept in the drawing's own 600 × 200 space (iOS `CGPoint`s → `Offset`s),
+//  The strokes are kept in the drawing's own 600 × 280 space (iOS `CGPoint`s → `Offset`s),
 //  whatever size the pad is drawn at; the PNG is made at that size.
 //
 
@@ -62,7 +64,6 @@ import kotlin.math.roundToInt
 fun SignaturePad(
     strokes: MutableState<List<List<Offset>>>,
     placeholder: String = L("Sign here"),
-    height: Dp = 160.dp,
     /** A "Clear" link under the pad (screens with their own clear button leave it off). */
     showsClear: Boolean = false,
     modifier: Modifier = Modifier,
@@ -72,8 +73,11 @@ fun SignaturePad(
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             Modifier
+                .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                .height(height)
+                .aspectRatio(SignaturePad.size.width / SignaturePad.size.height)
+                // The ink stays in the box, as it does in the image that is saved.
+                .clip(shape)
                 .background(Color.White, shape)
                 .border(1.5.dp, Theme.borderStrong, shape)
                 .semantics { contentDescription = L("Your signature") }
@@ -87,14 +91,22 @@ fun SignaturePad(
                         val down = awaitFirstDown()
                         down.consume()
                         binding.value = binding.value + listOf(listOf(point(down.position)))
+                        // The finger left the box: what it draws when it comes back is another stroke.
+                        var isOutside = false
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
                             if (change.position != change.previousPosition) {
                                 val all = binding.value
-                                val last = all.lastOrNull() ?: emptyList()
-                                binding.value = all.dropLast(1) + listOf(last + point(change.position))
+                                val next = point(change.position)
+                                val inside = Rect(Offset.Zero, SignaturePad.size).contains(next)
+                                if (all.isEmpty() || (isOutside && inside)) {
+                                    binding.value = all + listOf(listOf(next))
+                                } else if (!isOutside) {
+                                    binding.value = all.dropLast(1) + listOf(all.last() + next)
+                                }
+                                isOutside = !inside
                             }
                             change.consume()
                         }
@@ -108,7 +120,7 @@ fun SignaturePad(
             Canvas(Modifier.fillMaxSize()) {
                 val path = Path()
                 SignaturePad.draw(strokes.value, into = path, scale = Size(size.width / SignaturePad.size.width, size.height / SignaturePad.size.height))
-                drawPath(path, color = Theme.navy, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path, color = Theme.navy, style = Stroke(width = SignaturePad.ink * size.width / SignaturePad.size.width, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
         if (showsClear && strokes.value.isNotEmpty()) {
@@ -124,8 +136,12 @@ fun SignaturePad(
 
 /** The pad's drawing rules and its PNG (iOS `SignaturePad`'s statics). */
 object SignaturePad {
-    /** The drawing's own size; the PNG is made at it. */
-    val size = Size(600f, 200f)
+    /**
+     * The drawing's own size; the PNG is made at it. The box on screen always has this shape
+     * (about 330 × 154 on a phone), so what is saved is what was drawn, never stretched.
+     */
+    val size = Size(600f, 280f)
+    const val ink = 4.5f
 
     /** The strokes as one path, each point scaled; a single touch is a dot. */
     fun draw(strokes: List<List<Offset>>, into: Path, scale: Size) {
@@ -144,8 +160,8 @@ object SignaturePad {
     }
 
     /**
-     * The signature as PNG bytes, for a multipart upload: navy (16, 34, 59) on white, a 3 pt
-     * line, 600 × 200 points at the screen's scale (iOS `UIGraphicsImageRenderer(size:)`: 2× or 3×).
+     * The signature as PNG bytes, for a multipart upload: navy (16, 34, 59) on white, a 4.5 pt
+     * line, 600 × 280 points at the screen's scale (iOS `UIGraphicsImageRenderer(size:)`: 2× or 3×).
      */
     fun pngData(strokes: List<List<Offset>>): ByteArray? {
         val points = strokes.sumOf { it.size }
@@ -158,7 +174,7 @@ object SignaturePad {
         val paint = android.graphics.Paint().apply {
             isAntiAlias = true
             style = android.graphics.Paint.Style.STROKE
-            strokeWidth = 3f
+            strokeWidth = ink
             strokeCap = android.graphics.Paint.Cap.ROUND
             strokeJoin = android.graphics.Paint.Join.ROUND
             color = android.graphics.Color.rgb(16, 34, 59)

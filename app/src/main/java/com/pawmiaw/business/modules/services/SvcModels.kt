@@ -605,6 +605,7 @@ data class SvcSessionDetail(
 ) {
     val staying: List<SvcSessionPet> get() = pets.filter { !it.gone }
     val isPickup: Boolean get() = startMode == "pickup"
+    val isWalk: Boolean get() = serviceCategory == "walker" || isPickup
     val active: Boolean get() = status == "active"
     val placesText: String get() = capacity?.let { "$size/$it" } ?: "$size"
     fun entry(appointmentId: String): SvcRosterEntry? = roster?.firstOrNull { it.appointmentId == appointmentId }

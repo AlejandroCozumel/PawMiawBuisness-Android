@@ -150,7 +150,8 @@ object SearchRules {
     fun allowedGroups(w: Workspace): Set<SearchResultGroup> {
         val groups = mutableSetOf<SearchResultGroup>()
         val clientReach = w.can(Permission.clientsView) && w.canAny(Permission.clientsAssignAnyone, Permission.clientsAssignSelf)
-        if (clientReach && w.can(Permission.recordsView)) groups.add(SearchResultGroup.pets)
+        // Whose patients is the server's to say: not only their own clients'.
+        if (w.can(Permission.clientsView) && w.can(Permission.recordsView)) groups.add(SearchResultGroup.pets)
         // The ward's reach: every client's patients in the hospital.
         if (w.can(Permission.hospitalView)) groups.add(SearchResultGroup.hospital)
         if (clientReach) groups.add(SearchResultGroup.clients)

@@ -1142,9 +1142,8 @@ data class HospVitalsDraft(
             if (value.isNaN() || value < min || value > max || (whole && value != Math.rint(value))) return Result.failure(HospVitalsError(field))
             out[field.rawValue] = if (whole) value.toInt() else value
         }
-        HospFmt.read(weightKg)?.let { weight ->
-            if (weight.isNaN() || weight <= 0 || weight > 200) return Result.failure(HospVitalsError(Field.weightKg))
-            out["weightGrams"] = (weight * 1000).roundedHalfAway().toInt()
+        if (weightKg.nonEmpty != null) {
+            out["weightGrams"] = PetWeight.grams(weightKg, maximumGrams = 200_000) ?: return Result.failure(HospVitalsError(Field.weightKg))
         }
         mucousMembranes.nonEmpty?.let { out["mucousMembranes"] = it }
         return Result.success(if (out.isEmpty()) null else out)

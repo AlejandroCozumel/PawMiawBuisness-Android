@@ -1,5 +1,7 @@
 package com.pawmiaw.business.schedule
 
+import com.pawmiaw.business.records.SignatureAsk
+import com.pawmiaw.business.records.AsksToSign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -180,7 +182,8 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                 val team = async { SchedData.members() }
                 val bill = async { if (readsBills) visitBill(id) else null }
                 appointment = visit.await()
-                records = notes.await() ?: emptyList()
+                // Not read (no signal) isn't "none": what was there stays.
+                records = notes.await() ?: records
                 members = team.await()
                 invoice = bill.await()
             }
@@ -279,6 +282,9 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
             }
         }
     }
+
+    var askToSign by remember { mutableStateOf<SignatureAsk?>(null) }
+    AsksToSign(askToSign) { askToSign = null }
 
     fun signAll(a: SchedAppointment, drafts: List<SchedRecord>) {
         busy = true
@@ -408,7 +414,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
         if (f.status == "in_progress" && (f.start || f.checksOut)) {
             return Primary(if (f.checksOut) L("Check out") else L("Finish the visit"), if (f.checksOut) "log-out" else "badge-check") { sheet = SchedVisitSheet.finish }
         }
-        if (f.status == "completed" && f.drafts.isNotEmpty() && f.signer != null) return Primary(L("Sign now"), "pen-line") { signAll(a, f.drafts) }
+        if (f.status == "completed" && f.drafts.isNotEmpty() && f.signer != null) return Primary(L("Sign now"), "pen-line") { askToSign = SignatureAsk(f.drafts.size) { signAll(a, f.drafts) } }
         val bill = invoice
         if (f.status == "completed" && f.canCollect && bill != null) {
             return Primary(LF("Collect %@", Money.format(f.collectAmount, bill.currency)), "hand-coins") { nav.push(ProviderRoute.invoice(bill.id)) }
@@ -643,8 +649,8 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
     fun PetMedia(a: SchedAppointment) {
         // The header draws its lead 36 round on a phone, 56 on an iPad.
         val size = if (regular) 56.dp else 36.dp
-        if (workspace.can(Permission.clientsView)) {
-            Box(Modifier.plainButton(label = LF("Open %@’s chart", a.petName)) { nav.push(ProviderRoute.patientChart(a.providerClientPetId)) }) {
+        if (workspace.opensChart(taken = a.assignedMember != null)) {
+            Box(Modifier.plainButton(label = LF("See %@’s history", a.petName)) { nav.push(ProviderRoute.petHistory(clientId = a.providerClientId, petId = a.providerClientPetId)) }) {
                 PetAvatar(name = a.petName, species = a.petSpecies, photoURL = a.petPhotoUrl, size = size)
             }
         } else {
@@ -660,7 +666,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                 Text(a.clientName, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (workspace.can(Permission.clientsView)) {
+        if (workspace.linksToClients) {
             Box(Modifier.plainButton { nav.push(ProviderRoute.client(a.providerClientId)) }) { label() }
         } else {
             label()
@@ -715,6 +721,9 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                 if (a.doubleBooked == true) Chip(text = L("Double booked"), tone = Chip.Tone.danger, icon = "triangle-alert")
                 if (a.atHome == true) Chip(text = L("At the client’s home"), tone = Chip.Tone.info, icon = "house")
             }
+            if (workspace.opensChart(taken = a.assignedMember != null)) {
+                PetHistoryButton(petName = a.petName, clientId = a.providerClientId, petId = a.providerClientPetId, modifier = Modifier.padding(top = 4.dp))
+            }
         }
         if (SchedVisitBanners.any(a)) {
             RowDivider()
@@ -736,7 +745,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
 
     /**
      * The shared page header (web `ProviderModuleHeader` on the visit): the pet (its photo
-     * opens the chart), what it came for, the next step and ⋯; the visit's steps as its
+     * opens its history), what it came for, the next step and ⋯; the visit's steps as its
      * numbers; the groom's stage bar, the family's line and the banners as its footer.
      */
     @Composable
@@ -890,7 +899,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
         }
     }
 
-    /** What was booked, and the client, pet and chart one tap away (not on the web's page; kept). */
+    /** What was booked, and the client and pet one tap away (not on the web's page; kept). The chart is the header's button. */
     @Composable
     fun BookingCard(a: SchedAppointment, f: Facts) {
         SectionCard(
@@ -918,18 +927,16 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                 }
                 a.accessNotes.nonEmpty?.let { FactRow(label = L("Access notes"), value = it) }
             }
-            if (workspace.can(Permission.clientsView)) {
+            if (workspace.linksToClients) {
                 RowDivider()
                 LinkRow(L("Client"), a.clientName, ProviderRoute.client(a.providerClientId)) {
                     Avatar(name = a.clientName, imageURL = a.clientPhotoUrl, size = 32.dp)
                 }
+            }
+            if (workspace.opensChart(taken = a.assignedMember != null)) {
                 RowDivider()
                 LinkRow(L("Pet"), a.petName, ProviderRoute.clientPet(clientId = a.providerClientId, petId = a.providerClientPetId)) {
                     PetAvatar(name = a.petName, species = a.petSpecies, photoURL = a.petPhotoUrl, size = 32.dp)
-                }
-                RowDivider()
-                LinkRow(L("Allergies, weight, vaccines and history"), L("Patient chart"), ProviderRoute.patientChart(a.providerClientPetId)) {
-                    IconBadge(icon = "file-text", accent = Theme.aqua, size = 32.dp, iconSize = 16.dp, ink = IconBadge.Ink.strong, washPercent = 35.0)
                 }
             }
         }
@@ -943,7 +950,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
         when (item) {
             SchedVisitSheet.edit -> SchedBookingSheet(draft = SchedBookingDraft(appointment = a))
             SchedVisitSheet.walkIn -> SchedBookingSheet(
-                draft = SchedBookingDraft(mode = SchedBookingDraft.Mode.walkIn, clientId = a.providerClientId, petId = a.providerClientPetId),
+                draft = SchedBookingDraft(mode = SchedBookingDraft.Mode.walkIn, clientId = a.providerClientId, petId = a.providerClientPetId, known = SchedClient.of(a)),
                 onGate = { prompt -> showGate(prompt) },
             )
             SchedVisitSheet.checkIn -> SchedCheckInSheet(appointment = a, canStart = f.start) { prompt -> showGate(prompt) }

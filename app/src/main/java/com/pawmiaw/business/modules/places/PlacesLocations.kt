@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pawmiaw.business.*
+import com.pawmiaw.business.team.LocalLeaveTeamEditor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -176,6 +177,7 @@ private fun PlacesLocationsPage(add: Boolean = false) {
     val workspace = Workspace.shared
     val nav = LocalNavigator.current
     val openURL = rememberOpenURL()
+    val leaveTeamEditor = LocalLeaveTeamEditor.current
     val scope = rememberCoroutineScope()
     val s = remember { PlacesLocationsState() }
 
@@ -231,19 +233,26 @@ private fun PlacesLocationsPage(add: Boolean = false) {
     fun go(location: PlacesLocation, to: PlacesDestination) {
         val fromSheet = s.sheet != null
         s.sheet = null
-        if (to != PlacesDestination.relocate && to != PlacesDestination.staff && workspace.multiLocation &&
-            workspace.selectedLocation?.id != location.id && workspace.memberLocations.any { it.id == location.id }
-        ) {
-            workspace.setLocation(location.id)
-            Toast.show(LF("Now showing %@.", location.name))
+        fun open() {
+            if (to != PlacesDestination.relocate && to != PlacesDestination.staff && workspace.multiLocation &&
+                workspace.selectedLocation?.id != location.id && workspace.memberLocations.any { it.id == location.id }
+            ) {
+                leaveTeamEditor {
+                    workspace.setLocation(location.id)
+                    Toast.show(LF("Now showing %@.", location.name))
+                    nav.push(to.route)
+                }
+            } else {
+                nav.push(to.route)
+            }
         }
         if (fromSheet) {
             scope.launch {
                 delay(400)
-                nav.push(to.route)
+                open()
             }
         } else {
-            nav.push(to.route)
+            open()
         }
     }
 

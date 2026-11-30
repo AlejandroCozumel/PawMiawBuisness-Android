@@ -129,6 +129,9 @@ private class ReceiveModel(val preset: StockRow?, val severalLocations: Boolean)
     // The picker.
     var search by mutableStateOf("")
     var products by mutableStateOf<List<StockRow>?>(null)
+    /** The search `products` (or its error) answers. */
+    var productsFor by mutableStateOf<String?>(null)
+    val productQuery: String get() = ClientSearch.query(search) ?: ""
     var productsError by mutableStateOf<String?>(null)
     /** How many the list asks for: 20 more each time its last row shows (the server sends up to 100). */
     var productLimit by mutableIntStateOf(receivePageSize)
@@ -194,12 +197,22 @@ private class ReceiveModel(val preset: StockRow?, val severalLocations: Boolean)
     // MARK: The product
 
     suspend fun loadProducts() {
+        val term = productQuery
+        val limit = productLimit
+        fun isCurrent() = step == ReceiveStep.product && term == productQuery && limit == productLimit
         try {
-            products = searchProducts(ClientSearch.query(search) ?: "", limit = productLimit)
+            val result = searchProducts(term, limit = limit)
+            if (!isCurrent()) return
+            productsFor = term
+            products = result
             productsError = null
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
+            if (!isCurrent()) return
+            // The same search keeps the products it had, with the error under them.
+            if (productsFor != term) products = null
+            productsFor = term
             productsError = errorText(error)
         }
     }
@@ -207,7 +220,7 @@ private class ReceiveModel(val preset: StockRow?, val severalLocations: Boolean)
     /** The next 20, once the list's last row shows (the server answers up to 100 at once). */
     val hasMoreProducts: Boolean
         get() {
-            val products = products ?: return false
+            val products = products?.takeIf { productsFor == productQuery } ?: return false
             return products.size >= productLimit && productLimit < receivePageMax
         }
 
@@ -216,6 +229,17 @@ private class ReceiveModel(val preset: StockRow?, val severalLocations: Boolean)
         loadingMore = true
         try {
             productLimit = min(receivePageMax, productLimit + receivePageSize)
+            loadProducts()
+        } finally {
+            loadingMore = false
+        }
+    }
+
+    /** Asks again for as many as the list already wanted. */
+    suspend fun retryProducts() {
+        if (loadingMore) return
+        loadingMore = true
+        try {
             loadProducts()
         } finally {
             loadingMore = false
@@ -255,7 +279,9 @@ private class ReceiveModel(val preset: StockRow?, val severalLocations: Boolean)
                 // The code is on more than one product: the list shows them all, and the person picks.
                 unknownCode = null
                 search = found.code
+                productsFor = productQuery
                 products = found.matches
+                productsError = null
                 Toast.show(LF("%d products have this code. Choose which one arrived.", found.matches.size))
             } else if (found.found.isEmpty()) {
                 unknownCode = UnknownCode(code, scan?.lot, scan?.expiresOn)
@@ -318,7 +344,8 @@ private class ReceiveModel(val preset: StockRow?, val severalLocations: Boolean)
             } else {
                 (amount.toDouble() / max(1, unitsPerPack)).roundToInt()
             }
-            return ReceiveUnitCost(cost, invalid = false, tooLarge = (cost ?: 0) > StockRules.maxCostCents)
+            if ((cost ?: 0) > StockRules.maxCostCents) return ReceiveUnitCost(null, invalid = false, tooLarge = true)
+            return ReceiveUnitCost(cost, invalid = false, tooLarge = false)
         }
 
     val receiptNote: String
@@ -340,7 +367,7 @@ private class ReceiveModel(val preset: StockRow?, val severalLocations: Boolean)
             } else {
                 if (max(0, product.quantityOnHand) == 0) cost else null
             }
-            return ReceiveFigures(units = units, unitCost = cost, totalCost = cost?.let { it * units }, onHandAfter = product.quantityOnHand + units, costAfter = costAfter)
+            return ReceiveFigures(units = units, unitCost = cost, totalCost = cost?.let { (it.toLong() * units).takeIf { total -> total <= Int.MAX_VALUE }?.toInt() }, onHandAfter = product.quantityOnHand + units, costAfter = costAfter)
         }
 
     val expiresIn: Int? get() = if (expiresOn.isEmpty()) null else StockRules.daysBetween(today, expiresOn)
@@ -583,7 +610,7 @@ fun StockReceiveSheet(
     }
 
     // The server searches from two characters, 250 ms after typing stops; under that, every product.
-    LaunchedEffect("${ClientSearch.query(model.search) ?: ""}|${step == ReceiveStep.product}") {
+    LaunchedEffect("${model.productQuery}|${step == ReceiveStep.product}") {
         if (model.step != ReceiveStep.product) return@LaunchedEffect
         if (model.products != null) delay(ClientSearch.debounce)
         model.productLimit = receivePageSize
@@ -643,7 +670,7 @@ private fun ProductStep(model: ReceiveModel) {
     }
     val products = model.products
     val failed = model.productsError
-    if (products == null && failed == null) {
+    if (model.productsFor != model.productQuery || (products == null && failed == null)) {
         LoadingState()
     } else if (failed != null && products.isNullOrEmpty()) {
         EmptyState(
@@ -681,7 +708,14 @@ private fun ProductStep(model: ReceiveModel) {
                 if (index > 0) RowDivider()
                 ProductRow(model, row)
             }
-            LoadMoreRow(hasMore = model.hasMoreProducts, busy = model.loadingMore) { model.launch { model.loadMoreProducts() } }
+            // After an error it waits for "Try again": the row loads whenever it appears.
+            LoadMoreRow(hasMore = model.hasMoreProducts && failed == null, busy = model.loadingMore) { model.launch { model.loadMoreProducts() } }
+        }
+        if (failed != null) {
+            NoticeCard(
+                tone = NoticeCard.Tone.problem, message = failed, actionTitle = L("Try again"), isWorking = model.loadingMore,
+                action = { model.launch { model.retryProducts() } },
+            )
         }
         if (model.canCreate) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -964,7 +998,8 @@ private fun ReviewStep(model: ReceiveModel) {
         StockReviewRow(label = L("Cost")) {
             val unit = figures.unitCost
             if (unit != null && unit > 0) {
-                Text(Money.format(figures.totalCost ?: 0), fontWeight = FontWeight.Bold)
+                // No total past what an amount can hold (Money.parse).
+                figures.totalCost?.let { Text(Money.format(it), fontWeight = FontWeight.Bold) }
                 Text(LF("%@ per unit", Money.format(unit)), style = Theme.text(12), color = Theme.inkSoft)
             } else {
                 Text(model.costLine(product, figures))

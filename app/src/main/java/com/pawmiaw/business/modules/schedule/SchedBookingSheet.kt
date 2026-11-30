@@ -59,6 +59,10 @@ data class SchedBookingDraft(
     val roomId: String? = null,
     val clientId: String? = null,
     val petId: String? = null,
+    /** Who they are, from the visit that asks: used when the client's own page doesn't open for this person. */
+    val known: SchedClient? = null,
+    /** The same, when only the visit's id is at hand. */
+    val visitId: String? = null,
     /** The catalog service to book (a prefill). */
     val serviceId: String? = null,
     val notes: String? = null,
@@ -416,7 +420,8 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
 
     suspend fun applyEditing(visit: SchedAppointment) {
         step = 2
-        schedTry { API.get<SchedClient>("/provider-clients/${visit.providerClientId}") }?.let { client = it }
+        // A visit of theirs whose client is someone else's: that client's page is closed to them, so the names are the visit's.
+        client = schedTry { API.get<SchedClient>("/provider-clients/${visit.providerClientId}") } ?: SchedClient.of(visit)
         petIds = listOf(visit.providerClientPetId)
         category = visit.serviceCategory ?: services.firstOrNull { it.id == visit.serviceId }?.category ?: "other"
         serviceId = visit.serviceId ?: ""
@@ -462,7 +467,10 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
         val clientId = draft.clientId
         if (clientId != null) {
             scope.launch {
-                val loaded = schedTry { API.get<SchedClient>("/provider-clients/$clientId") } ?: return@launch
+                val loaded = schedTry { API.get<SchedClient>("/provider-clients/$clientId") }
+                    ?: draft.known
+                    ?: draft.visitId?.let { id -> schedTry { SchedData.visit(id) } }?.let { SchedClient.of(it) }
+                    ?: return@launch
                 client = loaded
                 petIds = draft.petId?.let { listOf(it) } ?: (if (loaded.bookablePets.size == 1) listOf(loaded.bookablePets[0].id) else emptyList())
                 if (petIds.isNotEmpty()) step = if (serviceId.isEmpty()) 1 else 2
@@ -649,17 +657,17 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
     }
 
     fun saveWalkIn() {
-        val typed = walkInWeight.trim().replace(",", ".")
-        val kg = if (typed.isEmpty()) null else typed.toDoubleOrNull()
+        val weightGrams = PetWeight.grams(walkInWeight, maximumGrams = 200_000)
         if (!form.check(listOf(
                 "serviceLabel" to (if (serviceLabel.nonEmpty == null) L("Add the visit or service name first.") else null),
-                "weight" to (if (typed.isNotEmpty() && (kg == null || kg <= 0 || kg > 200)) L("Enter the weight in kg, like 12.4") else null),
+                "weight" to (if (walkInWeight.nonEmpty != null && weightGrams == null) L("Enter the weight in kg, up to 200, like 12.4") else null),
             ))) return
         // Why they came is asked once: the visit's reason stands in for the triage's when that's left blank.
         val triaged: Pair<Map<String, Any?>?, SchedTriageDraft.Missing?> = if (walkInVetCare) walkInTriage.parsed(fallbackReason = notes) else Pair(null, null)
         val missing = triaged.second
         if (missing != null) {
             triageInvalid = missing
+            form.scrollTo("triage")
             Toast.error(SchedTriageDraft.missingText(missing))
             return
         }
@@ -674,7 +682,7 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
             "durationMinutes" to duration,
             "arrivalNote" to notes.nonEmpty,
             "roomId" to roomId,
-            "weightGrams" to kg?.let { Math.round(it * 1000).toInt() },
+            "weightGrams" to weightGrams,
             "clientRequestId" to walkInRequestId,
         )
         triaged.first?.let { body["triage"] = it }
@@ -976,6 +984,7 @@ private fun SchedBookingDetailsStep(model: SchedBookingModel) {
             PMTextField(L("Weight (kg)"), text = model.walkInWeightState, key = "weight", form = form, prompt = "12.4", keyboard = KeyboardType.Decimal, optional = true)
             if (model.walkInVetCare) {
                 SchedTriageFields(
+                    form = form,
                     draft = stateOf({ model.walkInTriage }, { model.walkInTriage = it; model.triageInvalid = null }),
                     invalid = model.triageInvalid,
                 )
@@ -1071,7 +1080,7 @@ private fun SchedBookingTimeSection(model: SchedBookingModel) {
             val title = if (!dayClosed) {
                 if (open.all { SchedDay.at(dayKey, minute = minOf(it.end, 1439)) <= Instant.now() }) L("Opening hours have ended for this day.") else L("No remaining start times fit this visit.")
             } else {
-                closure?.first?.let { LF("The clinic is closed on %@ · %@", SchedDay.shortLabel(dayKey), it) } ?: LF("The clinic is closed on %@", SchedDay.shortLabel(dayKey))
+                closure?.first?.let { LF("The business is closed on %@ · %@", SchedDay.shortLabel(dayKey), it) } ?: LF("The business is closed on %@", SchedDay.shortLabel(dayKey))
             }
             NoticeCard(
                 tone = NoticeCard.Tone.warning,

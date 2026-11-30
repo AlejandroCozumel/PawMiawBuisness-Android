@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,10 +29,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
 import kotlinx.coroutines.CancellationException
@@ -43,32 +41,75 @@ import kotlinx.coroutines.launch
 //
 //  Home on another day (web components/app/today/home-day.tsx,
 //  `GET /provider-day`), shown in place of today's board as on the web:
-//  ‹ › on a phone's own line, the day's header with its numbers as filters —
+//  Home's week stays above it; the day's header with its numbers as filters —
 //  a day ahead is the list to get ready for (not confirmed, consents
 //  missing, no price, double booked, first visits); a day gone is its recap
 //  (unpaid, notes to sign, reports incomplete, what was collected) — the
 //  visits card, and the stays arriving and leaving that day beside it.
 //
 
-/** The other day's data, kept by Home so a pull to refresh reaches it. */
+/**
+ * The other day: the one chosen, the one on screen and its data, kept by Home so any reading
+ * (choosing a day, a pull to refresh, Try again) can put on screen what it read.
+ */
 @Stable
 class HomeDayModel {
+    /** Another day than today (the workspace's), as chosen: a list to get ready for, or the recap of one gone. */
+    var asked: String? by mutableStateOf(null)
+        private set
+    /** The one on screen (null: today), which stays there until the one chosen has been read. */
+    var shown: String? by mutableStateOf(null)
+        private set
     var day: HomeOtherDay? by mutableStateOf(null)
     var error: String? by mutableStateOf(null)
-    var loading: Boolean by mutableStateOf(false)
+    private var running by mutableIntStateOf(0)
+    val loading: Boolean get() = running > 0
 
-    suspend fun load(date: String, w: Workspace) {
-        loading = true
+    private data class Key(val date: String, val clinicId: String?, val locationId: String?)
+
+    private val answers = LatestAnswer<Key>()
+    /** What `day` was read for. */
+    private var loaded: Key? = null
+
+    fun ask(date: String?) {
+        asked = date
+    }
+
+    suspend fun load(w: Workspace) {
+        val date = asked
+        if (date == null) {
+            // Today is already here: the other day still fades first.
+            if (shown != null) waitForDayToLeave()
+            if (asked == null) shown = null
+            return
+        }
+        fun key() = asked?.let { Key(it, w.current?.clinicId, w.locationId) }
+        val reading = answers.start(Key(date, w.current?.clinicId, w.locationId))
+        running += 1
         try {
-            day = API.get("/provider-day", mapOf("date" to date, "locationId" to w.locationId))
+            val answer: HomeOtherDay = API.get("/provider-day", mapOf("date" to date, "locationId" to w.locationId))
+            val now = key() ?: return
+            if (!answers.takes(reading, now)) return
+            // The page changes day together with its data: nothing is drawn in between.
+            day = answer
+            loaded = now
             error = null
+            shown = date
         } catch (e: CancellationException) {
             // A newer load took over (iOS `catch is CancellationError {}`): nothing to say.
             throw e
         } catch (e: Throwable) {
+            val now = key() ?: return
+            if (!answers.stands(reading, now)) return
             error = errorText(e)
+            // What could not be read says so as that day: another day's list, or another place's, never stays under it.
+            if (loaded != now) {
+                day = null
+                loaded = null
+            }
+            shown = date
         } finally {
-            loading = false
+            running -= 1
         }
     }
 }
@@ -76,9 +117,10 @@ class HomeDayModel {
 @Composable
 fun HomeDayView(
     date: String,
+    /** The day chosen (`date` stays on screen until it is read). */
+    asked: String,
     today: String,
     model: HomeDayModel,
-    onChangeDay: (String?) -> Unit,
     /** Booked from another day's Home: that day. Nil when this person can't book. */
     onNewAppointment: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -86,36 +128,27 @@ fun HomeDayView(
     val workspace = Workspace.shared
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    var filter by remember { mutableStateOf(HomeDayFilter.all) }
+    // Each day starts with no filter.
+    var filter by remember(date) { mutableStateOf(HomeDayFilter.all) }
     var width by remember { mutableStateOf(0.dp) }
 
     val ahead = date > today
-    val phone = LocalSizeClass.current != SizeClass.regular
-
-    val switcher: @Composable () -> Unit = {
-        homeDayStepper(date = date, today = today, onChange = { next ->
-            filter = HomeDayFilter.all
-            onChangeDay(next)
-        })
-    }
 
     // MARK: The header
 
     val header: @Composable (List<ModuleStat>) -> Unit = { stats ->
-        // "Mañana · sábado, 3 de octubre"; a day with no such name is just its date.
+        // "Mañana", or "Sáb 3 oct" (the whole date is cut off on a phone), over "Sábado, 3 de octubre".
         val name = HomeDayKey.name(date, today)
         val full = HomeDayKey.long(date)
         val icon = if (ahead) "calendar-check-2" else "calendar-days"
         val accent = if (ahead) Theme.lavender else Theme.butter
-        if (!phone || (ahead && onNewAppointment != null)) {
-            ModuleHeader(icon = icon, title = name ?: full, subtitle = if (name == null) null else full, accent = accent, stats = stats, storageKey = "home-day") {
-                if (!phone) switcher()
-                if (ahead && onNewAppointment != null) {
-                    PMButton(L("New appointment"), systemImage = "calendar-plus", action = onNewAppointment)
-                }
+        val title = name ?: HomeDayKey.short(date)
+        if (ahead && onNewAppointment != null) {
+            ModuleHeader(icon = icon, title = title, subtitle = full, accent = accent, stats = stats, storageKey = "home-day") {
+                PMButton(L("New appointment"), systemImage = "calendar-plus", action = onNewAppointment)
             }
         } else {
-            ModuleHeader(icon = icon, title = name ?: full, subtitle = if (name == null) null else full, accent = accent, stats = stats, storageKey = "home-day")
+            ModuleHeader(icon = icon, title = title, subtitle = full, accent = accent, stats = stats, storageKey = "home-day")
         }
     }
 
@@ -301,33 +334,20 @@ fun HomeDayView(
         modifier
             .fillMaxWidth()
             .onSizeChanged { width = with(density) { it.width.toDp() } }
-            .alpha(if (model.loading && model.day != null) 0.8f else 1f),
+            .alpha(if (model.loading && asked == date && model.day != null) 0.8f else 1f),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (phone) switcher()
-        val day = model.day
-        if (day != null && day.date == date) {
-            header(stats(day))
+        val day = model.day?.takeIf { it.date == date }
+        header(day?.let { stats(it) } ?: emptyList())
+        if (day != null) {
             content(day)
+        } else if (model.error != null) {
+            EmptyState(
+                systemImage = "triangle-alert", title = L("This day couldn’t be loaded"), message = L("Check the connection and try again."),
+                actionTitle = L("Try again"), action = { scope.launch { model.load(workspace) } }, accent = Theme.mango, panel = true,
+            )
         } else {
-            header(emptyList())
-            if (model.error != null) {
-                EmptyState(
-                    systemImage = "triangle-alert", title = L("This day couldn’t be loaded"), message = L("Check the connection and try again."),
-                    actionTitle = L("Try again"), action = { scope.launch { model.load(date, workspace) } }, accent = Theme.mango, panel = true,
-                )
-            } else {
-                LoadingState()
-            }
-        }
-    }
-    LaunchedEffect(date, workspace.scopeVersion) { model.load(date, workspace) }
-    // `.onChange(of: date) { filter = .all }`: only on a change, not on the first appearance.
-    val seenDate = remember { arrayOf(date) }
-    LaunchedEffect(date) {
-        if (seenDate[0] != date) {
-            seenDate[0] = date
-            filter = HomeDayFilter.all
+            LoadingState()
         }
     }
 }
@@ -476,23 +496,13 @@ private fun HomeDayRow(visit: HomeDayVisit, ahead: Boolean) {
                 onClick { open(); true }
             },
     ) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            PetAvatar(name = visit.pet?.name, species = visit.pet?.species, photoURL = visit.pet?.photoUrl, size = 40.dp)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    buildAnnotatedString {
-                        withStyle(Theme.text(16, FontWeight.Bold).toSpanStyle().copy(color = Theme.inkStrong)) { append(visit.pet?.name ?: "—") }
-                        withStyle(Theme.text(16).toSpanStyle().copy(color = Theme.inkSoft)) { append(" · " + (visit.serviceLabel ?: "")) }
-                    },
-                    style = Theme.text(16),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(people, Modifier.padding(top = 2.dp), style = Theme.text(12.8), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (chips.isNotEmpty()) {
-                    FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 6.dp)) { chips.forEach { chip -> key(chip.id) { chip.view() } } }
-                }
-            }
-        }
+        EdgeRowBody(
+            picture = { PetAvatar(name = visit.pet?.name, species = visit.pet?.species, photoURL = visit.pet?.photoUrl, size = 40.dp) },
+            words = {
+                HomeRowsTitle(visit.pet?.name ?: "—", " · " + (visit.serviceLabel ?: ""))
+                Text(people, style = Theme.text(12.8), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            },
+            facts = { HomeRowsChips(chips) },
+        )
     }
 }

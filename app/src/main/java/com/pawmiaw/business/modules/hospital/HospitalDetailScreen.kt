@@ -345,8 +345,8 @@ fun HospDetailPage(id: String, signFirst: String? = null, admitAfterSigning: Boo
 
 /**
  * The page's module header (web hospital-detail-view): the pet's photo (it
- * opens the chart), its name, what it is; where it stands as four numbers;
- * the reason, the family and the allergies in the footer.
+ * opens its history), its name, what it is; where it stands as four numbers;
+ * the reason, the family, the allergies and the way to its history in the footer.
  */
 @Composable
 private fun HospDetailHeader(detail: HospDetail, canOpenChart: Boolean, actions: @Composable RowScope.() -> Unit) {
@@ -381,9 +381,9 @@ private fun HospDetailHeader(detail: HospDetail, canOpenChart: Boolean, actions:
     )
 
     val clientId = detail.client?.id
-    val petId = detail.patient?.providerClientPetId
-    val chartTap = if (canOpenChart && clientId != null && petId != null) {
-        Modifier.plainButton { nav.push(ProviderRoute.clientPet(clientId = clientId, petId = petId)) }
+    val historyId = detail.patient?.providerClientPetId.nonEmpty?.takeIf { canOpenChart }
+    val chartTap = if (historyId != null) {
+        Modifier.plainButton { nav.push(ProviderRoute.petHistory(clientId = clientId, petId = historyId)) }
     } else Modifier
 
     ModuleHeader(
@@ -406,7 +406,7 @@ private fun HospDetailHeader(detail: HospDetail, canOpenChart: Boolean, actions:
         val triage = detail.triagePriority?.takeIf { detail.isAdmitted || detail.isPending }
         val reason = detail.reason.nonEmpty
         val allergies = detail.patient?.allergies ?: emptyList()
-        if (triage != null || reason != null || detail.client != null || allergies.isNotEmpty()) {
+        if (triage != null || reason != null || detail.client != null || allergies.isNotEmpty() || historyId != null) {
             Column(Modifier.fillMaxWidth()) {
                 RowDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -435,6 +435,7 @@ private fun HospDetailHeader(detail: HospDetail, canOpenChart: Boolean, actions:
                             HospAllergyChip(allergies = allergies)
                         }
                     }
+                    if (historyId != null) PetHistoryButton(petName = detail.petName, clientId = clientId, petId = historyId)
                 }
             }
         }

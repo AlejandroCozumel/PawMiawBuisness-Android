@@ -1,5 +1,7 @@
 package com.pawmiaw.business.home
 
+import com.pawmiaw.business.records.SignatureAsk
+import com.pawmiaw.business.records.AsksToSign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -490,6 +492,8 @@ object HomeChargingBlockRules {
 @Composable
 private fun HomeNoteToSignRow(item: HomeNoteToSign, canSign: Boolean, first: Boolean, open: (ProviderRoute) -> Unit) {
     var signing by remember { mutableStateOf(false) }
+    var askToSign by remember { mutableStateOf<SignatureAsk?>(null) }
+    AsksToSign(askToSign) { askToSign = null }
     val scope = rememberCoroutineScope()
 
     val late = run {
@@ -524,7 +528,7 @@ private fun HomeNoteToSignRow(item: HomeNoteToSign, canSign: Boolean, first: Boo
         },
     ) {
         if (canSign) {
-            PMButton(L("Sign"), systemImage = "badge-check", variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = signing) { sign() }
+            PMButton(L("Sign"), systemImage = "badge-check", variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = signing) { askToSign = SignatureAsk { sign() } }
         }
     }
 }

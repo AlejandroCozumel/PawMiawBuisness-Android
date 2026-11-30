@@ -1,5 +1,6 @@
 package com.pawmiaw.business
 
+import com.pawmiaw.business.services.SvcDeviceStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -78,25 +79,83 @@ class SessionStore private constructor() {
     }
 
     suspend fun signIn(email: String, password: String) {
-        val request = API.request("POST", "/auth/sign-in", body = API.jsonBody(mapOf("email" to email, "password" to password, "rememberMe" to true)))
-        val response = API.execute(request)
-        val bytes = response.body?.bytes() ?: ByteArray(0)
-        val status = response.code
-        // The session comes back as Better Auth's signed session cookie; its value (kept as
-        // sent, percent-encoded) is what the bearer plugin accepts in `Authorization`.
-        val token = response.headers("Set-Cookie").firstNotNullOfOrNull { header ->
-            val pair = header.substringBefore(";")
-            val name = pair.substringBefore("=")
-            if (name.endsWith("better-auth.session_token")) pair.substringAfter("=") else null
-        }
-        response.close()
-        if (status !in 200..299) throw API.errorFrom(bytes, status)
-        if (token.isNullOrEmpty()) throw APIError(500, L("The sign-in did not return a session. Try again."), null, emptyMap())
+        val (bytes, token) = openSession("/auth/sign-in", mapOf("email" to email, "password" to password, "rememberMe" to true))
+        if (token == null) throw noSession()
         val body: SignInBody = API.decode(bytes)
         SessionToken.store(token)
         remember(body.user)
-        LocalizationManager.syncFromServerPreference(body.user.preferredLanguage)
         phase = Phase.signedIn(body.user)
+    }
+
+    enum class SocialProvider { apple, google }
+
+    /**
+     * Apple's or Google's own proof of who it is, which the server checks: it signs in to the
+     * account with that identity (or its verified email), or makes one.
+     */
+    suspend fun signIn(with: SocialProvider, token: String, nonce: String? = null, name: String? = null) {
+        val idToken = mutableMapOf<String, Any?>("token" to token)
+        if (nonce != null) idToken["nonce"] = nonce
+        val (bytes, cookie) = openSession("/auth/sign-in/social", mapOf("provider" to with.name, "idToken" to idToken, "requestSignUp" to true))
+        // Read by hand: `API.decode` writes what it can't read to a debug build's log, and this answer has a token.
+        val opened = cookie
+            ?: runCatching { API.json.parseToJsonElement(bytes.toString(Charsets.UTF_8))["token"].string }.getOrNull().nonEmpty
+            ?: throw noSession()
+        SessionToken.store(opened)
+        try {
+            val checked: ValidateBody = API.get("/auth/validate-session")
+            var user = checked.user?.takeIf { checked.valid } ?: throw noSession()
+            // Apple gives the name only the first time: kept when the account has none.
+            val first = name.nonEmpty
+            if (user.name.nonEmpty == null && first != null && runCatching { API.send("PATCH", "/users/me", mapOf("name" to first)) }.isSuccess) {
+                user = user.copy(name = first)
+            }
+            remember(user)
+            phase = Phase.signedIn(user)
+        } catch (e: Throwable) {
+            // Never left half signed in (no account on screen, a session kept), even when the work is cancelled.
+            clear()
+            throw e
+        }
+    }
+
+    /**
+     * A sign-in request: its answer, and the session. That comes back as Better Auth's signed
+     * session cookie; its value (kept as sent, percent-encoded) is what the bearer plugin
+     * accepts in `Authorization`.
+     */
+    private suspend fun openSession(path: String, body: Map<String, Any?>): Pair<ByteArray, String?> {
+        val response = API.execute(API.request("POST", path, body = API.jsonBody(body)))
+        val bytes = response.body?.bytes() ?: ByteArray(0)
+        val status = response.code
+        val token = response.headers("Set-Cookie").firstNotNullOfOrNull { header ->
+            val pair = header.substringBefore(";")
+            if (pair.substringBefore("=").endsWith("better-auth.session_token")) pair.substringAfter("=").takeIf { it.isNotEmpty() } else null
+        }
+        response.close()
+        if (status !in 200..299) throw API.errorFrom(bytes, status)
+        return bytes to token
+    }
+
+    private fun noSession() = APIError(500, L("The sign-in did not return a session. Try again."), null, emptyMap())
+
+    /**
+     * A new PawMiaw account (the family app's too). The answer is the same whether or not the
+     * email already has one; a new one gets a six-digit code by email.
+     */
+    suspend fun signUp(name: String, email: String, password: String) {
+        API.send("POST", "/auth/sign-up", mapOf(
+            "name" to name, "email" to email, "password" to password,
+            "preferredLanguage" to LocalizationManager.currentLanguage.rawValue,
+        ))
+    }
+
+    suspend fun verifyEmail(email: String, code: String) {
+        API.send("POST", "/verify-otp", mapOf("email" to email, "code" to code))
+    }
+
+    suspend fun resendCode(to: String) {
+        API.send("POST", "/resend-otp", mapOf("email" to to))
     }
 
     suspend fun requestPasswordReset(email: String) {
@@ -129,11 +188,14 @@ class SessionStore private constructor() {
 
     private fun remember(user: AuthUser) {
         AppContext.defaults.edit().putString(userKey, API.json.encodeToString(AuthUser.serializer(), user)).apply()
+        LocalizationManager.syncFromServerPreference(user.preferredLanguage)
     }
 
     private fun clear() {
         SessionToken.store(null)
         AppContext.defaults.edit().remove(userKey).apply()
         phase = Phase.signedOut
+        // Unsent presses and unsaved notes never stay on a shared phone.
+        SvcDeviceStore.clearAll()
     }
 }

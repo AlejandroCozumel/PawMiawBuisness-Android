@@ -35,6 +35,7 @@ fun BookVisitScreen(prefill: BookingPrefill, modifier: Modifier = Modifier) {
             roomId = prefill.roomId,
             clientId = prefill.clientId,
             petId = prefill.petId,
+            visitId = prefill.visitId,
             serviceId = prefill.serviceId,
             notes = prefill.notes,
             followUpId = prefill.followUpId,

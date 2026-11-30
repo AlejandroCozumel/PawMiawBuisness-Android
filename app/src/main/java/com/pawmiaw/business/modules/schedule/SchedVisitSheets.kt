@@ -111,19 +111,19 @@ fun SchedCheckInSheet(
     }
 
     fun submit() {
-        val typed = weight.value.trim().replace(",", ".")
-        val kg = if (typed.isEmpty()) null else typed.toDoubleOrNull()
-        val badWeight = typed.isNotEmpty() && (kg == null || kg <= 0 || kg > 200)
-        if (!form.check(listOf("weight" to if (badWeight) L("Enter the weight in kg, like 12.4") else null))) return
+        val weightGrams = PetWeight.grams(weight.value, maximumGrams = 200_000)
+        val badWeight = weight.value.nonEmpty != null && weightGrams == null
+        if (!form.check(listOf("weight" to if (badWeight) L("Enter the weight in kg, up to 200, like 12.4") else null))) return
         val arrivalNote = listOfNotNull(booked, note.value.nonEmpty).joinToString("\n").nonEmpty
         // Why they came is asked once: the arrival note stands in for the triage's reason when that's left blank.
         val (value, missing) = if (vetCare) triage.parsed(arrivalNote ?: "") else Pair(null, null)
         if (missing != null) {
             triageInvalid = missing
+            form.scrollTo("triage")
             Toast.error(SchedTriageDraft.missingText(missing))
             return
         }
-        val body = mutableMapOf<String, Any?>("arrivalNote" to arrivalNote, "weightGrams" to kg?.let { Math.round(it * 1000).toInt() })
+        val body = mutableMapOf<String, Any?>("arrivalNote" to arrivalNote, "weightGrams" to weightGrams)
         if (value != null) body["triage"] = value
         roomId.value?.let { body["roomId"] = it }
         val id = appointment.id
@@ -223,6 +223,7 @@ fun SchedCheckInSheet(
             SchedBareField(prompt = L("Why they came, what they brought…"), text = note, form = form)
             if (vetCare) {
                 SchedTriageFields(
+                    form = form,
                     draft = stateOf({ triage }) { triage = it; triageInvalid = null },
                     invalid = triageInvalid,
                 )

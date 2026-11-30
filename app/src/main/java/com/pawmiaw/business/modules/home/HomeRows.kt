@@ -57,14 +57,13 @@ import kotlin.math.abs
 //
 //  The rows of Home's board (web visit-row.tsx, home-hub.tsx, the session
 //  row of today-board.tsx, hospital/arrivals-block.tsx): the 3 pt edge in
-//  the state's colour, the time column with the state under it, who and
-//  what, the facts as small chips, and the one next step. A row opens what
-//  it is about; the "⋯" holds the rest. Check-in, finish, charging,
+//  the state's colour, the time and the state, who and what, the facts as small
+//  chips, and the one next step. A row opens what it is about; the "⋯"
+//  holds the rest. Check-in, finish, charging,
 //  cancelling and rebooking are the Agenda's sheets, opened over Home.
 //
-//  Android: iOS moves the time column to the row's first line on a phone
-//  (`.alignmentGuide` + the top line's height) when the step sits on its own
-//  line; the kit's `EdgeRow` keeps the time column centred on the whole row.
+//  On a phone the time and the state take the first line (`EdgeRow`), and the
+//  facts and the step start at the edge (`EdgeRowBody`).
 //
 
 // MARK: - A visit
@@ -253,11 +252,11 @@ fun HomeVisitRow(
         AppMenu(label = { IconCircleLabel(bordered = false) }, enabled = !busy) {
             item(L("Open visit"), icon = "stethoscope") { open(ProviderRoute.appointment(visit.id)) }
             val clientId = visit.client?.id
-            if (permissions.clients && clientId != null) {
+            if (Workspace.shared.linksToClients && clientId != null) {
                 item(L("Open client"), icon = "user-round") { open(ProviderRoute.client(clientId)) }
             }
             val petId = visit.pet?.id
-            if (permissions.clients && petId != null) {
+            if (Workspace.shared.opensChart(taken = visit.assigned != null) && petId != null) {
                 item(L("See chart"), icon = "paw-print") { open(ProviderRoute.patientChart(petId = petId)) }
             }
             val url = ContactLinks.phone(visit.client?.phone)
@@ -325,7 +324,9 @@ fun HomeVisitRow(
         edge = tone,
         time = DateText.time(visit.startsAt),
         timeNote = clock?.first ?: groomState?.first ?: stateLabel,
-        timeNoteColor = clock?.second ?: tone,
+        // Pink is too faint to read as words: the edge carries it.
+        // Pink is too faint for the wide column's words; a phone's pill only wears it.
+        timeNoteColor = clock?.second ?: if (visit.laneValue == HomeLane.toPay && !phone) Theme.inkStrong else tone,
         dimmed = visit.laneValue == HomeLane.missed || compact,
         modifier = modifier
             .plainButton { openRow() }
@@ -333,39 +334,41 @@ fun HomeVisitRow(
                 customActions = listOf(CustomAccessibilityAction(if (checksInOnTap) L("Check in@visit") else L("Open visit")) { openRow(); true })
             },
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                // The avatar.
+        EdgeRowBody(
+            picture = {
                 if (together.isEmpty()) {
                     PetAvatar(name = visit.petName, species = visit.pet?.species, photoURL = visit.pet?.photoUrl, size = 40.dp)
                 } else {
                     PetStack(pets = (listOf(visit) + together).map { Triple(it.petName, it.pet?.species, it.pet?.photoUrl) }, size = 40.dp)
                 }
-                // The details.
-                Column(Modifier.weight(1f)) {
-                    HomeRowsTitle(HomeText.names(listOf(visit.petName) + together.map { it.petName }), " · " + (visit.serviceLabel ?: ""))
-                    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(people, Modifier.weight(1f, fill = false), style = Theme.text(12.8), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (visit.client?.onPawMiaw == false && !compact) {
-                            val notOn = L("Not on PawMiaw")
-                            Glyph("bell-off", 14.dp, tint = Theme.inkSoft, modifier = Modifier.alpha(0.6f).semantics { contentDescription = notOn })
-                        }
-                    }
-                    val note = visit.arrivalNote.nonEmpty
-                    if (!compact && note != null && visit.laneValue in listOf(HomeLane.waiting, HomeLane.inService)) {
-                        Text(note, Modifier.padding(top = 2.dp), style = Theme.text(12).copy(fontStyle = FontStyle.Italic), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (chips.isNotEmpty()) {
-                        FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 6.dp)) {
-                            chips.forEach { chip -> key(chip.id) { chip.view() } }
-                        }
+            },
+            words = {
+                HomeRowsTitle(HomeText.names(listOf(visit.petName) + together.map { it.petName }), " · " + (visit.serviceLabel ?: ""))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(people, Modifier.weight(1f, fill = false), style = Theme.text(12.8), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (visit.client?.onPawMiaw == false && !compact) {
+                        val notOn = L("Not on PawMiaw")
+                        Glyph("bell-off", 14.dp, tint = Theme.inkSoft, modifier = Modifier.alpha(0.6f).semantics { contentDescription = notOn })
                     }
                 }
-                if (!phone) actionLine()
-            }
-            // A phone: the step on its own line, under the words (indented past the time).
-            if (phone) actionLine()
-        }
+            },
+            facts = {
+                val note = visit.arrivalNote.nonEmpty
+                if (!compact && note != null && visit.laneValue in listOf(HomeLane.waiting, HomeLane.inService)) {
+                    Text(note, style = Theme.text(13).copy(fontStyle = FontStyle.Italic), color = Theme.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                HomeRowsChips(chips)
+            },
+            step = actionLine,
+        )
+    }
+}
+
+/** A row's facts as chips; nothing at all when there are none. */
+@Composable
+fun HomeRowsChips(chips: List<HomeChipSpec>) {
+    if (chips.isNotEmpty()) {
+        FlowLayout(spacing = 6.dp) { chips.forEach { chip -> key(chip.id) { chip.view() } } }
     }
 }
 
@@ -454,35 +457,35 @@ fun HomeSessionRow(session: HomeSession, stateLabel: String, modifier: Modifier 
         timeNoteColor = Theme.blue,
         modifier = modifier.plainButton { openSession() },
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        EdgeRowBody(
+            picture = {
                 if (session.staying.isEmpty()) {
                     HomeDisc(icon = "users", size = 40.dp, iconSize = 16.dp, fill = Theme.surfaceMuted, ink = Theme.inkSoft)
                 } else {
                     PetStack(pets = session.staying.map { Triple(it.name ?: "", it.species, it.photoUrl) }, size = 40.dp)
                 }
-                // The details.
-                Column(Modifier.weight(1f)) {
-                    HomeRowsTitle(session.serviceLabel ?: "", " · $places")
-                    Text(
-                        if (session.staying.isEmpty()) L("Nobody here yet") else session.staying.mapNotNull { it.name }.joinToString(", "),
-                        style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 6.dp)) {
-                        Chip(text = L("Group session"), tone = Chip.Tone.info, icon = "users")
-                        session.assignedMember?.name?.let { name -> Chip(text = name, icon = "user-round") }
-                        session.room.nonEmpty?.let { room -> Chip(text = room, icon = "door-open") }
-                        if (session.startMode == "pickup") {
-                            Chip(text = L("Picked up at home"), icon = "house")
-                        } else {
-                            session.meetingPoint.nonEmpty?.let { point -> Chip(text = point, icon = "map-pin") }
-                        }
+            },
+            words = {
+                HomeRowsTitle(session.serviceLabel ?: "", " · $places")
+                Text(
+                    if (session.staying.isEmpty()) L("Nobody here yet") else session.staying.mapNotNull { it.name }.joinToString(", "),
+                    style = Theme.text(12.8), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            },
+            facts = {
+                FlowLayout(spacing = 6.dp) {
+                    Chip(text = L("Group session"), tone = Chip.Tone.info, icon = "users")
+                    session.assignedMember?.name?.let { name -> Chip(text = name, icon = "user-round") }
+                    session.room.nonEmpty?.let { room -> Chip(text = room, icon = "door-open") }
+                    if (session.startMode == "pickup") {
+                        Chip(text = L("Picked up at home"), icon = "house")
+                    } else {
+                        session.meetingPoint.nonEmpty?.let { point -> Chip(text = point, icon = "map-pin") }
                     }
                 }
-                if (!phone && next != null) step(next)
-            }
-            if (phone && next != null) step(next)
-        }
+            },
+            step = { if (next != null) step(next) },
+        )
     }
 }
 
@@ -625,22 +628,22 @@ private fun HomeHubRow(entry: HomeHubEntry, memberId: String?) {
         dimmed = done,
         modifier = Modifier.homeRowsLink("${L("Open@needs")}: $names · $kind") { nav.push(route) },
     ) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (pets.size > 1) {
-                PetStack(pets = pets.map { Triple(it.name ?: "", it.species, it.photoUrl) }, size = 40.dp)
-            } else {
-                PetAvatar(name = pets.firstOrNull()?.name ?: kind, species = pets.firstOrNull()?.species, photoURL = pets.firstOrNull()?.photoUrl, size = 40.dp)
-            }
-            Column(Modifier.weight(1f)) {
+        EdgeRowBody(
+            picture = {
+                if (pets.size > 1) {
+                    PetStack(pets = pets.map { Triple(it.name ?: "", it.species, it.photoUrl) }, size = 40.dp)
+                } else {
+                    PetAvatar(name = pets.firstOrNull()?.name ?: kind, species = pets.firstOrNull()?.species, photoURL = pets.firstOrNull()?.photoUrl, size = 40.dp)
+                }
+            },
+            words = {
                 HomeRowsTitle(if (names.isEmpty()) "—" else names, " · $kind")
                 if (details.isNotEmpty()) {
-                    Text(details, Modifier.padding(top = 2.dp), style = Theme.text(12.8), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(details, style = Theme.text(12.8), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (chips.isNotEmpty()) {
-                    FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 6.dp)) { chips.forEach { chip -> key(chip.id) { chip.view() } } }
-                }
-            }
-        }
+            },
+            facts = { HomeRowsChips(chips) },
+        )
     }
 }
 
@@ -745,6 +748,11 @@ private fun HomeGroomRow(item: HomeGroomItem) {
         actions?.route = ProviderRoute.appointment(item.appointmentId)
     }
 
+    /** Whether `buttons` has any: with none, the row has no step (and no gap for it). */
+    val hasButtons = stage == "ready" ||
+        (stage == "scheduled" && workspace.can(Permission.appointmentsCheckIn)) ||
+        (canMove && SvcGroomStage.next(stage, simple) != null)
+
     val buttons: @Composable (HomeActions) -> Unit = { actions ->
         val next = SvcGroomStage.next(stage, simple)
         val pet = item.pet?.name ?: "—"
@@ -796,30 +804,28 @@ private fun HomeGroomRow(item: HomeGroomItem) {
             .plainButton { openVisit() }
             .semantics { customActions = listOf(CustomAccessibilityAction(openLabel) { openVisit(); true }) },
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                PetAvatar(name = item.pet?.name, species = item.pet?.species, photoURL = item.pet?.photoUrl, size = 40.dp)
-                // The details.
-                Column(Modifier.weight(1f)) {
-                    HomeRowsTitle(item.pet?.name ?: "—", " · " + (item.serviceLabel ?: ""))
-                    val details = listOf(item.client?.name, item.groomer?.name?.let { LF("with %@", it) }, item.requestSummary)
-                        .mapNotNull { it.nonEmpty }.joinToString(" · ")
-                    if (details.isNotEmpty()) {
-                        Text(details, Modifier.padding(top = 2.dp), style = Theme.text(12.8), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 6.dp)) {
-                        Chip(text = if (actions == null) HomeText.groomStage(stage) else SvcGroomStage.label(stage, simple), tone = Chip.Tone.custom(tone), dot = tone)
-                        // Already told: so nobody messages the same family twice.
-                        val told = item.readyNotifiedAt
-                        if (stage == "ready" && told != null) {
-                            Chip(text = LF("Notified %@", DateText.time(told)), tone = Chip.Tone.muted, icon = "check-check")
-                        }
+        EdgeRowBody(
+            picture = { PetAvatar(name = item.pet?.name, species = item.pet?.species, photoURL = item.pet?.photoUrl, size = 40.dp) },
+            words = {
+                HomeRowsTitle(item.pet?.name ?: "—", " · " + (item.serviceLabel ?: ""))
+                val details = listOf(item.client?.name, item.groomer?.name?.let { LF("with %@", it) }, item.requestSummary)
+                    .mapNotNull { it.nonEmpty }.joinToString(" · ")
+                if (details.isNotEmpty()) {
+                    Text(details, style = Theme.text(12.8), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            facts = {
+                FlowLayout(spacing = 6.dp) {
+                    Chip(text = if (actions == null) HomeText.groomStage(stage) else SvcGroomStage.label(stage, simple), tone = Chip.Tone.custom(tone), dot = tone)
+                    // Already told: so nobody messages the same family twice.
+                    val told = item.readyNotifiedAt
+                    if (stage == "ready" && told != null) {
+                        Chip(text = LF("Notified %@", DateText.time(told)), tone = Chip.Tone.muted, icon = "check-check")
                     }
                 }
-                if (!phone && actions != null) buttons(actions)
-            }
-            if (phone && actions != null) buttons(actions)
-        }
+            },
+            step = { if (actions != null && hasButtons) buttons(actions) },
+        )
     }
 }
 
@@ -875,20 +881,22 @@ private fun HomeArrivalRow(arrival: HomeArrival, canAct: Boolean) {
     val late = minutesAway < -2
 
     EdgeRow(edge = if (late) Theme.mango else (if (acknowledged) ProviderState.done.color else Theme.destructive)) {
-        Column(Modifier.weight(1f).padding(end = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                PetAvatar(name = petName, species = arrival.pet?.species, photoURL = arrival.pet?.photoUrl, size = 48.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(petName, style = Theme.heading(18), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        listOfNotNull(
-                            arrival.client?.name ?: L("A family"),
-                            if (arrival.linked == false) L("not a client yet") else null,
-                            LF("ETA %@", DateText.time(arrival.etaAt)),
-                        ).joinToString(" · "),
-                        style = Theme.text(14), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 6.dp)) {
+        EdgeRowBody(
+            picture = { PetAvatar(name = petName, species = arrival.pet?.species, photoURL = arrival.pet?.photoUrl, size = 48.dp) },
+            words = {
+                Text(petName, style = Theme.heading(18), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(
+                        arrival.client?.name ?: L("A family"),
+                        if (arrival.linked == false) L("not a client yet") else null,
+                        LF("ETA %@", DateText.time(arrival.etaAt)),
+                    ).joinToString(" · "),
+                    style = Theme.text(14), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            },
+            facts = {
+                Column {
+                    FlowLayout(spacing = 6.dp) {
                         Chip(text = etaText, tone = if (late) Chip.Tone.warn else Chip.Tone.danger, icon = "car")
                         if (acknowledged) Chip(text = L("Answered"), tone = Chip.Tone.good, icon = "check-check")
                         if (arrival.afterHours == true) {
@@ -924,20 +932,21 @@ private fun HomeArrivalRow(arrival: HomeArrival, canAct: Boolean) {
                         }
                     }
                 }
-            }
-            if (canAct) {
-                FlowLayout(spacing = 8.dp, modifier = Modifier.padding(start = 60.dp)) {
-                    if (!acknowledged) {
-                        PMButton(L("We’re expecting you"), systemImage = "phone-call", variant = ButtonVariant.outline, size = ButtonSize.compact) { answering = true }
+                // With the facts, not at the end: three buttons need the width on a wide screen too.
+                if (canAct) {
+                    FlowLayout(spacing = 8.dp) {
+                        if (!acknowledged) {
+                            PMButton(L("We’re expecting you"), systemImage = "phone-call", variant = ButtonVariant.outline, size = ButtonSize.compact) { answering = true }
+                        }
+                        if (workspace.canAll(Permission.appointmentsCreate, Permission.clientsView) && actions != null) {
+                            // "Ya llegaron": the walk-in opens with what is known, as an emergency.
+                            PMButton(L("They’re here"), systemImage = "siren", size = ButtonSize.compact, isWorking = actions.isBusy(arrival.id)) { actions.arrived(arrival) }
+                        }
+                        PMButton(L("Dismiss"), systemImage = "x", variant = ButtonVariant.link, size = ButtonSize.slim, tint = Theme.inkStrong) { dismissing = true }
                     }
-                    if (workspace.canAll(Permission.appointmentsCreate, Permission.clientsView) && actions != null) {
-                        // "Ya llegaron": the walk-in opens with what is known, as an emergency.
-                        PMButton(L("They’re here"), systemImage = "siren", size = ButtonSize.compact, isWorking = actions.isBusy(arrival.id)) { actions.arrived(arrival) }
-                    }
-                    PMButton(L("Dismiss"), systemImage = "x", variant = ButtonVariant.link, size = ButtonSize.slim, tint = Theme.inkStrong) { dismissing = true }
                 }
-            }
-        }
+            },
+        )
     }
     if (answering) {
         AppSheet(onDismissRequest = { answering = false }) {
@@ -1015,7 +1024,7 @@ private fun HomeAcknowledgeSheet(arrival: HomeArrival, petName: String) {
 
 /** SwiftUI `Text(a).bold + Text(" · " + b)` on one line: the name in ink-strong bold 16, the rest in ink-soft 16. */
 @Composable
-private fun HomeRowsTitle(bold: String, rest: String) {
+fun HomeRowsTitle(bold: String, rest: String) {
     Text(
         buildAnnotatedString {
             withStyle(Theme.text(16, FontWeight.Bold).toSpanStyle().copy(color = Theme.inkStrong)) { append(bold) }

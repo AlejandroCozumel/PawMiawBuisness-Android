@@ -1,8 +1,5 @@
 package com.pawmiaw.business
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -127,15 +124,6 @@ private fun SystemBarsFollow(dark: Boolean) {
     }
 }
 
-private fun Context.findActivity(): Activity? {
-    var context: Context? = this
-    while (context is ContextWrapper) {
-        if (context is Activity) return context
-        context = context.baseContext
-    }
-    return null
-}
-
 /** Signed out, checking, or signed in. */
 @Composable
 fun RootView() {
@@ -164,6 +152,9 @@ fun RootView() {
                         // A plan in trouble asks Stripe first (back from its page, a payment may be in).
                         if (PlanAccess.inTrouble(workspace.current)) PlanAccess.askStripe()
                         workspace.refresh()
+                    } else if (session.phase is SessionStore.Phase.signedIn && workspace.phase == Workspace.Phase.none) {
+                        // A business may have been made, or joined, meanwhile.
+                        workspace.load(showLoading = false)
                     }
                 }
             }
@@ -231,12 +222,13 @@ fun WorkspaceGate(modifier: Modifier = Modifier) {
                         if (reading.fromServer && reading.reason == "never_paid" && PlanAccess.managesPlan(current)) OnboardPlansScreen(workspace = current)
                         else PlanLockedView(workspace = current)
                     }
-                    !PlanAccess.of(current).locked && current.setupCompletedAt == null -> OnboardSetupView(workspace = current)
+                    !PlanAccess.of(current).locked && current.setupCompletedAt == null -> key(current.clinicId) { OnboardSetupView(workspace = current) }
                     workspace.inReadOnly -> Column(Modifier.fillMaxSize()) {
                         PlanReadOnlyStrip(workspace = current)
-                        Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars)) { AppShell() }
+                        Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars)) { key(current.clinicId) { AppShell() } }
                     }
-                    else -> AppShell()
+                    // Another business starts its own pages (iOS `.id(clinicId)`).
+                    else -> key(current.clinicId) { AppShell() }
                 }
             }
         }

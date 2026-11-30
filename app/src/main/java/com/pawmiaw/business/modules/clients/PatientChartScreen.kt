@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,9 +88,30 @@ fun ClientPetScreen(clientId: String, petId: String, modifier: Modifier = Modifi
     ClientsChartView(clientId = clientId, petId = petId, modifier = modifier)
 }
 
+/**
+ * The chart is only read: nothing on it books, writes, signs, edits, charges or leads away
+ * (iOS `chartReading`). `RouteView` turns it off for every page, so it stays on this one.
+ */
+val LocalChartReading = compositionLocalOf { false }
+
+/**
+ * "Historial de Luna": the chart only to read, from a visit or a stay that is open. Whoever is
+ * in a visit comes to read: what is done to the pet is done from the visit, or from its own
+ * page in Clients. Every part of the chart that does something asks `LocalChartReading`.
+ */
+@Composable
+fun PetHistoryScreen(clientId: String?, petId: String, modifier: Modifier = Modifier) {
+    val known = clientId.nonEmpty
+    CompositionLocalProvider(LocalChartReading provides true) {
+        if (known != null) ClientsChartView(clientId = known, petId = petId, modifier = modifier)
+        else PatientChartScreen(petId = petId, modifier = modifier)
+    }
+}
+
 /** The chart of a pet known only by its id (from any screen): its client is found first. */
 @Composable
 fun PatientChartScreen(petId: String, modifier: Modifier = Modifier) {
+    val title = if (LocalChartReading.current) L("History") else L("Patient chart")
     var clientId by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
 
@@ -131,17 +154,17 @@ fun PatientChartScreen(petId: String, modifier: Modifier = Modifier) {
     if (found != null) {
         ClientsChartView(clientId = found, petId = petId, modifier = modifier)
     } else if (failed) {
-        providerPage(L("Patient chart"), modifier = modifier) {
+        providerPage(title, modifier = modifier) {
             PageScroll {
                 EmptyState(
                     systemImage = "paw-print", title = L("Pet not found"),
-                    message = L("It may have been combined with another record, or it belongs to a client assigned to someone else."),
+                    message = L("It may have been combined with another record, or it isn’t one of the patients you can see."),
                     accent = Theme.lime, panel = true,
                 )
             }
         }
     } else {
-        providerPage(L("Patient chart"), modifier = modifier) {
+        providerPage(title, modifier = modifier) {
             PageScroll { LoadingState() }
             androidx.compose.runtime.LaunchedEffect(Unit) { resolve() }
         }
@@ -165,6 +188,7 @@ enum class ClientsChartTab(val rawValue: String) { history("history"), appointme
 @Composable
 fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modifier) {
     val workspace = Workspace.shared
+    val reading = LocalChartReading.current
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     var chart by remember { mutableStateOf<ClientsChart?>(null) }
@@ -185,10 +209,13 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
     var collectingOnAccount by remember { mutableStateOf(false) }
     var hospitalStays by remember { mutableStateOf<List<HospSummary>>(emptyList()) }
 
-    val canView = workspace.can(Permission.clientsView) && (workspace.can(Permission.clientsAssignSelf) || workspace.can(Permission.clientsAssignAnyone))
-    val canCreateRecords = workspace.can(Permission.recordsCreate) && (workspace.can(Permission.recordsAssignSelf) || workspace.can(Permission.recordsAssignAnyone))
-    val canBook = workspace.can(Permission.appointmentsCreate)
-    val canWeigh = workspace.can(Permission.petsEdit) || workspace.can(Permission.appointmentsEdit)
+    // Whose history opens is the server's to say (docs/patient-access.md in PawMiawIos).
+    val canView = workspace.can(Permission.clientsView)
+    val access = ClientsChartAccess(chart?.viewer, reading)
+    val canCreateRecords = access.changesAsClient && workspace.can(Permission.recordsCreate) && (workspace.can(Permission.recordsAssignSelf) || workspace.can(Permission.recordsAssignAnyone))
+    val canBook = access.opensClient && workspace.can(Permission.appointmentsCreate)
+    val canWeigh = access.changes && (workspace.can(Permission.petsEdit) || workspace.can(Permission.appointmentsEdit))
+    val canEditPet = access.changesAsClient && workspace.can(Permission.petsEdit)
     val wide = LocalSizeClass.current == SizeClass.regular
 
     suspend fun load() {
@@ -263,7 +290,7 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
             list.add(ModuleStat("vaccines", label = L("Vaccines"), value = value, icon = "syringe", accent = Theme.mango, attention = overdue > 0))
         }
         val balance = chart.activity?.balance
-        if (balance != null) {
+        if (balance != null && !reading) {
             val owes = (balance.client ?: 0) > 0
             list.add(
                 ModuleStat(
@@ -282,7 +309,7 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
         val openURL = rememberOpenURL()
         Text(
             chart.client.name, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.plainButton { nav.push(ProviderRoute.client(chart.client.id)) },
+            modifier = if (access.opensClient) Modifier.plainButton { nav.push(ProviderRoute.client(chart.client.id)) } else Modifier,
         )
         val phone = chart.client.phone.nonEmpty
         if (phone != null) {
@@ -322,10 +349,10 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
         val loadedPet = pet
         AppMenu(label = { IconCircleLabel() }, accessibilityLabel = LF("More for %@", chart.pet.name)) {
             item(L("Open client"), icon = "user-round") { nav.push(ProviderRoute.client(chart.client.id)) }
-            if (workspace.can(Permission.petsEdit) && loadedPet != null) {
+            if (canEditPet && loadedPet != null) {
                 item(if (chart.pet.linked == true) L("Edit clinic details") else L("Edit pet"), icon = "pencil") { editing = true }
             }
-            if (workspace.can(Permission.petsEdit) && loadedClient != null && loadedPet != null) {
+            if (canEditPet && loadedClient != null && loadedPet != null) {
                 item(L("Combine with another pet"), icon = "git-merge") {
                     mergingPet = ClientsMergePetSource(
                         clientId = loadedClient.id, clientName = loadedClient.ownerName, petId = loadedPet.id, name = loadedPet.petName,
@@ -334,18 +361,18 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
                     )
                 }
             }
-            if (workspace.can(Permission.clientsEdit) && loadedClient != null && loadedPet != null && loadedPet.isLinked) {
+            if (access.changesAsClient && workspace.can(Permission.clientsEdit) && loadedClient != null && loadedPet != null && loadedPet.isLinked) {
                 divider()
                 item(L("Unlink from the family"), icon = "link-2-off", destructive = true) {
                     unlinkingPet = ClientsUnlinkTarget(clientId = loadedClient.id, clientName = loadedClient.ownerName, petId = loadedPet.id, petName = loadedPet.petName)
                 }
             }
-            if (workspace.can(Permission.petsEdit) && workspace.isOwnerOrAdmin && !archived) {
+            if (canEditPet && workspace.isOwnerOrAdmin && !archived) {
                 item(L("Move to another client"), icon = "arrow-right-left") {
                     movingPet = ClientsMoveTarget(clientId = chart.client.id, clientName = chart.client.name, petId = chart.pet.id, name = chart.pet.name, linked = chart.pet.linked == true)
                 }
             }
-            if (workspace.can(Permission.petsEdit)) {
+            if (canEditPet) {
                 if (archived && !withClient && movedTo == null) {
                     item(L("Restore"), icon = "rotate-ccw") { restoring = ClientsRestoreTarget.pet(id = chart.pet.id, name = chart.pet.name, deceased = chart.died) }
                 }
@@ -377,8 +404,14 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
             actionsOnRow = true,
             storageKey = "patient-chart",
         ) {
-            OwnerLine(chart)
-            MoreMenu(chart)
+            if (reading) {
+                Text(chart.client.name, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                ClientsLinkBadge(linked = chart.pet.linked == true)
+            } else {
+                OwnerLine(chart)
+                // All of it is done on the client, or on the pet as the client's.
+                if (access.opensClient) MoreMenu(chart)
+            }
         }
     }
 
@@ -389,10 +422,12 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
         ClientsClosingBanner(
             name = chart.pet.name, stamp = chart.pet.closing, deceasedAt = chart.pet.deceasedAt,
             hint = movedTo?.let { LF("Now with %@", it.clientName ?: "—") } ?: (if (withClient) L("It comes back when the client is restored.") else null),
-            onRestore = if (workspace.can(Permission.petsEdit) && !withClient && movedTo == null) ({
+            onRestore = if (canEditPet && !withClient && movedTo == null) ({
                 restoring = ClientsRestoreTarget.pet(id = chart.pet.id, name = chart.pet.name, deceased = chart.died)
             }) else null,
         )
+        // Its other record is another client's patient, the one before or the one now.
+        if (!access.opensClient) return
         if (movedTo != null) {
             PMButton(L("Open its record there"), systemImage = "arrow-right", variant = ButtonVariant.outline, size = ButtonSize.compact) {
                 nav.push(ProviderRoute.clientPet(clientId = movedTo.clientId, petId = movedTo.petId))
@@ -409,8 +444,8 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
     fun QuickActions(chart: ClientsChart) {
         val archived = chart.isArchived
         val balance = chart.activity?.balance
-        val canCollect = (balance?.client ?: 0) > 0 && (workspace.can(Permission.salesSell) || (workspace.can(Permission.billingRecordPayment) && workspace.moneyLevel >= MoneyLevel.charging))
-        val canPrescribe = workspace.can(Permission.recordsCreate)
+        val canCollect = access.opensClient && (balance?.client ?: 0) > 0 && (workspace.can(Permission.salesSell) || (workspace.can(Permission.billingRecordPayment) && workspace.moneyLevel >= MoneyLevel.charging))
+        val canPrescribe = access.changes && workspace.can(Permission.recordsCreate)
         val cid = chart.client.id
         val pid = chart.pet.id
         if ((!archived && (canBook || canWeigh || canPrescribe)) || canCreateRecords || canCollect) {
@@ -462,7 +497,7 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
             )
         }
         if (viewer?.seesRecords == true) choices.add(Segmented.Option(ClientsChartTab.files, L("Files")))
-        if (viewer?.seesBilling == true) choices.add(Segmented.Option(ClientsChartTab.billing, L("Billing")))
+        if (viewer?.seesBilling == true && !reading) choices.add(Segmented.Option(ClientsChartTab.billing, L("Billing")))
         choices.add(Segmented.Option(ClientsChartTab.profile, L("Details")))
         val active = if (choices.any { it.value == tab.value }) tab.value else ClientsChartTab.history
         Card(padding = 12.dp, spacing = 16.dp) {
@@ -483,7 +518,7 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
                 ClientsChartTab.followups -> ClientsChartFollowUps(chart = chart)
                 ClientsChartTab.files -> ClientsChartFiles(chart = chart)
                 ClientsChartTab.billing -> ClientsChartBilling(chart = chart)
-                ClientsChartTab.profile -> ClientsChartDetails(chart = chart, onEdit = if (workspace.can(Permission.petsEdit) && pet != null) ({ editing = true }) else null)
+                ClientsChartTab.profile -> ClientsChartDetails(chart = chart, onEdit = if (canEditPet && pet != null) ({ editing = true }) else null)
             }
         }
     }
@@ -503,14 +538,14 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
                     tone = NoticeCard.Tone.warning,
                     title = LF("Came from %@", from.clientName ?: "—"),
                     message = L("Its earlier history shows here to read. It is changed only on the earlier record."),
-                    actionTitle = L("Open the earlier record"),
+                    actionTitle = if (access.opensClient) L("Open the earlier record") else null,
                 ) {
                     nav.push(ProviderRoute.clientPet(clientId = from.clientId, petId = from.petId))
                 }
             }
-            QuickActions(chart)
+            if (!reading) QuickActions(chart)
             // Always on screen, before anything else.
-            ClientsAlertStrip(alerts = chart.alerts ?: emptyList(), seesRecords = viewer?.seesRecords ?: false)
+            ClientsAlertStrip(alerts = chart.alerts ?: emptyList(), seesRecords = viewer?.seesRecords ?: false, seesAllergies = access.says)
             if (viewer?.seesRecords == true) {
                 ClientsChartBrief(chart = chart, canWeigh = canWeigh, reload = { load() }) { tab.value = ClientsChartTab.followups }
             } else {
@@ -531,7 +566,9 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
         }
     }
 
-    providerPage(chart?.pet?.name ?: L("Patient chart"), modifier = modifier) {
+    val petName = chart?.pet?.name
+    val title = if (reading) petName?.let { LF("%@’s history", it) } ?: L("History") else petName ?: L("Patient chart")
+    providerPage(title, modifier = modifier) {
         val current = chart
         val failure = error
         when {
@@ -540,7 +577,7 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
             notFound -> PageScroll {
                 EmptyState(
                     systemImage = "paw-print", title = L("Pet not found"),
-                    message = L("It may have been combined with another record, or it belongs to a client assigned to someone else."),
+                    message = L("It may have been combined with another record, or it isn’t one of the patients you can see."),
                     accent = Theme.lime, panel = true,
                 )
             }
@@ -677,7 +714,13 @@ fun ClientsChartPushedPage(onDismissRequest: () -> Unit, content: @Composable ()
 
 /** Allergies, the care card's handling warnings and active problems — always on screen, before anything else (web `AlertStrip`). */
 @Composable
-fun ClientsAlertStrip(alerts: List<ClientsChartAlert>, seesRecords: Boolean, modifier: Modifier = Modifier) {
+fun ClientsAlertStrip(
+    alerts: List<ClientsChartAlert>,
+    seesRecords: Boolean,
+    /** Without records, allergies still come by name. An older server sends none: then "no allergies" is never said. */
+    seesAllergies: Boolean,
+    modifier: Modifier = Modifier,
+) {
     if (alerts.isEmpty()) {
         Row(
             modifier.fillMaxWidth().clientsChartBox().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -686,7 +729,11 @@ fun ClientsAlertStrip(alerts: List<ClientsChartAlert>, seesRecords: Boolean, mod
         ) {
             Glyph("circle-check", 16.dp, tint = Theme.blue)
             Text(
-                if (seesRecords) L("No allergies, handling warnings or active problems on record.") else L("No handling warnings. Allergies and problems need access to records."),
+                when {
+                    seesRecords -> L("No allergies, handling warnings or active problems on record.")
+                    seesAllergies -> L("No allergies or handling warnings on record. Problems need access to records.")
+                    else -> L("No handling warnings. Allergies and problems need access to records.")
+                },
                 style = Theme.text(14), color = Theme.inkSoft, modifier = Modifier.weight(1f),
             )
         }
@@ -701,9 +748,7 @@ fun ClientsAlertStrip(alerts: List<ClientsChartAlert>, seesRecords: Boolean, mod
                 .semantics { contentDescription = label },
         ) {
             alerts.forEach { alert ->
-                val shown = if (alert.kind == "handling") alert.label.replace("_", " ").split(" ").joinToString(" ") { word ->
-                    word.lowercase().replaceFirstChar { it.uppercase() }
-                } else alert.label
+                val shown = if (alert.kind == "handling") ClientsText.handling(alert.label) else alert.label
                 val prefix = when (alert.kind) {
                     "allergy" -> "${L("Allergy")}: "
                     "problem" -> "${L("Problem")}: "
@@ -927,6 +972,7 @@ fun ClientsWeightCard(chart: ClientsChart, canWeigh: Boolean, reload: suspend ()
                         Toast.error(L("This weight is no longer in the chart. The chart has been updated."))
                         reload()
                     }
+                    api?.code == PatientAccessRules.readOnlyCode -> Toast.error(errorText(e))
                     api?.status == 403 -> Toast.error(L("You can’t log this pet’s weight with your access."))
                     else -> Toast.error(e, fallback = L("The weight could not be saved."))
                 }

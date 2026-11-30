@@ -1056,6 +1056,7 @@ private fun CatalogEmptyState(m: CashCatalogModel) {
             if (m.canCreate) {
                 FlowLayout(
                     spacing = 8.dp,
+                    centered = true,
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 28.dp)

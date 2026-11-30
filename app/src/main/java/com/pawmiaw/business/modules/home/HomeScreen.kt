@@ -1,9 +1,13 @@
 package com.pawmiaw.business.home
 
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import com.pawmiaw.business.places.PlacesTimeZones
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
+import com.pawmiaw.business.team.TeamPatientAccess
 import com.pawmiaw.business.schedule.*
 import com.pawmiaw.business.services.*
 import kotlinx.coroutines.CancellationException
@@ -73,6 +78,8 @@ class HomeModel {
     var familyRequests: List<HomeFamilyRequest> by mutableStateOf(emptyList())
     /** The Home visits day list whole, for "Llegué" and "Terminar" under Domicilio. */
     var homeVisitsDay: SvcHomeVisitsDay? by mutableStateOf(null)
+    /** Nobody has chosen whose history the team sees: the owner and admins are asked. */
+    var asksPatientAccess: Boolean by mutableStateOf(false)
     /** An invited member's welcome, whole (shown over Home while `show`). */
     var welcome: HomeWelcomeState? by mutableStateOf(null)
     /** The grooming settings' "simple stages". */
@@ -80,8 +87,13 @@ class HomeModel {
     var loading: Boolean by mutableStateOf(false)
         private set
 
+    /** The place each reading is of: a late one never replaces the board of the place chosen since. */
+    private val answers = LatestAnswer<Pair<String, String?>>()
+
     suspend fun load(w: Workspace) {
         val current = w.current ?: return
+        val reading = answers.start(current.clinicId to w.locationId)
+        fun place() = (w.current?.clinicId ?: "") to w.locationId
         loading = true
         try {
             coroutineScope {
@@ -91,7 +103,8 @@ class HomeModel {
                 val asksChecklist = setUp && w.can(Permission.workspaceEdit)
                 val asksReminders = setUp && current.role != null && current.role != "owner"
                 val asksRelocations = w.canSeeAllLocations && w.can(Permission.appointmentsView) && w.allLocations.any { it.status == "paused" }
-                val asksRequests = setUp && w.canAny(Permission.staysView, Permission.appointmentsView)
+                // The care role answers none: the server refuses to list them.
+                val asksRequests = setUp && !w.onlyOwnCare && w.canAny(Permission.staysView, Permission.appointmentsView)
 
                 val todayCall = if (seesAnything && setUp) async {
                     runCatching { API.get<HomeToday>("/provider-today", mapOf("locationId" to location)) }
@@ -105,34 +118,50 @@ class HomeModel {
                     runCatching { API.get<HomeFamilyRequestList>("/provider-requests", mapOf("scope" to "open", "locationId" to location)) }.getOrNull()
                 } else null
 
+                val accessCall = if (setUp && w.isOwnerOrAdmin) async {
+                    // An older server has no such setting: nothing is asked.
+                    runCatching { API.get<TeamPatientAccess>(TeamPatientAccess.path) }.getOrNull()
+                } else null
+
                 val answer = todayCall?.await()
+                if (!answers.stands(reading, place())) return@coroutineScope
                 if (answer == null) {
                     today = null
                 } else {
                     answer.onSuccess {
+                        if (!answers.takes(reading, place())) return@coroutineScope
                         today = it
                         error = null
                     }.onFailure {
                         if (it !is CancellationException) error = errorText(it)
                     }
                 }
-                checklist = checklistCall?.await()
+                val loadedChecklist = checklistCall?.await()
                 val onboardingData = remindersCall?.await()
+                val loadedRelocations = relocationsCall?.await()?.visits ?: emptyList()
+                val loadedRequests = requestsCall?.await()?.items ?: emptyList()
+                val loadedAccess = accessCall?.await()
+                if (!answers.stands(reading, place())) return@coroutineScope
+                checklist = loadedChecklist
+                asksPatientAccess = TeamPatientAccess.asks(loadedAccess, isOwnerOrAdmin = w.isOwnerOrAdmin)
                 val onboarding: HomeMemberOnboarding? = onboardingData?.let { runCatching { API.decode<HomeMemberOnboarding>(it) }.getOrNull() }
                 reminders = if (onboarding?.applicable == true && onboarding.show != true) (onboarding.reminders ?: emptyList()) else emptyList()
                 welcome = if (onboarding?.applicable == true) onboardingData?.let { runCatching { API.decode<HomeWelcomeState>(it) }.getOrNull() } else null
-                relocations = relocationsCall?.await()?.visits ?: emptyList()
-                familyRequests = requestsCall?.await()?.items ?: emptyList()
+                relocations = loadedRelocations
+                familyRequests = loadedRequests
 
                 // Grooming and home visits read their own day lists, as the web's board does.
                 val modules = today?.hub?.modules ?: emptyList()
                 if (modules.contains("grooming")) {
                     try {
-                        grooming = API.get("/provider-grooming/today", mapOf("locationId" to location))
+                        val loadedGrooming: HomeGroomingToday = API.get("/provider-grooming/today", mapOf("locationId" to location))
+                        if (!answers.stands(reading, place())) return@coroutineScope
+                        grooming = loadedGrooming
                         groomingFailed = false
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Throwable) {
+                        if (!answers.stands(reading, place())) return@coroutineScope
                         groomingFailed = grooming == null
                     }
                 } else {
@@ -140,6 +169,7 @@ class HomeModel {
                 }
                 if (modules.contains("home")) {
                     val data = runCatching { API.data("GET", "/provider-home-visits/today", mapOf("locationId" to location), null) }.getOrNull()
+                    if (!answers.stands(reading, place())) return@coroutineScope
                     if (data != null) {
                         homeVisits = runCatching { API.decode<HomeVisitsDay>(data) }.getOrNull()
                         homeVisitsDay = runCatching { API.decode<SvcHomeVisitsDay>(data) }.getOrNull()
@@ -154,7 +184,7 @@ class HomeModel {
                 // "Simple stages": asked only where a groom's stage is shown.
                 if (modules.contains("grooming") || (today?.allVisits ?: emptyList()).any { it.groomStage != null }) {
                     val settings = runCatching { API.get<SchedGroomSettings>("/provider-grooming/settings") }.getOrNull()
-                    simpleStages = settings?.simpleStages ?: simpleStages
+                    if (answers.stands(reading, place())) simpleStages = settings?.simpleStages ?: simpleStages
                 }
             }
         } finally {
@@ -185,18 +215,16 @@ private fun HomeContent() {
     val workspace = Workspace.shared
     val model = remember { HomeModel() }
     val dayModel = remember { HomeDayModel() }
+    val marks = remember { DayMarks() }
     val scope = rememberCoroutineScope()
     val actions = remember { HomeActions(scope) }
-    /** Another day than today (the workspace's): a list to get ready for, or the recap of one gone. */
-    val otherDay = remember { mutableStateOf<String?>(null) }
-
     /** Booking takes creating visits and seeing clients. */
     val canBook = workspace.canAll(Permission.appointmentsCreate, Permission.clientsView)
     val current = workspace.current
 
     suspend fun refresh() {
         model.load(workspace)
-        otherDay.value?.let { dayModel.load(it, workspace) }
+        dayModel.load(workspace)
     }
 
     HomeActionsHost(actions) {
@@ -229,12 +257,13 @@ private fun HomeContent() {
                         accent = Theme.blue, panel = true,
                     )
                 } else {
-                    HomeContentBody(current, model, dayModel, actions, otherDay, canBook)
+                    HomeContentBody(current, model, dayModel, marks, actions, canBook)
                 }
             }
         }
     }
     ReloadsOnScope { model.load(workspace) }
+    LaunchedEffect(dayModel.asked, workspace.scopeVersion) { dayModel.load(workspace) }
     LaunchedEffect(workspace.scopeVersion) {
         // The board is a live screen at the front desk.
         while (isActive) {
@@ -256,8 +285,8 @@ private fun ColumnScope.HomeContentBody(
     current: ProviderWorkspace,
     model: HomeModel,
     dayModel: HomeDayModel,
+    marks: DayMarks,
     actions: HomeActions,
-    otherDay: MutableState<String?>,
     canBook: Boolean,
 ) {
     val workspace = Workspace.shared
@@ -272,10 +301,7 @@ private fun ColumnScope.HomeContentBody(
             HomeClockCheck()
         }
     }
-    val checklist = model.checklist
-    if (workspace.can(Permission.workspaceEdit) && checklist != null && checklist.complete != true) {
-        HomeChecklistCard(checklist = checklist, onChange = { model.checklist = it })
-    }
+    if (model.asksPatientAccess) HomePatientAccessCard()
     // An invited member's items left for later: their signature, their credential, the welcome.
     if (model.reminders.isNotEmpty()) {
         HomeRemindersCard(reminders = model.reminders, onHidden = { id -> model.reminders = model.reminders.filter { it.id != id } })
@@ -292,21 +318,34 @@ private fun ColumnScope.HomeContentBody(
     val today = model.today
     val error = model.error
     if (today != null) {
-        val changeDay: ((String?) -> Unit)? = if (workspace.can(Permission.appointmentsView)) ({ otherDay.value = it }) else null
-        val day = otherDay.value
-        val date = today.date
-        if (day != null && date != null && day != date) {
-            HomeDayView(
-                date = day, today = date, model = dayModel, onChangeDay = { otherDay.value = it },
-                onNewAppointment = if (canBook) ({ actions.newAppointment(day = day) }) else null,
-            )
-        } else {
-            HomeBoard(today = today, model = model, open = { actions.route = it }, changeDay = changeDay)
+        val date = today.date ?: ""
+        val asked = dayModel.asked ?: date
+        val shown = dayModel.shown ?: date
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // The week, still while the day under it moves.
+            if (workspace.can(Permission.appointmentsView) && date.isNotEmpty()) {
+                WeekStrip(day = asked, today = date, marks = marks) { dayModel.ask(if (it == date) null else it) }
+            }
+            DayGlide(rememberDayGlide(shown = shown, asked = asked)) {
+                if (date.isNotEmpty() && shown != date) {
+                    HomeDayView(
+                        date = shown, asked = asked, today = date, model = dayModel,
+                        onNewAppointment = if (canBook) ({ actions.newAppointment(day = shown) }) else null,
+                    )
+                } else {
+                    HomeBoard(today = today, model = model, open = { actions.route = it })
+                }
+            }
         }
     } else if (error != null) {
         ErrorState(message = error) { model.load(workspace) }
     } else {
         LoadingState()
+    }
+    // Under the day's work, which always comes first.
+    val checklist = model.checklist
+    if (workspace.can(Permission.workspaceEdit) && checklist != null && checklist.complete != true) {
+        HomeChecklistCard(checklist = checklist, onChange = { model.checklist = it })
     }
 }
 
@@ -347,63 +386,86 @@ fun HomeWebNotice(
     )
 }
 
-/** "Hoy" follows the place's clock; a place left on another zone than this device's is offered this device's. */
+/**
+ * "Hoy" follows the place's clock; a place on another zone than this device's is offered this
+ * device's: asked, never in one tap (whoever is travelling keeps the place's own), and not
+ * offered again once kept.
+ */
 @Composable
 private fun HomeClockCheck() {
     val workspace = Workspace.shared
-    var saving by remember { mutableStateOf(false) }
-    var fixed by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    val saved = (if (workspace.multiLocation) workspace.selectedLocation?.availability?.timezone ?: workspace.selectedLocation?.timezone else null)
-        ?: workspace.current?.availability?.timezone ?: "UTC"
+    var asking by remember { mutableStateOf(false) }
+    val selected = if (workspace.multiLocation) workspace.selectedLocation else null
+    val saved = selected?.availability?.timezone ?: selected?.timezone ?: workspace.current?.availability?.timezone ?: "UTC"
     val device = ZoneId.systemDefault().id
+    // Whose clock it is: the location (the business when it has one).
+    val place = selected?.name.nonEmpty ?: workspace.current?.name ?: L("Provider workspace")
+    var fixed by remember(selected?.id, workspace.current?.clinicId) { mutableStateOf(false) }
+    // "location|zone" pairs kept as they are.
+    val keptKey = "${selected?.id ?: workspace.current?.clinicId ?: ""}|$saved|$device"
+    var kept by remember { mutableStateOf((AppContext.defaults.getString(homeClockKept, null) ?: "").split("\n").filter { it.isNotEmpty() }) }
 
     fun offset(zone: String): Int? = runCatching { ZoneId.of(zone).rules.getOffset(Instant.now()).totalSeconds }.getOrNull()
 
-    val differs = !fixed && device != saved && offset(device) != offset(saved)
+    val differs = !fixed && device != saved && keptKey !in kept && offset(device) != offset(saved)
+
+    fun city(zone: String): String = PlacesTimeZones.cityName(zone)
 
     fun label(zone: String): String {
         val name = runCatching { ZoneId.of(zone).getDisplayName(TextStyle.FULL, appLocale) }.getOrNull()
-        val city = zone.split("/").lastOrNull()?.replace("_", " ") ?: zone
-        return name?.let { "$city ($it)" } ?: city
+        return name?.let { "${city(zone)} ($it)" } ?: city(zone)
     }
 
     suspend fun fix() {
-        if (saving) return
         val clinicId = workspace.current?.clinicId ?: return
-        saving = true
-        try {
-            val path = "/provider-workspaces/$clinicId/availability"
-            val query = mapOf("locationId" to workspace.locationId)
-            val availability = API.get<Map<String, JsonElement>>(path, query).toMutableMap()
-            availability["timezone"] = JsonPrimitive(device)
-            // The web sends the whole availability back with the new zone (the server takes it whole).
-            val body = API.encode(JsonObject(availability))
-            API.data("PATCH", path, query, body)
+        val path = "/provider-workspaces/$clinicId/availability"
+        val query = mapOf("locationId" to workspace.locationId)
+        val availability = API.get<Map<String, JsonElement>>(path, query).toMutableMap()
+        availability["timezone"] = JsonPrimitive(device)
+        // The web sends the whole availability back with the new zone (the server takes it whole).
+        API.data("PATCH", path, query, API.encode(JsonObject(availability)))
+        Toast.show(LF("%@ now runs on %@.", place, label(device)))
+        // After the sheet has closed: hiding the notice takes its sheet with it.
+        workspace.launch {
+            delay(400)
             fixed = true
-            Toast.show(LF("The workspace now runs on %@.", label(device)))
             workspace.refresh()
             announceDataChanged()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            Toast.error(e)
-        } finally {
-            saving = false
         }
     }
 
     if (differs) {
         NoticeCard(
             tone = NoticeCard.Tone.custom(Theme.mango),
-            title = LF("The workspace clock is set to %@.", label(saved)),
-            message = LF("This device is on %@; “today”, opening hours and the day’s totals follow the workspace.", label(device)),
+            title = LF("%@’s clock is set to %@.", place, label(saved)),
             icon = "clock",
             look = NoticeCard.Look.banner,
-            actionTitle = LF("Use %@", label(device)),
-            isWorking = saving,
-            action = { scope.launch { fix() } },
+            content = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        LF("This device is on %@. “Today”, opening hours and the day’s totals follow the location’s clock.", label(device)),
+                        style = Theme.text(14), color = Theme.inkStrong,
+                    )
+                    FlowLayout(spacing = 8.dp) {
+                        PMButton(LF("Keep %@", city(saved)), variant = ButtonVariant.outline, size = ButtonSize.compact) {
+                            kept = kept.takeLast(30) + keptKey
+                            AppContext.defaults.edit().putString(homeClockKept, kept.joinToString("\n")).apply()
+                        }
+                        PMButton(LF("Change to %@", city(device)), variant = ButtonVariant.outline, size = ButtonSize.compact) { asking = true }
+                    }
+                }
+            },
         )
+        if (asking) {
+            AppSheet(onDismissRequest = { asking = false }) {
+                ConfirmSheet(
+                    title = LF("Change %@’s clock to %@?", place, city(device)),
+                    message = L("Booked visits keep their moment, so the time they show can change. Opening hours keep their times on the new clock. Change it only if the location is really there."),
+                    confirmTitle = L("Change the clock"), accent = ModalAccent.mango, icon = "clock",
+                ) { fix() }
+            }
+        }
     }
 }
+
+private const val homeClockKept = "home.clock.kept"

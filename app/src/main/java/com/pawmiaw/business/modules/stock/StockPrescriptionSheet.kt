@@ -179,7 +179,7 @@ private class RxSheetModel(
         get() = (chart?.summary?.allergies ?: emptyList()).filter { it.draft != true }
             .map { StockAllergySource(trigger = it.label, reaction = it.detail, recordId = it.recordId) }
     /** Whoever may weigh the pet (the chart's own rule): "Weigh" is offered when no weight is on file. */
-    val canWeigh: Boolean get() = workspace.can(Permission.petsEdit) || workspace.can(Permission.appointmentsEdit)
+    val canWeigh: Boolean get() = weighChart?.viewer?.canChange != false && (workspace.can(Permission.petsEdit) || workspace.can(Permission.appointmentsEdit))
     val problems: Map<String, List<StockItemProblem>> get() = items.associate { it.key to StockRxRules.problems(it, country = country) }
     val asked: Int? get() = validDays.nonEmpty?.toIntOrNull()
     val validDaysProblem: Boolean get() = asked?.let { it < 1 || it > StockRxRules.validDaysMax } ?: false

@@ -19,8 +19,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +44,7 @@ import com.pawmiaw.business.*
 //  HomeBoard.kt (iOS HomeBoard.swift)
 //
 //  The day's board (web components/app/today/today-board.tsx): families on
-//  their way with an emergency first; ‹ Hoy › on a phone's own line; the
+//  their way with an emergency first (Home's week is above); the
 //  "Hoy" header with the day's activities as tiles (or, for a business that
 //  only sees visits, the visits' four numbers as the agenda's filter); the
 //  Agenda card — Todos | Mías and "⋯", the state tabs, a service filter, the
@@ -62,8 +64,6 @@ fun HomeBoard(
     today: HomeToday,
     model: HomeModel,
     open: (ProviderRoute) -> Unit,
-    /** ‹ Hoy ›: another day opens in place; null when this role can't see the agenda. */
-    changeDay: ((String?) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val workspace = Workspace.shared
@@ -79,7 +79,6 @@ fun HomeBoard(
     val categories = workspace.current?.enabledCategories ?: emptyList()
     val memberId = today.viewer?.memberId
     val activityKey = HomeActivityStore.key(workspace.current?.clinicId, memberId)
-    val phone = LocalSizeClass.current != SizeClass.regular
 
     /** Booking takes creating visits and seeing clients; a walk-in also checking in. */
     val canBook = permissions.create && permissions.clients
@@ -216,13 +215,8 @@ fun HomeBoard(
 
     // MARK: Body
 
+    val earlierOpen = (today.needsYou?.unfinished?.count ?: 0) > 0
     val needs = HomeNeedsYou(today = today, model = model, permissions = permissions, grooms = groomsNeeding, lateHome = lateHomeVisits, open = open)
-
-    val switcher: (@Composable () -> Unit)? = run {
-        val change = changeDay ?: return@run null
-        val date = today.date ?: return@run null
-        ({ homeDayStepper(date = date, today = date, onChange = change) })
-    }
 
     // MARK: The "Hoy" header
 
@@ -268,12 +262,10 @@ fun HomeBoard(
 
     @Composable
     fun header() {
-        val hasActions = canBook || (!phone && switcher != null)
-        if (hasActions) {
+        if (canBook) {
             ModuleHeader(
                 icon = "calendar-clock", title = L("Today"), subtitle = HomeDayKey.long(today.date), accent = Theme.blue, stats = stats, storageKey = "home",
                 actions = {
-                    if (!phone && switcher != null) switcher()
                     if (canWalkIn && actions != null) {
                         PMButton(L("Walk-in"), systemImage = "zap", variant = ButtonVariant.outline) { actions.walkIn() }
                     }
@@ -347,12 +339,16 @@ fun HomeBoard(
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     EmptyState(
                         systemImage = if (nothingToday) "calendar-clock" else "badge-check",
-                        title = if (nothingToday) L("Nothing booked for today") else (if (currentFilter == null) L("Everyone has been seen") else HomeBoardText.emptyText(currentFilter)),
-                        message = if (nothingToday) L("Walk-ins and new bookings show up here as they come.") else L("Finished visits are below."),
+                        title = if (nothingToday) L("Nothing booked for today") else (if (currentFilter == null) (if (earlierOpen) L("Nothing left today") else L("Everyone has been seen")) else HomeBoardText.emptyText(currentFilter)),
+                        message = when {
+                            nothingToday -> L("Walk-ins and new bookings show up here as they come.")
+                            earlierOpen && currentFilter == null -> L("Some visits from other days are still open.")
+                            else -> L("Finished visits are below.")
+                        },
                         accent = Theme.blue,
                     )
                     if (nothingToday) {
-                        FlowLayout(spacing = 8.dp, modifier = Modifier.homeBoardPullUp(12.dp).padding(bottom = 24.dp)) {
+                        FlowLayout(spacing = 8.dp, centered = true, modifier = Modifier.homeBoardPullUp(12.dp).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
                             if (canWalkIn && actions != null) {
                                 PMButton(L("Walk-in"), systemImage = "zap", variant = ButtonVariant.outline, size = ButtonSize.header) { actions.walkIn() }
                             }
@@ -530,6 +526,15 @@ fun HomeBoard(
         }
     }
 
+    // The same two side by side or one over the other: folding the sidebar can change that, and
+    // what a row is doing (an answer being sent) goes on.
+    val currentBoard by rememberUpdatedState<@Composable (Modifier) -> Unit> { board(it) }
+    val currentNeeds by rememberUpdatedState(needs)
+    val movableBoard = remember { movableContentOf<Modifier> { currentBoard(it) } }
+    val movableNeeds = remember { movableContentOf<Modifier> { currentNeeds.body(it) } }
+
+    // Never by a filter that finds nothing: the page doesn't jump on a tap.
+    val onlyEarlierWork = earlierOpen && showsVisits && filter == null && groups().isEmpty()
     BoxWithConstraints(modifier.fillMaxWidth().alpha(if (model.loading && model.today == null) 0.7f else 1f)) {
         /** The agenda and "Te necesita" side by side once there is room (web `xl`). */
         val sideBySide = maxWidth >= 940.dp
@@ -538,23 +543,25 @@ fun HomeBoard(
             if (arrivals.isNotEmpty()) {
                 HomeArrivalsBlock(arrivals = arrivals, canAct = permissions.checkIn)
             }
-            // A phone: the day switcher on its own line (the header's buttons stay on one).
-            if (phone && switcher != null) switcher()
             header()
             if (sideBySide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-                    board(Modifier.weight(1f))
-                    if (needs.hasAnything) needs.body(Modifier.width(352.dp))
+                    movableBoard(Modifier.weight(1f))
+                    if (needs.hasAnything) movableNeeds(Modifier.width(352.dp))
                 }
             } else {
-                board()
-                if (needs.hasAnything) needs.body()
+                // Nothing left today but visits still open from other days: those come first.
+                for (part in if (onlyEarlierWork) listOf("needs", "board") else listOf("board", "needs")) {
+                    key(part) {
+                        if (part == "board") movableBoard(Modifier) else if (needs.hasAnything) movableNeeds(Modifier)
+                    }
+                }
             }
             // "All clear" only when it is: never under a late visit or a groom that needs someone.
             if (!needs.hasAnything) {
                 Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Glyph("badge-check", 16.dp, tint = Theme.blue)
-                    Text(L("All clear. Nothing else needs you today."), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkSoft)
+                    Text(L("Nothing else needs you today."), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkSoft)
                 }
             }
         }

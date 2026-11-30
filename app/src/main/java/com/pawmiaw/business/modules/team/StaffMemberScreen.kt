@@ -62,6 +62,7 @@ private data class StaffMemberChanges(
     val profile: TeamProfileFields? = null,
     val maxConcurrentVisits: Int? = null,
     val locationIds: List<String>? = null,
+    val patients: TeamPatientChoice? = null,
 )
 
 /** SwiftUI `.padding(.top, -x)`: the view sits `x` higher and takes `x` less room. */
@@ -79,6 +80,8 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var member by remember { mutableStateOf<TeamMember?>(null) }
     var roles by remember { mutableStateOf<List<TeamRolePermissions>?>(null) }
+    /** What the business chose about whose history is seen (owners and admins read it). */
+    var patientAccess by remember { mutableStateOf<TeamPatientAccess?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var notFound by remember { mutableStateOf(false) }
     var upcoming by remember { mutableStateOf<List<TeamVisit>>(emptyList()) }
@@ -162,6 +165,9 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
             val answer = runCatching { API.get<TeamRolesResponse>("/provider-workspace-roles") }.getOrNull()
             roles = answer?.roles
         }
+        if (workspace.isOwnerOrAdmin && TeamRole.hasCareRole(roles)) {
+            patientAccess = runCatching { API.get<TeamPatientAccess>(TeamPatientAccess.path) }.getOrNull()
+        }
         loadVisits()
         online = runCatching { API.get<TeamOnlineSettings>("/provider-online-booking/settings") }.getOrNull()
         onlineLoaded = true
@@ -189,6 +195,8 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
         changes.maxConcurrentVisits?.let { body["maxConcurrentVisits"] = it }
         // Sent only when changed: left out, the server keeps where they work.
         changes.locationIds?.let { body["locationIds"] = it }
+        // The same: only an owner or an admin changes it, so nobody else's save names it. (Null is sent: as the business.)
+        changes.patients?.let { body["patientAccess"] = it.value }
         val updated: TeamMember = API.patch("/provider-workspaces/$clinic/members/${current.id}", body)
         member = updated
         Workspace.shared.refresh()
@@ -327,7 +335,7 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
                     },
                 )
 
-                TeamMemberAccessCard(member = current, canEdit = canEditAccess, roleAccess = waitingAccess, modifier = Modifier.bringIntoViewRequester(accessAnchor)) { accessOpen = true }
+                TeamMemberAccessCard(member = current, canEdit = canEditAccess, roleAccess = waitingAccess, patientAccess = patientAccess, modifier = Modifier.bringIntoViewRequester(accessAnchor)) { accessOpen = true }
                 if (canEdit && current.isMe && !isOwner) {
                     Text(
                         L("This is your own access: someone else who can change roles has to change it."),
@@ -412,8 +420,9 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
                         roles = roles,
                         actorPermissions = workspace.current?.effectivePermissions ?: emptyList(),
                         actorManagesPlan = workspace.current?.canManagePlan ?: false,
-                    ) { role, allow, deny ->
-                        save(StaffMemberChanges(role = role, allow = allow, deny = deny))
+                        setsPatients = workspace.isOwnerOrAdmin,
+                    ) { role, allow, deny, patients ->
+                        save(StaffMemberChanges(role = role, allow = allow, deny = deny, patients = patients))
                     }
                 }
             }

@@ -587,6 +587,20 @@ data class SchedClient(
     val pets: List<SchedClientPet>? = null,
 ) {
     val bookablePets: List<SchedClientPet> get() = (pets ?: emptyList()).filter { it.status != "archived" }
+
+    companion object {
+        /** The client and pet a visit names, for someone whose access doesn't open the client's page. */
+        fun of(visit: SchedAppointment): SchedClient = SchedClient(
+            id = visit.providerClientId, householdId = visit.clientHouseholdId, ownerName = visit.clientName,
+            ownerEmail = visit.clientEmail, ownerPhone = visit.clientPhone, photoUrl = visit.clientPhotoUrl,
+            pets = listOf(
+                SchedClientPet(
+                    id = visit.providerClientPetId, petName = visit.petName, petSpecies = visit.petSpecies, petBreed = visit.petBreed,
+                    photoUrl = visit.petPhotoUrl, weight = visit.petWeight,
+                ),
+            ),
+        )
+    }
 }
 
 // MARK: - The service catalog

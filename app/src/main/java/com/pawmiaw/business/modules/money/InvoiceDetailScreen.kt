@@ -911,6 +911,8 @@ fun CashInvoicePaySheet(bill: CashInvoice, modifier: Modifier = Modifier, onSave
                     "note" to null,
                 )
                 body.putAll(CashReceiptEmailField.delivery(clientEmail = clientEmail, typed = email.value, send = sendReceipt.value, canSave = !walkIn))
+                // Where it is paid when no register is open; an open register decides instead.
+                Workspace.shared.locationId?.let { body["locationId"] = it }
                 val result: CashCheckoutResult = API.post("/provider-store/checkout", body)
                 val left = result.invoices.firstOrNull { it.id == bill.id }?.balance ?: result.balanceLeft
                 done = CashPayDone(paid = result.paid, change = result.change, left = left, emailedTo = result.receipt?.emailedTo)

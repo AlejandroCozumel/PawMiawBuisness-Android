@@ -80,6 +80,7 @@ fun ClientsPrescriptionsCard(chart: ClientsChart, modifier: Modifier = Modifier)
 
     val rights = StockRxRights(workspace)
     if (!rights.canRead) return
+    val canWrite = rights.canWrite && ClientsChartAccess(chart.viewer, LocalChartReading.current).changes
     ReloadsOnScope { load() }
     SectionCard(
         title = L("Prescriptions"),
@@ -89,7 +90,7 @@ fun ClientsPrescriptionsCard(chart: ClientsChart, modifier: Modifier = Modifier)
         modifier = modifier,
         trailing = {
             // Empty, the button waits in the empty state; once there is one, "another" sits up here.
-            if (rights.canWrite && !(items ?: emptyList()).isEmpty()) {
+            if (canWrite && !(items ?: emptyList()).isEmpty()) {
                 PMButton(L("Prescribe"), systemImage = "plus", size = ButtonSize.compact) { writing = true }
             }
         },
@@ -100,7 +101,7 @@ fun ClientsPrescriptionsCard(chart: ClientsChart, modifier: Modifier = Modifier)
                 if (list.isEmpty()) {
                     EmptyState(
                         systemImage = "pill", title = L("No prescriptions yet."),
-                        actionTitle = if (rights.canWrite) L("Prescribe") else null, action = { writing = true },
+                        actionTitle = if (canWrite) L("Prescribe") else null, action = { writing = true },
                         accent = Theme.mango,
                     )
                 } else {

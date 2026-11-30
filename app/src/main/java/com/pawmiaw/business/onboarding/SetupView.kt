@@ -1,5 +1,7 @@
 package com.pawmiaw.business
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -83,7 +85,7 @@ fun OnboardSetupView(workspace: ProviderWorkspace, modifier: Modifier = Modifier
             else -> LoadingState(modifier = Modifier.fillMaxSize())
         }
     }
-    LaunchedEffect(workspace.clinicId) { if (model.state == null && canEdit) model.load() }
+    LaunchedEffect(canEdit) { if (model.state == null && canEdit) model.load() }
     // Presented from the setup's root, so the drafts never reset when it opens.
     if (pickingZone) {
         val device = java.util.TimeZone.getDefault().id
@@ -122,23 +124,27 @@ private fun OnboardSetupPage(
     pickZone: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val amounts = remember { UnreadableAmounts() }
+    val scroll = rememberScrollState()
     fun advance() {
-        if (model.saving) return
+        if (model.saving || amounts.stop()) return
         scope.launch { model.next(form) }
     }
-    // A new step or pane starts with no marks.
+    // A new step or pane starts with no marks, at its top.
     var seen by remember { mutableStateOf(model.step to model.pane) }
     LaunchedEffect(model.step, model.pane) {
         if (seen != (model.step to model.pane)) {
             seen = model.step to model.pane
             form.errors = emptyMap()
+            scroll.scrollTo(0)
         }
     }
 
+    CompositionLocalProvider(LocalUnreadableAmounts provides amounts) {
     Column(Modifier.fillMaxSize().imePadding()) {
         // The pinned footer sits over the navigation bar, so the page doesn't leave room for it too.
         Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars)) {
-            PageScroll(refresh = null) {
+            PageScroll(refresh = null, scroll = scroll) {
                 FormScroll(form) {
                     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                         OnboardSetupHeader(workspace, model) { advance() }
@@ -163,6 +169,7 @@ private fun OnboardSetupPage(
             }
         }
         OnboardSetupFooter(model, state) { advance() }
+    }
     }
 }
 
@@ -192,11 +199,8 @@ private fun OnboardSetupHeader(workspace: ProviderWorkspace, model: OnboardSetup
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.padding(bottom = 4.dp)) { OnboardWordmark(24.dp, centered = false) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(
-                if (model.step == OnboardStep.business && model.pane == OnboardSetupModel.Pane.services) LF("Step %@ of %d", "$number.1", OnboardStep.total)
-                else LF("Step %@ of %d", "$number", OnboardStep.total),
-                color = Theme.blue,
-            )
+            // The step's two sections are named by the switch under the title.
+            Eyebrow(LF("Step %@ of %d", "$number", OnboardStep.total), color = Theme.blue)
             Spacer(Modifier.weight(1f))
             Text(workspace.name, style = Theme.text(13, FontWeight.SemiBold), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -424,7 +428,16 @@ fun OnboardRegionStep(model: OnboardSetupModel, form: FormState) {
                 form = form,
                 hint = L("When a register closes off by more, it asks for a note and tells the owners. Leave empty for no warning."),
                 optional = true,
+                currency = model.currency.value,
             )
+            // A new currency brings its own alert; the one it starts with is already right.
+            val seenCurrency = remember { arrayOf(model.currency.value) }
+            LaunchedEffect(model.currency.value) {
+                if (seenCurrency[0] != model.currency.value) {
+                    seenCurrency[0] = model.currency.value
+                    model.suggestAlert()
+                }
+            }
         }
     }
 }

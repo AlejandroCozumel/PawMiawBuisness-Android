@@ -1094,7 +1094,7 @@ private fun SvcDueRow(
                         item.client.name,
                         style = small,
                         color = Theme.inkSoft,
-                        modifier = Modifier.plainButton { push(ProviderRoute.client(item.client.id)) },
+                        modifier = if (Workspace.shared.linksToClients) Modifier.plainButton { push(ProviderRoute.client(item.client.id)) } else Modifier,
                     )
                     item.lastVisitAt?.let { last ->
                         Text("·", style = small, color = Theme.inkSoft)

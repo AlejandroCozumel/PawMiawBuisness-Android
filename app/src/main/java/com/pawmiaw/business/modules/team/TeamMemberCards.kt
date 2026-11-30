@@ -210,6 +210,8 @@ fun TeamMemberAccessCard(
     canEdit: Boolean,
     /** What they can do once active again, for someone suspended. */
     roleAccess: List<String>?,
+    /** What the business chose about whose history is seen, when it is known. */
+    patientAccess: TeamPatientAccess?,
     modifier: Modifier = Modifier,
     onEdit: () -> Unit,
 ) {
@@ -218,7 +220,13 @@ fun TeamMemberAccessCard(
     val groups = TeamPermissions.byGroup(effective)
     val some = groups.filter { it.second.isNotEmpty() }
     val none = groups.filter { it.second.isEmpty() }
-    val limits = TeamPermissions.limits(effective)
+    // Whose history they see is its own line: what "their own clients" and "their own records" don't say.
+    val history = when (TeamPatientChoice.sees(member.patientAccess, member.roleKey, effective, patientAccess)) {
+        "all" -> "eye" to L("Sees every patient’s history")
+        "assigned" -> "eye-off" to L("Sees only the history of their patients")
+        else -> null
+    }
+    val limits = TeamPermissions.limits(effective).map { "eye-off" to it } + listOfNotNull(history)
     val added = member.allow.toSet()
     val removed = member.deny.toSet()
     val box = RoundedCornerShape(Theme.boxRadius)
@@ -241,9 +249,9 @@ fun TeamMemberAccessCard(
             }
             if (limits.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    limits.forEach { limit ->
+                    limits.forEach { (icon, limit) ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                            Glyph("eye-off", 16.dp, tint = Theme.inkSoft, modifier = Modifier.padding(top = 2.dp))
+                            Glyph(icon, 16.dp, tint = Theme.inkSoft, modifier = Modifier.padding(top = 2.dp))
                             Text(limit, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
                         }
                     }

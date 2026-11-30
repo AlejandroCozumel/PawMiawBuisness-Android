@@ -108,6 +108,13 @@ object ClientsInvitationWords {
     fun wasEmailed(invitation: ClientsInvitation): Boolean =
         invitation.emailSentAt != null || invitation.emailStatus == "sent"
 
+    /** What became of the email just asked for ("again" only when one had gone out before). */
+    fun reportEmailResult(invitation: ClientsInvitation, previous: ClientsInvitation) = when (invitation.emailStatus) {
+        "sent" -> Toast.show(if (wasEmailed(previous)) L("Invitation email sent again.") else L("Invitation email sent."))
+        "queued", "sending" -> Toast.show(L("Sending email…"))
+        else -> Toast.error(L("The email could not be sent. You can still share the invitation link."))
+    }
+
     fun name(invitation: ClientsInvitation): String =
         invitation.recipientName.nonEmpty ?: invitation.client?.ownerName ?: "—"
 
@@ -246,12 +253,8 @@ fun InvitationsScreen(clientId: String? = null, modifier: Modifier = Modifier) {
         resendingId = invitation.id
         scope.launch {
             try {
-                API.post<ClientsInvitation>("/provider-client-invitations/${invitation.id}/resend")
-                // The first email it ever gets isn't "again".
-                Toast.show(
-                    if (ClientsInvitationWords.wasEmailed(invitation)) LF("Sent again to %@.", invitation.recipientEmail ?: "")
-                    else LF("Sent to %@.", invitation.recipientEmail ?: ""),
-                )
+                val result: ClientsInvitation = API.post("/provider-client-invitations/${invitation.id}/resend")
+                ClientsInvitationWords.reportEmailResult(result, previous = invitation)
                 reloadAll()
             } catch (e: CancellationException) {
                 throw e

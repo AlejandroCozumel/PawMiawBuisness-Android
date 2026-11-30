@@ -128,6 +128,12 @@ private fun SvcHomeVisitsPage() {
     }
 }
 
+/** What the list depends on: the day (none: today), whose visits, the place. */
+private data class SvcHomeKey(val day: String?, val member: String?, val locationId: String?) {
+    /** The plain day (today, everyone): the one kept on the phone. */
+    val plain: Boolean get() = day == null && member == null
+}
+
 /** The page's state and actions (Swift `SvcHomeVisitsContent`'s `@State` and its private funcs). */
 @Stable
 private class SvcHomeVisitsModel(
@@ -142,6 +148,9 @@ private class SvcHomeVisitsModel(
     var dayKey by mutableStateOf<String?>(null)
     var member by mutableStateOf<String?>(null)
     var day by mutableStateOf<SvcHomeVisitsDay?>(null)
+    /** What `day` was read for: the one on screen. */
+    private var shownFor by mutableStateOf<SvcHomeKey?>(null)
+    private val answers = LatestAnswer<SvcHomeKey>()
     /** The time of the list shown from this phone's copy (no signal); null when it is live. */
     var cachedAt by mutableStateOf<String?>(null)
     var failed by mutableStateOf<String?>(null)
@@ -173,8 +182,11 @@ private class SvcHomeVisitsModel(
     val stamps: Boolean get() = day?.settings?.locationStamps ?: false
     val walkRoutes: Boolean get() = day?.settings?.walkRoutes ?: false
     val online: Boolean get() = SvcConnectivity.shared.online
-    /** The plain day (today, everyone): the one kept on the phone. */
-    val plain: Boolean get() = dayKey == null && member == null
+    private val askedFor: SvcHomeKey get() = SvcHomeKey(dayKey, member, workspace.locationId)
+
+    /** The day chosen, which the arrows count from; the one on screen stays there until it is read. */
+    val askedDay: String get() = dayKey ?: day?.let { SvcHomeRules.todayKey(it) } ?: ""
+    val shownDay: String get() = if (shownFor?.day == dayKey) askedDay else day?.date ?: ""
 
     /** The day's visits with this phone's unsent presses already shown on them. */
     val items: List<SvcHomeVisitItem> get() = outbox.apply(day?.items ?: emptyList())
@@ -199,25 +211,46 @@ private class SvcHomeVisitsModel(
     // MARK: Loading
 
     suspend fun load() {
+        val asked = askedFor
+        val reading = answers.start(asked)
         try {
-            val loaded: SvcHomeVisitsDay = API.get("/provider-home-visits/today", mapOf("locationId" to workspace.locationId, "day" to dayKey, "memberId" to member))
+            val loaded: SvcHomeVisitsDay = API.get("/provider-home-visits/today", mapOf("locationId" to asked.locationId, "day" to asked.day, "memberId" to asked.member))
+            if (!answers.takes(reading, askedFor)) return
             day = loaded
+            shownFor = asked
             cachedAt = null
             failed = null
             // Today's list as it last loaded is kept on this phone, for when the signal drops.
-            if (plain) SvcDayCache.save(loaded, clinicId = clinicId, userId = userId)
+            if (asked.plain) SvcDayCache.save(loaded, clinicId = clinicId, userId = userId, locationId = asked.locationId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!answers.stands(reading, askedFor)) return
             val offline = (e as? APIError)?.isOffline == true
-            if ((day == null || cachedAt != null) && offline && plain) {
-                val kept = SvcDayCache.read(clinicId = clinicId, userId = userId)
+            val shown = shownFor
+            val moving = shown != null && shown != asked
+            if ((day == null || cachedAt != null || moving) && offline && asked.plain) {
+                val kept = SvcDayCache.read(clinicId = clinicId, userId = userId, locationId = asked.locationId)
                 if (kept != null) {
                     day = kept.day
+                    shownFor = asked
                     cachedAt = SvcTime.clock(kept.savedAt, kept.day.timeZone)
                     failed = null
                     return
                 }
+            }
+            if (shown != null && shown != asked && shown.locationId == asked.locationId) {
+                // That day (or person) could not be read: back to the one on screen.
+                Toast.error(e)
+                dayKey = shown.day
+                member = shown.member
+                return
+            }
+            if (moving) {
+                // Another place's visits are never left under this one.
+                day = null
+                shownFor = null
+                cachedAt = null
             }
             if (day == null) {
                 failed = if (offline) errorText(e) + " " + L("Open this page with a connection before you head out.") else errorText(e)
@@ -430,10 +463,10 @@ private class SvcHomeVisitsModel(
             ?: open.filter { it.actions?.arrive == true }.minByOrNull { it.startsAt }
     }
 
-    /** "New visit": the kind this business does at home, on the day shown, for the person shown. */
+    /** "New visit": the kind this business does at home, on the day chosen, for the person chosen. */
     fun newVisit(): ProviderRoute {
         val person = member?.let { if (it == "unassigned") null else it }
-        return ProviderRoute.bookVisit(BookingPrefill(serviceId = SvcServices.pick(category = SvcBook.homeCategory(workspace)), day = day?.date ?: dayKey, memberId = person))
+        return ProviderRoute.bookVisit(BookingPrefill(serviceId = SvcServices.pick(category = SvcBook.homeCategory(workspace)), day = askedDay.nonEmpty, memberId = person))
     }
 
     /** Swift `pushed` / `sessionPushed`: a group session opens as a page of its own. */
@@ -557,6 +590,9 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
         }
     }
 
+    // The list and the bar under it move as one.
+    val glide = rememberDayGlide(shown = model.shownDay, asked = model.askedDay)
+
     @Composable
     fun TodayView() {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -565,7 +601,7 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
             if (day != null) {
                 val today = SvcHomeRules.todayKey(day)
                 val shown = model.items
-                SvcDaySwitcher(day = day.date, today = today) { next -> model.dayKey = if (next == today) null else next }
+                SvcDaySwitcher(day = model.askedDay, today = today) { next -> model.dayKey = if (next == today) null else next }
                 val people = if (model.seesAll) (day.people ?: emptyList()) else emptyList()
                 if (people.isNotEmpty() || model.member != null) PersonChips(day, people)
                 if ((day.settings?.locationStamps == true || day.settings?.walkRoutes == true) && day.viewer?.canAct == true && !model.noticeSeen) {
@@ -576,46 +612,48 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
                         actionTitle = L("Got it"),
                     ) { model.markNoticeSeen() }
                 }
-                if (shown.isEmpty()) {
-                    EmptyState(
-                        systemImage = "house",
-                        title = if (model.seesAll && model.member == null) L("No home visits this day") else L("No home visits for you this day"),
-                        message = L("Walks, drop-ins and home appointments show up here in the order you’ll make them."),
-                        actionTitle = if (model.canBook) L("New visit") else null,
-                        action = { model.push(model.newVisit()) },
-                        accent = Theme.aqua,
-                        panel = true,
-                    )
-                } else {
-                    val next = shown.firstOrNull { it.actions?.arrive == true }
-                    val pending = outbox.pending
-                    val refused = outbox.failed
-                    val handlers = model.handlers
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        shown.forEach { item ->
-                            key(item.id) {
-                                SvcVisitCard(
-                                    item = item, day = day, now = now, highlight = model.isToday && next?.id == item.id,
-                                    pressing = pending[item.id]?.holdsNextPress == true, handlers = handlers,
-                                    pending = pending[item.id], failed = refused.filter { it.itemId == item.id },
-                                    tracker = if (tracker.appointmentId != null && tracker.appointmentId == item.appointmentId) tracker else null,
-                                    lastPosition = model.lastPosition[item.id],
-                                )
+                DayGlide(glide, spacing = 16.dp) {
+                    if (shown.isEmpty()) {
+                        EmptyState(
+                            systemImage = "house",
+                            title = if (model.seesAll && model.member == null) L("No home visits this day") else L("No home visits for you this day"),
+                            message = L("Walks, drop-ins and home appointments show up here in the order you’ll make them."),
+                            actionTitle = if (model.canBook) L("New visit") else null,
+                            action = { model.push(model.newVisit()) },
+                            accent = Theme.aqua,
+                            panel = true,
+                        )
+                    } else {
+                        val next = shown.firstOrNull { it.actions?.arrive == true }
+                        val pending = outbox.pending
+                        val refused = outbox.failed
+                        val handlers = model.handlers
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            shown.forEach { item ->
+                                key(item.id) {
+                                    SvcVisitCard(
+                                        item = item, day = day, now = now, highlight = model.isToday && next?.id == item.id,
+                                        pressing = pending[item.id]?.holdsNextPress == true, handlers = handlers,
+                                        pending = pending[item.id], failed = refused.filter { it.itemId == item.id },
+                                        tracker = if (tracker.appointmentId != null && tracker.appointmentId == item.appointmentId) tracker else null,
+                                        lastPosition = model.lastPosition[item.id],
+                                    )
+                                }
                             }
                         }
+                        // The count sits under the list, as on Home.
+                        Text(
+                            LF("%d of %d done", shown.count { it.phase == "done" }, shown.size),
+                            style = Theme.text(14, FontWeight.Bold),
+                            color = Theme.inkSoft,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                    // The count sits under the list, as on Home.
-                    Text(
-                        LF("%d of %d done", shown.count { it.phase == "done" }, shown.size),
-                        style = Theme.text(14, FontWeight.Bold),
-                        color = Theme.inkSoft,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                // Below the list: the day's group walks and classes, which live on their own page.
-                if (workspace.offers(BusinessCategory.walker, BusinessCategory.trainer)) {
-                    SvcGroupSessionsPointer(dayKey = day.date, timeZone = day.timeZone, push = { model.pushSession(it) })
+                    // Below the list: the day's group walks and classes, which live on their own page.
+                    if (workspace.offers(BusinessCategory.walker, BusinessCategory.trainer)) {
+                        SvcGroupSessionsPointer(dayKey = day.date, timeZone = day.timeZone, push = { model.pushSession(it) })
+                    }
                 }
             } else if (model.failed != null) {
                 SvcLoadError(
@@ -667,10 +705,14 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
                     .onSizeChanged { barHeight = it.height },
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                SvcNextVisitBar(
-                    item = bar, timeZone = day.timeZone, pressing = outbox.pending[bar.id]?.holdsNextPress == true,
-                    onArrive = { model.arrive(bar) }, onFinish = { model.finish(bar) }, onOnMyWay = { model.onMyWay(bar) }, onOpenVisit = { model.open(bar) },
-                )
+                DayGlide(glide) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                        SvcNextVisitBar(
+                            item = bar, timeZone = day.timeZone, pressing = outbox.pending[bar.id]?.holdsNextPress == true,
+                            onArrive = { model.arrive(bar) }, onFinish = { model.finish(bar) }, onOnMyWay = { model.onMyWay(bar) }, onOpenVisit = { model.open(bar) },
+                        )
+                    }
+                }
             }
         }
     }

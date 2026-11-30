@@ -850,9 +850,10 @@ fun BoardStrip(
 }
 
 /**
- * A row of a board or list with a 3 pt edge in its state's colour (web `VisitRow` geometry):
- * an 84 pt time column (Fredoka 15.2 time, an 11.2 bold state word), then the rest, then an
- * optional chevron.
+ * A row of a board or list with a 3 pt edge in its state's colour. On a wide screen (web
+ * `VisitRow` geometry): an 84 pt time column (Fredoka 15.2 time, an 11.2 bold state word), then
+ * the rest, then an optional chevron. On a phone (owner, 29 Nov 2026): the time and the state on
+ * a line of their own, so everything under it starts at the edge. What it says: `EdgeRowBody`.
  */
 @Composable
 fun EdgeRow(
@@ -863,8 +864,9 @@ fun EdgeRow(
     showsChevron: Boolean = false,
     dimmed: Boolean = false,
     modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) {
+    val wide = LocalSizeClass.current == SizeClass.regular
     Row(
         modifier
             .fillMaxWidth()
@@ -873,19 +875,94 @@ fun EdgeRow(
                 drawContent()
                 drawRect(edge, size = Size(3.dp.toPx(), size.height))
             }
-            .padding(start = 13.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            .then(
+                if (wide) Modifier.padding(start = 13.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+                else Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+            ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (time != null || timeNote != null) {
-            Column(Modifier.width(84.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(time ?: "—", style = Theme.heading(15.2).monospacedDigit(), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (timeNote != null) {
-                    Text(timeNote, style = Theme.text(11.2, FontWeight.Bold), color = timeNoteColor ?: edge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val hasTime = time != null || timeNote != null
+        if (wide) {
+            if (hasTime) {
+                Column(Modifier.width(84.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(time ?: "—", style = Theme.heading(15.2).monospacedDigit(), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (timeNote != null) {
+                        Text(timeNote, style = Theme.text(11.2, FontWeight.Bold), color = timeNoteColor ?: edge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Box(Modifier.weight(1f)) { content() }
+        } else {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (hasTime) EdgeRowLine(time, timeNote, timeNoteColor ?: edge)
+                content()
+            }
+        }
+        if (showsChevron) Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
+    }
+}
+
+/** A phone's first line: the time at the left, the state as a pill at the right. */
+@Composable
+private fun EdgeRowLine(time: String?, note: String?, tone: Color) {
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (time != null) Text(time, style = Theme.heading(16).monospacedDigit(), color = Theme.inkStrong, maxLines = 1, softWrap = false)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            if (note != null) {
+                // The state's colour is the dot and the wash; the words stay readable on it.
+                Row(
+                    Modifier.background(Theme.wash(tone, 14.0), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(8.dp).background(tone, CircleShape))
+                    Text(
+                        note, Modifier.weight(1f, fill = false), style = Theme.text(12.5, FontWeight.Bold),
+                        color = if (tone == Theme.destructive) Theme.destructive else Theme.inkStrong,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
-        content()
-        if (showsChevron) Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
+    }
+}
+
+/**
+ * What an `EdgeRow` says. On a phone: the picture beside its two lines and nothing else, then
+ * the facts and the next step, each from the edge. On a wide screen: one line, the facts under
+ * the words and the step at the end. With no facts or no step, draw nothing in their place (not
+ * an empty `FlowLayout`): the gaps go between what is drawn.
+ */
+@Composable
+fun EdgeRowBody(
+    picture: @Composable () -> Unit,
+    words: @Composable () -> Unit,
+    facts: @Composable () -> Unit = {},
+    modifier: Modifier = Modifier,
+    step: @Composable () -> Unit = {},
+) {
+    if (LocalSizeClass.current == SizeClass.regular) {
+        Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            picture()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { words() }
+                facts()
+            }
+            step()
+        }
+    } else {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                picture()
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { words() }
+            }
+            facts()
+            step()
+        }
     }
 }

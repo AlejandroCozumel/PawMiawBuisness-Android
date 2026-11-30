@@ -1,5 +1,6 @@
 package com.pawmiaw.business.team
 
+import com.pawmiaw.business.places.PlacesTimeZones
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -81,6 +82,8 @@ class TeamSettingsModel {
     var openDays by mutableStateOf<Int?>(null)
     /** Every room the Rooms page lists (the hospital's too), for its line. */
     var roomCount by mutableStateOf<Int?>(null)
+    /** The server has the patient history setting (an older one doesn't). */
+    var hasPatientAccess by mutableStateOf(false)
     var loaded by mutableStateOf(false)
 
     suspend fun load(workspace: Workspace) {
@@ -129,6 +132,17 @@ class TeamSettingsModel {
             val rooms = runCatching { API.get<List<JsonElement>>("/provider-rooms", query = mapOf("locationId" to workspace.locationId)) }.getOrNull()
             roomCount = rooms?.size
         }
+        if (workspace.isOwnerOrAdmin) {
+            try {
+                API.get<TeamPatientAccess>(TeamPatientAccess.path)
+                hasPatientAccess = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Any other failure: the section itself says so, with Try again.
+                hasPatientAccess = (e as? APIError)?.status != 404
+            }
+        }
         loaded = true
     }
 
@@ -148,7 +162,7 @@ class TeamSettingsModel {
 
 private enum class TeamSettingsSection(val rawValue: String) {
     profile("profile"), contact("contact"), services("services"), regional("regional"), legal("legal"),
-    consents("consents"), ai("ai"), notifications("notifications"), history("history");
+    patients("patients"), consents("consents"), ai("ai"), notifications("notifications"), history("history");
 
     val id: String get() = rawValue
 
@@ -159,6 +173,7 @@ private enum class TeamSettingsSection(val rawValue: String) {
             services -> L("Services you offer")
             regional -> L("Region and money")
             legal -> L("Legal details")
+            patients -> L("Patient history")
             consents -> L("Consents")
             ai -> "Olfato AI"
             notifications -> L("Your notifications")
@@ -173,6 +188,7 @@ private enum class TeamSettingsSection(val rawValue: String) {
             services -> "tags"
             regional -> "earth"
             legal -> "landmark"
+            patients -> "file-heart"
             consents -> "file-pen-line"
             ai -> "olfato"
             notifications -> "bell"
@@ -214,7 +230,7 @@ private object TeamSettingsAccess {
         return plan?.let { LF("%1\$@ plan · %2\$@", it, status) } ?: status
     }
 
-    fun city(zone: String): String = zone.split("/").lastOrNull()?.replace("_", " ") ?: zone
+    fun city(zone: String): String = PlacesTimeZones.cityName(zone)
 }
 
 /**
@@ -407,6 +423,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
     val canEdit = workspace.can(Permission.workspaceEdit)
     val railUnsaved = railKey.value
+    val railMessage = LF("Your changes to %@ are not saved yet.", railUnsaved.joinToString(", "))
 
     /** Opens a section: pushed on a phone; beside the rail on an iPad, asking first when the open one has unsaved changes. */
     fun open(section: TeamSettingsSection) {
@@ -442,6 +459,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             NavRow(TeamSettingsSection.services, hint = LP(current.enabledCategories.size, "1 kind of care", "%d kinds of care"))
             NavRow(TeamSettingsSection.regional, hint = listOfNotNull(city, model.store?.currency).joinToString(" · "))
             NavRow(TeamSettingsSection.legal, hint = model.setup?.legal?.taxId.nonEmpty ?: L("What prints on your documents"))
+            if (workspace.isOwnerOrAdmin && model.hasPatientAccess) NavRow(TeamSettingsSection.patients, hint = L("Who sees it"))
             if (TeamSettingsAccess.canSeeConsents(workspace)) NavRow(TeamSettingsSection.consents, hint = L("What families sign"))
             if (TeamSettingsAccess.canOpenAi(workspace)) NavRow(TeamSettingsSection.ai, hint = L("A brief on each chart"))
             NavRow(TeamSettingsSection.notifications, hint = L("Just for you"))
@@ -513,6 +531,9 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             LoadingState()
         }
 
+        // Tablet: the section beside the rail is edited on this page, so leaving it asks too.
+        TeamLeaveGuard(dirty = wide && railUnsaved.isNotEmpty(), message = railMessage)
+
         TeamPushedPage(item = opened, onBack = { opened = null }) { section -> TeamSettingsSectionPage(section = section, model = model) }
         TeamPushedPage(item = openedArea, onBack = { openedArea = null }) { area -> TeamSettingsSectionScreen(section = area) }
 
@@ -520,7 +541,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             AppSheet(onDismissRequest = { pendingSection = null }) {
                 ConfirmSheet(
                     title = L("Leave without saving?"),
-                    message = LF("Your changes to %@ are not saved yet.", railUnsaved.joinToString(", ")),
+                    message = railMessage,
                     confirmTitle = L("Leave without saving"),
                     destructive = true,
                     cancelTitle = L("Keep editing"),
@@ -535,7 +556,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 /** One Settings section opened from another page (a staff member's online card → Services). */
 @Composable
 fun TeamSettingsSectionScreen(
-    /** "profile", "contact", "services", "regional", "legal", "consents", "ai", "notifications" or "history". */
+    /** "profile", "contact", "services", "regional", "legal", "patients", "consents", "ai", "notifications" or "history". */
     section: String,
     modifier: Modifier = Modifier,
 ) {
@@ -582,6 +603,7 @@ private fun TeamSettingsSectionBody(section: TeamSettingsSection, model: TeamSet
         }
         TeamSettingsSection.regional -> TeamRegionSection(model)
         TeamSettingsSection.legal -> TeamLegalSection(model)
+        TeamSettingsSection.patients -> if (workspace.isOwnerOrAdmin) TeamPatientAccessSection()
         TeamSettingsSection.consents -> TeamConsentTemplatesSection(model)
         TeamSettingsSection.ai -> TeamOlfatoSections()
         TeamSettingsSection.notifications -> TeamNotificationsSection()
@@ -602,6 +624,7 @@ private fun TeamSettingsSectionBody(section: TeamSettingsSection, model: TeamSet
                         AuditArea(key = "services", label = L("Services you offer"), actions = listOf("clinic.services.updated")),
                         AuditArea(key = "regional", label = L("Region and money"), actions = listOf("clinic.region.updated", "provider_store.settings.updated")),
                         AuditArea(key = "legal", label = L("Legal details"), actions = listOf("clinic.legal.updated")),
+                        AuditArea(key = "patients", label = L("Patient history"), actions = listOf("provider_patient_access.updated")),
                         AuditArea(key = "ai", label = "Olfato AI", actions = listOf("provider_patient_summary.settings.updated")),
                     ),
                     openArea = onOpenArea,

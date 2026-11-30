@@ -40,9 +40,26 @@ import java.time.temporal.TemporalAdjusters
 
 // MARK: - Sign
 
+/** "Sign this record?", asked wherever one tap signs: a signed record can only be corrected. */
+class SignatureAsk(val count: Int = 1, val sign: () -> Unit)
+
+/** The question itself, while there is something to ask (iOS `.asksToSign`). */
+@Composable
+fun AsksToSign(ask: SignatureAsk?, onDismiss: () -> Unit) {
+    if (ask == null) return
+    AppSheet(onDismissRequest = onDismiss) {
+        ConfirmSheet(
+            title = if (ask.count == 1) L("Sign this record?") else LF("Sign these %d records?", ask.count),
+            message = if (ask.count == 1) L("Your name goes on it as the person who signed. After that, it can only be corrected with a new signed version.")
+            else L("Your name goes on them as the person who signed. After that, they can only be corrected with new signed versions."),
+            confirmTitle = L("Sign"), accent = ModalAccent.aqua, icon = "badge-check", confirmIcon = "badge-check",
+        ) { ask.sign() }
+    }
+}
+
 /**
  * Signing where the record hasn't been read: one look at what the family is about
- * to receive before it goes. The record's own page signs in one tap.
+ * to receive before it goes. The record's own page only asks (`AsksToSign`).
  */
 @Composable
 fun RecordsSignSheet(record: RecordsRecord, onSigned: (() -> Unit)? = null, modifier: Modifier = Modifier) {

@@ -138,6 +138,8 @@ data class CashSale(
     val createdAt: String,
     val currency: String,
     val pricesIncludeTax: Boolean? = null,
+    /** Where it was sold (null with one location, or from an older server). */
+    val location: Place? = null,
     val providerClientId: String? = null,
     val providerClientPetId: String? = null,
     val walkIn: Boolean,
@@ -159,7 +161,10 @@ data class CashSale(
     val lines: List<CashSaleLine>,
     val payments: List<CashSalePayment>,
     val returns: List<CashSaleReturn>,
-)
+) {
+    @Serializable
+    data class Place(val id: String, val name: String, val phone: String? = null)
+}
 
 @Serializable
 data class CashSaleSummary(

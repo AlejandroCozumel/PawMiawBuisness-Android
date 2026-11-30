@@ -223,7 +223,8 @@ fun CashReceiptView(sale: CashSale, footer: String? = null, modifier: Modifier =
             ) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(workspace.current?.name ?: "", style = receiptType(Theme.heading(18)), textAlign = TextAlign.Center)
-                    workspace.current?.phone.nonEmpty?.let { Text(it, color = Theme.inkSoft) }
+                    sale.location?.let { Text(it.name, style = receiptType(Theme.text(14, FontWeight.SemiBold)), textAlign = TextAlign.Center) }
+                    (sale.location?.phone.nonEmpty ?: workspace.current?.phone.nonEmpty)?.let { Text(it, color = Theme.inkSoft) }
                     Text(sale.folio, style = receiptType(Theme.text(14, FontWeight.Bold)).tracking(0.35), modifier = Modifier.padding(top = 8.dp))
                     Text(CashDay.`when`(sale.createdAt), color = Theme.inkSoft)
                     if (sale.status == "canceled") {
@@ -261,7 +262,7 @@ fun CashReceiptView(sale: CashSale, footer: String? = null, modifier: Modifier =
                                 lots.forEach { lot ->
                                     ReceiptDetail(
                                         "${L("Lot")} ${lot.lotCode ?: "—"}" +
-                                            (lot.expiresOn?.let { " · ${L("exp.")} ${CashDay.short(it)}" } ?: "") +
+                                            (lot.expiresOn?.let { " · ${L("exp.")} ${DateText.date(it)}" } ?: "") +
                                             (if (lots.size > 1) " · ${lot.quantity ?: 0}" else ""),
                                     )
                                 }

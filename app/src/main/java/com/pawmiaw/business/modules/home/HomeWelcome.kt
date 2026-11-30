@@ -137,6 +137,7 @@ data class HomeWelcomeState(
         val expiresOn: String? = null,
         val status: String? = null,
         val verified: Boolean? = null,
+        val registryCheckedAt: String? = null,
     ) {
         @Serializable
         data class Label(val es: String? = null, val en: String? = null)
@@ -205,6 +206,7 @@ object HomeWelcomeText {
             "owner" -> return L("Owner")
             "admin" -> return L("Admin")
             "receptionist" -> return L("Front desk")
+            "care_staff" -> return L("Grooming, walking and care")
         }
         val clinic = categories.contains("vet") || categories.contains("emergency")
         if (clinic) return if (role == "vet") L("Vet") else L("Vet tech / assistant")
@@ -220,6 +222,7 @@ object HomeWelcomeText {
         val clinic = categories.contains("vet") || categories.contains("emergency")
         if (clinic && role == "vet") return if (country == "MX") L("e.g. Médico Veterinario Zootecnista") else L("e.g. DVM")
         if (clinic && role == "support_staff") return if (country == "US") L("e.g. Registered Veterinary Technician") else L("e.g. Vet assistant")
+        if (role == "care_staff") return L("e.g. Groomer or walker")
         if (categories.contains("groomer")) return L("e.g. Certified groomer")
         return L("e.g. Front desk")
     }
@@ -236,7 +239,13 @@ object HomeWelcomeText {
         }
         if (has("records.create")) lines.add("note.text" to (if (has("records.approve")) L("Write clinical notes and records") else L("Write notes for the vet to sign")))
         if (has("records.approve")) lines.add("signature" to L("Sign records, prescriptions and discharges"))
-        if (has("clients.view")) lines.add("pawprint.fill" to (if (has("clients.assign_anyone")) L("See every client and their pets") else L("See your clients and their pets")))
+        // Without records or anyone else's visits, stays or hospital: only the pets given to them.
+        val ownCare = listOf("records.view", "appointments.assign_anyone", "stays.view", "hospital.view", "clients.assign_anyone").none { has(it) }
+        if (has("clients.view")) lines.add("pawprint.fill" to when {
+            ownCare -> L("See the allergies, behaviour and care of the pets given to you")
+            has("clients.assign_anyone") -> L("See every client and their pets")
+            else -> L("See your clients and their pets")
+        })
         if (has("billing.record_payment")) lines.add("creditcard.fill" to (if (has("billing.apply_discount")) L("Charge visits, take payments and give discounts") else L("Charge visits and take payments")))
         if (has("sales.sell")) lines.add("bag.fill" to (if (has("sales.refund")) L("Sell at the counter and take returns") else L("Sell at the counter")))
         if (has("stays.care") || has("stays.manage")) lines.add("bed.double.fill" to (if (has("stays.manage")) L("Book stays and care for the pets staying in") else L("Care for the pets staying in")))
@@ -555,7 +564,8 @@ private fun HomeWelcomeDone(state: HomeWelcomeState, onClose: () -> Unit) {
                                 Glyph("clock", 14.dp, tint = Theme.inkSoft)
                             }
                         }
-                        Text(HomeWelcomeText.stepPromise(entry.id), Modifier.weight(1f), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
+                        val saved = if (entry.id == "profile" && entry.done == true) homeSavedProfile(state) else HomeWelcomeText.stepPromise(entry.id)
+                        Text(saved, Modifier.weight(1f), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
                         if (entry.done != true) Text(L("Later"), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
                     }
                 }
@@ -1141,5 +1151,17 @@ private fun <T> HomeWelcomeGrid(items: List<T>, minimum: Dp, spacing: Dp, cell: 
                 }
             }
         }
+    }
+}
+
+/** Only what they really added: the photo and the phone are optional. */
+private fun homeSavedProfile(state: HomeWelcomeState): String {
+    val photo = state.profile?.photoUrl.nonEmpty != null
+    val phone = state.profile?.phone.nonEmpty != null
+    return when {
+        photo && phone -> HomeWelcomeText.stepPromise("profile")
+        photo -> L("Your name and photo")
+        phone -> L("Your name and phone")
+        else -> L("Your name@welcome")
     }
 }

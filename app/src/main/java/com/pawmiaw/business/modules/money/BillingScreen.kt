@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
+import com.pawmiaw.business.team.LocalLeaveTeamEditor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -145,6 +146,7 @@ fun BillingScreen(modifier: Modifier = Modifier) {
     var billingLoading by remember { mutableStateOf(false) }
     var members by remember { mutableStateOf<Int?>(null) }
     var invitations by remember { mutableStateOf<Int?>(null) }
+    val leaveTeamEditor = LocalLeaveTeamEditor.current
     var switching by remember { mutableStateOf<String?>(null) }
 
     val current = workspace.current
@@ -212,12 +214,14 @@ fun BillingScreen(modifier: Modifier = Modifier) {
         openWeb = { openURL(APIConfig.webURL("provider/billing").toString()) },
         retry = { scope.launch { load() } },
         switchTo = { entry ->
-            switching = entry.clinicId
-            scope.launch {
-                try {
-                    workspace.choose(entry)
-                } finally {
-                    switching = null
+            leaveTeamEditor {
+                switching = entry.clinicId
+                workspace.launch {
+                    try {
+                        workspace.choose(entry)
+                    } finally {
+                        switching = null
+                    }
                 }
             }
         },

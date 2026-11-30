@@ -328,8 +328,8 @@ class HomeActions(private val scope: CoroutineScope) {
         route = ProviderRoute.bookVisit(BookingPrefill(day = day))
     }
 
-    fun walkIn(clientId: String? = null, petId: String? = null, notes: String? = null) {
-        route = ProviderRoute.bookVisit(BookingPrefill(clientId = clientId, petId = petId, notes = notes, walkIn = true))
+    fun walkIn(clientId: String? = null, petId: String? = null, notes: String? = null, visitId: String? = null) {
+        route = ProviderRoute.bookVisit(BookingPrefill(clientId = clientId, petId = petId, notes = notes, walkIn = true, visitId = visitId))
     }
 
     /** "Ya llegaron" on a family's "voy en camino": the warning leaves Home and the walk-in opens with what is known. */
@@ -637,7 +637,7 @@ class HomeActions(private val scope: CoroutineScope) {
     private fun walkInLater(a: SchedAppointment) {
         scope.launch {
             delay(450)
-            walkIn(clientId = a.providerClientId, petId = a.providerClientPetId)
+            walkIn(clientId = a.providerClientId, petId = a.providerClientPetId, visitId = a.id)
         }
     }
 }

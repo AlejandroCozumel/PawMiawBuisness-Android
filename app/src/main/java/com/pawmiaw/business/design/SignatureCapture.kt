@@ -181,7 +181,7 @@ object SignatureRules {
         val paint = android.graphics.Paint().apply {
             isAntiAlias = true
             style = android.graphics.Paint.Style.STROKE
-            strokeWidth = 3f
+            strokeWidth = SignaturePad.ink
             strokeCap = android.graphics.Paint.Cap.ROUND
             strokeJoin = android.graphics.Paint.Join.ROUND
             color = android.graphics.Color.rgb(27, 36, 51)

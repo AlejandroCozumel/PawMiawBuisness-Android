@@ -1,5 +1,11 @@
 package com.pawmiaw.business.schedule
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
+import com.pawmiaw.business.records.SignatureAsk
+import com.pawmiaw.business.records.AsksToSign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -510,22 +516,138 @@ fun SchedVisitNote(
     var baseInternal by remember { mutableStateOf("") }
     // One save at a time: a save still on its way is never overtaken by the next one.
     val saves = remember { Mutex() }
+    var askToSign by remember { mutableStateOf<SignatureAsk?>(null) }
+    var discardingAside by remember { mutableStateOf(false) }
+    // What this phone keeps until the server confirms it (SchedNoteDraft).
+    var kept by remember { mutableStateOf(SchedNoteDraft()) }
+    // Fixed when the page opens: the business or the person may change while a save is on its way.
+    val writer = remember { SessionStore.shared.user?.id }
+    val storageKey = remember { SchedNoteDraft.key(Workspace.shared.current?.clinicId, writer, appointment.id) }
+    var checkingKept by remember { mutableStateOf(true) }
+    val flushing = remember { booleanArrayOf(false) }
+    // Failed tries in a row: each waits longer than the last.
+    var failures by remember { mutableIntStateOf(0) }
+    val online = SvcConnectivity.shared.online
+    val clipboard = LocalClipboardManager.current
 
     val noteType = appointment.serviceCategory.let { category ->
         if (category != null && !listOf("vet", "emergency", "pharmacy").contains(category)) "note" else "vet_visit"
     }
     val note = records.filter { it.recordType == noteType }.sortedBy { it.createdAt ?: "" }.firstOrNull()
-    val signed = note?.isSigned == true
-    val editable = canWrite && (!signed || canSign)
+    // What the server last said: the page may not have been able to read its records.
+    var signedRecordId by remember { mutableStateOf<String?>(null) }
+    val signed = note?.isSigned == true || (recordId != null && signedRecordId == recordId)
+    // Read by saves that outlive this composition.
+    val readSigned by rememberUpdatedState(note?.isSigned == true)
+    fun isSigned() = readSigned || (recordId != null && signedRecordId == recordId)
+    val editable = canWrite && (!signed || canSign) && !checkingKept
     val linked = appointment.clientHouseholdId != null
     val empty = details.nonEmpty == null && summary.nonEmpty == null && internalNote.nonEmpty == null
     /** A signed note whose findings or summary changed here: saved only as a signed correction. */
-    val correctionPending = signed && (details.nonEmpty != baseDetails.nonEmpty || summary.nonEmpty != baseSummary.nonEmpty)
+    fun text() = SchedNoteText(details, summary, internalNote)
+    fun base() = SchedNoteText(baseDetails, baseSummary, baseInternal)
+    fun correctionWaits() = isSigned() && text().corrects(base())
+    val correctionPending = signed && text().corrects(base())
+
+    // MARK: On this phone
+
+    /** Nothing is written once the person has signed out, not even by a save still on its way. */
+    fun keep() = SchedNoteDraft.write(kept, SchedNoteDraft.keyOf(writer, SessionStore.shared.user?.id, storageKey))
+
+    fun keepText() {
+        kept = kept.copy(text = text(), recordId = recordId, revision = revision)
+        keep()
+    }
+
+    /** The server has exactly what is on screen: nothing waits here. */
+    fun confirmed() {
+        kept = kept.copy(text = null, sent = null)
+        keep()
+    }
+
+    /**
+     * The visit's note as the server has it now (null: none yet). Throws when it can't be read,
+     * so "no note" is never guessed.
+     */
+    suspend fun serverNote(): SchedRecord? {
+        val page: Page<SchedRecord> = API.get("/provider-records", mapOf("limit" to "100", "offset" to "0", "appointmentId" to appointment.id))
+        return page.items.filter { it.recordType == noteType }.minByOrNull { it.createdAt ?: "" }
+    }
+
+    fun words(record: SchedRecord?) = SchedNoteText(record?.details ?: "", record?.summary ?: "", record?.internalNote ?: "")
+
+    fun fit(server: SchedRecord?) = kept.fit(server?.id, server?.revision ?: 0, words(server))
+
+    /** The server's note becomes what the next save is measured against. */
+    fun rebase(server: SchedRecord?) {
+        recordId = server?.id
+        revision = server?.revision ?: 0
+        loadedFrom = server?.id
+        signedRecordId = server?.id.takeIf { server?.isSigned == true }
+        val base = words(server)
+        baseDetails = base.details
+        baseSummary = base.summary
+        baseInternal = base.internalNote
+    }
+
+    fun show(words: SchedNoteText) {
+        details = words.details
+        summary = words.summary
+        internalNote = words.internalNote
+    }
+
+    /** Kept to be copied; an earlier one it would replace stays above it. */
+    fun setAside(words: SchedNoteText) {
+        kept = kept.settingAside(words)
+        keep()
+    }
+
+    /** What an earlier visit to this page left unsaved comes back, unless the note moved on without it. */
+    suspend fun restore() {
+        if (!checkingKept) return
+        try {
+            val saved = SchedNoteDraft.read(SchedNoteDraft.keyOf(writer, SessionStore.shared.user?.id, storageKey)) ?: return
+            kept = saved
+            val waiting = saved.text ?: return
+            if (!canWrite) return
+            try {
+                val server = serverNote()
+                val fits = fit(server)
+                rebase(server)
+                when (fits) {
+                    SchedNoteDraft.Fit.saved -> {
+                        show(words(server))
+                        confirmed()
+                    }
+                    SchedNoteDraft.Fit.current -> {
+                        show(waiting)
+                        state = NoteSaveState.dirty
+                        edits += 1
+                    }
+                    SchedNoteDraft.Fit.changed -> {
+                        show(words(server))
+                        setAside(waiting)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // The server can't say what it has: the words show, and the retry finds out.
+                recordId = saved.recordId
+                revision = saved.revision
+                show(waiting)
+                state = NoteSaveState.error
+                failures += 1
+            }
+        } finally {
+            checkingKept = false
+        }
+    }
 
     /** Someone else's save (or a refresh) replaces the text only when nothing here is unsaved. */
     fun adopt() {
         val current = note ?: return
-        if (state == NoteSaveState.dirty || state == NoteSaveState.saving) return
+        if (state != NoteSaveState.idle && state != NoteSaveState.saved) return
         if (current.id == recordId && (current.revision ?: 0) <= revision && loadedFrom != null) return
         recordId = current.id
         revision = current.revision ?: 0
@@ -538,61 +660,147 @@ fun SchedVisitNote(
         loadedFrom = current.id
     }
 
-    suspend fun save() = saves.withLock {
+    fun finishSave(sent: SchedNoteText) {
+        failures = 0
+        savedAt = Instant.now()
+        if (state == NoteSaveState.saving) state = NoteSaveState.saved
+        if (text() == sent) confirmed() else keepText()
+    }
+
+    /** Never in someone else's name: whoever wrote it may sign out while a save is on its way. */
+    fun isWriter() = writer != null && SessionStore.shared.user?.id == writer
+
+    /** Saves what is on screen; false when it didn't get there. */
+    suspend fun save(): Boolean = saves.withLock {
+        if (!isWriter()) return@withLock false
         state = NoteSaveState.saving
+        val sending = text()
         try {
+            // No note here yet, or a save whose answer never came: find out first, so a visit
+            // never gets a second note and our own save is never taken for someone else's.
+            if (recordId == null || failures > 0) {
+                val server = serverNote()
+                if (!isWriter()) return@withLock false
+                val fits = kept.copy(text = sending, recordId = recordId, revision = revision)
+                    .fit(server?.id, server?.revision ?: 0, words(server))
+                when (fits) {
+                    SchedNoteDraft.Fit.saved -> {
+                        rebase(server)
+                        finishSave(sending)
+                        onChanged()
+                        return@withLock true
+                    }
+                    SchedNoteDraft.Fit.current -> rebase(server)
+                    SchedNoteDraft.Fit.changed -> {
+                        keepText()
+                        state = NoteSaveState.conflict
+                        return@withLock false
+                    }
+                }
+            }
+            // Signed (perhaps before this page could read it): a change to its findings or summary
+            // waits for "Save and sign the correction". Saving only the staff-only note here would
+            // count the correction as saved and drop it from the phone.
+            if (isSigned() && sending.corrects(base())) {
+                keepText()
+                state = NoteSaveState.dirty
+                failures = 0
+                onChanged()
+                return@withLock false
+            }
+            // What goes is `sending`; what stays on the phone is what is on screen, with anything
+            // typed while the server was being asked.
+            kept = kept.copy(text = text(), recordId = recordId, revision = revision, sent = sending)
+            keep()
             val id = recordId
-            if (id != null && signed) {
+            if (id != null && isSigned()) {
                 // Signed: only the staff-only note saves on its own (no correction, nothing to sign).
                 val saved: SchedRecord = SchedAPI.send(
                     "PATCH", "/provider-records/$id",
-                    mapOf("internalNote" to internalNote.nonEmpty, "expectedRevision" to revision),
+                    mapOf("internalNote" to sending.internalNote.nonEmpty, "expectedRevision" to revision),
                 )
                 revision = saved.revision ?: (revision + 1)
-                baseInternal = internalNote
-            } else if (id != null) {
-                val saved: SchedRecord = SchedAPI.send(
-                    "PATCH", "/provider-records/$id",
-                    mapOf("details" to details.nonEmpty, "summary" to summary.nonEmpty, "internalNote" to internalNote.nonEmpty, "expectedRevision" to revision),
-                )
-                revision = saved.revision ?: (revision + 1)
-                baseDetails = details
-                baseSummary = summary
-                baseInternal = internalNote
+                baseInternal = sending.internalNote
             } else {
-                val created: SchedRecord = SchedAPI.send(
-                    "POST", "/provider-records",
-                    mapOf(
-                        "appointmentId" to appointment.id,
-                        "providerClientId" to appointment.providerClientId,
-                        "providerClientPetId" to appointment.providerClientPetId,
-                        "recordType" to noteType,
-                        "title" to appointment.serviceLabel,
-                        "details" to details.nonEmpty,
-                        "summary" to summary.nonEmpty,
-                        "internalNote" to internalNote.nonEmpty,
-                        "eventAt" to appointment.startsAt,
-                        "draft" to true,
-                    ),
-                )
-                recordId = created.id
-                revision = created.revision ?: 0
-                loadedFrom = created.id
-                baseDetails = details
-                baseSummary = summary
-                baseInternal = internalNote
+                if (id != null) {
+                    val saved: SchedRecord = SchedAPI.send(
+                        "PATCH", "/provider-records/$id",
+                        mapOf("details" to sending.details.nonEmpty, "summary" to sending.summary.nonEmpty, "internalNote" to sending.internalNote.nonEmpty, "expectedRevision" to revision),
+                    )
+                    revision = saved.revision ?: (revision + 1)
+                } else {
+                    val created: SchedRecord = SchedAPI.send(
+                        "POST", "/provider-records",
+                        mapOf(
+                            "appointmentId" to appointment.id,
+                            "providerClientId" to appointment.providerClientId,
+                            "providerClientPetId" to appointment.providerClientPetId,
+                            "recordType" to noteType,
+                            "title" to appointment.serviceLabel,
+                            "details" to sending.details.nonEmpty,
+                            "summary" to sending.summary.nonEmpty,
+                            "internalNote" to sending.internalNote.nonEmpty,
+                            "eventAt" to appointment.startsAt,
+                            "draft" to true,
+                        ),
+                    )
+                    recordId = created.id
+                    revision = created.revision ?: 0
+                    loadedFrom = created.id
+                }
+                baseDetails = sending.details
+                baseSummary = sending.summary
+                baseInternal = sending.internalNote
             }
-            if (state == NoteSaveState.saving) state = NoteSaveState.saved
-            savedAt = Instant.now()
+            finishSave(sending)
+            onChanged()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            keepText()
+            if ((e as? SchedFailure)?.code == "record_changed") {
+                state = NoteSaveState.conflict
+                return@withLock false
+            }
+            state = NoteSaveState.error
+            // Said once, not at every try. A refusal would be refused again: it waits for a change.
+            if (failures == 0) schedToast(e)
+            val status = (e as? SchedFailure)?.api?.status ?: (e as? APIError)?.status ?: 0
+            failures = if (status in 400..499 && status != 408 && status != 429) 0 else failures + 1
+            false
+        }
+    }
+
+    /** One save at a time; what is typed meanwhile goes in the next one. */
+    suspend fun flush() {
+        if (flushing[0] || state == NoteSaveState.conflict) return
+        flushing[0] = true
+        try {
+            while (save() && state == NoteSaveState.dirty && !correctionWaits()) Unit
+        } finally {
+            flushing[0] = false
+        }
+    }
+
+    /** On its own scope, so leaving the page never cancels a save on its way. */
+    fun flushSoon() {
+        SchedNoteDraft.saves.launch { flush() }
+    }
+
+    suspend fun showTheirs() {
+        try {
+            val server = serverNote()
+            // Only words the note doesn't have: a correction may have arrived with its answer lost.
+            if (text().same(words(server))) confirmed() else setAside(text())
+            rebase(server)
+            show(words(server))
+            state = NoteSaveState.idle
+            failures = 0
             onChanged()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            if ((e as? SchedFailure)?.code == "record_changed") {
-                state = NoteSaveState.conflict
-                return@withLock
-            }
-            state = NoteSaveState.error
             schedToast(e)
         }
     }
@@ -607,16 +815,17 @@ fun SchedVisitNote(
         saves.withLock {
             state = NoteSaveState.saving
             try {
-                val fields = mapOf("details" to details.nonEmpty, "summary" to summary.nonEmpty, "internalNote" to internalNote.nonEmpty)
+                val sent = text()
+                val fields = mapOf("details" to sent.details.nonEmpty, "summary" to sent.summary.nonEmpty, "internalNote" to sent.internalNote.nonEmpty)
                 val saved: SchedRecord = SchedAPI.send("PATCH", "/provider-records/$id", RecordsCorrection.patchBody(fields, revision = revision, signed = true))
                 revision = saved.revision ?: (revision + 1)
-                details = saved.details ?: details
-                summary = saved.summary ?: summary
-                baseDetails = details
-                baseSummary = summary
-                baseInternal = internalNote
+                // What was signed is the new baseline; anything typed while it saved stays a change.
+                baseDetails = sent.details
+                baseSummary = sent.summary
+                baseInternal = sent.internalNote
                 if (state == NoteSaveState.saving) state = NoteSaveState.saved
                 savedAt = Instant.now()
+                if (text() == sent) confirmed() else keepText()
                 Toast.show(saved.signedVersion?.let { LF("Correction signed: version %d.", it) } ?: L("Correction signed."))
                 announceDataChanged()
                 onChanged()
@@ -640,10 +849,16 @@ fun SchedVisitNote(
         summary = baseSummary
         internalNote = baseInternal
         state = NoteSaveState.saved
+        confirmed()
     }
 
     suspend fun signNow() {
-        if (state == NoteSaveState.dirty || (recordId == null && !empty)) save()
+        if (state == NoteSaveState.dirty || state == NoteSaveState.error || (recordId == null && !text().isEmpty)) flush()
+        // Never signed with other words than the ones on screen.
+        if (state != NoteSaveState.idle && state != NoteSaveState.saved) {
+            if (state != NoteSaveState.conflict) Toast.error(L("The note isn’t saved yet, so it can’t be signed. Try again in a moment."))
+            return
+        }
         val id = recordId
         if (id == null) {
             Toast.error(L("Write the note before signing it."))
@@ -668,18 +883,40 @@ fun SchedVisitNote(
     fun field(get: () -> String, set: (String) -> Unit) = stateOf(get) { value ->
         if (value != get()) {
             set(value)
-            state = NoteSaveState.dirty
+            // A conflict waits for the person: typing on never saves over someone else's text.
+            if (state != NoteSaveState.conflict) state = NoteSaveState.dirty
+            keepText()
             edits += 1
         }
     }
 
     LaunchedEffect(note?.revision) { adopt() }
+    LaunchedEffect(Unit) { restore() }
     LaunchedEffect(edits) {
         // A correction to a signed note waits for its button: it is signed, never saved on its own.
         if (state != NoteSaveState.dirty || correctionPending) return@LaunchedEffect
         delay(1200)
-        if (state != NoteSaveState.dirty || correctionPending) return@LaunchedEffect
-        scope.launch { save() }
+        if (state != NoteSaveState.dirty || correctionWaits()) return@LaunchedEffect
+        flushSoon()
+    }
+    // A save that failed is tried again on its own: 5, 10, 20… up to 60 seconds later, and at
+    // once when the signal is back.
+    LaunchedEffect(failures) {
+        if (failures == 0 || state != NoteSaveState.error) return@LaunchedEffect
+        delay(minOf(60_000L, 5_000L shl (minOf(failures, 5) - 1)))
+        if (state == NoteSaveState.error) flushSoon()
+    }
+    LaunchedEffect(online) { if (online && state == NoteSaveState.error && failures > 0) flushSoon() }
+    val leave by rememberUpdatedState { if (state == NoteSaveState.dirty && !correctionWaits()) flushSoon() }
+    DisposableEffect(Unit) { onDispose { leave() } }
+    AsksToSign(askToSign) { askToSign = null }
+    if (discardingAside) {
+        AppSheet(onDismissRequest = { discardingAside = false }) {
+            ConfirmSheet(title = L("Discard this text?"), message = L("It is only on this phone. It can’t be recovered."), confirmTitle = L("Discard"), destructive = true) {
+                kept = kept.copy(aside = null)
+                keep()
+            }
+        }
     }
 
     val badge = when (state) {
@@ -694,7 +931,7 @@ fun SchedVisitNote(
     val footer = when (state) {
         NoteSaveState.saving -> L("Saving…")
         NoteSaveState.dirty -> L("Saving in a moment…")
-        NoteSaveState.error -> L("Not saved. It tries again as you type.")
+        NoteSaveState.error -> if (failures > 0) L("Not saved yet. Your text is kept on this phone and it tries again on its own.") else L("Not saved. Your text is kept on this phone.")
         else -> if (!(note != null || state == NoteSaveState.saved)) L("It saves on its own as you write: there is no save button.")
             else {
                 val time = DateText.time(savedAt ?: DateText.parse(note?.updatedAt) ?: Instant.now())
@@ -709,22 +946,37 @@ fun SchedVisitNote(
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (canSign && !signed && canWrite) {
                 PMButton(L("Sign"), systemImage = "badge-check", size = ButtonSize.compact, isWorking = signing, enabled = !empty) {
-                    scope.launch { signNow() }
+                    askToSign = SignatureAsk { scope.launch { signNow() } }
                 }
             }
             if (state == NoteSaveState.conflict) {
                 NoticeCard(
                     tone = NoticeCard.Tone.warning,
-                    title = L("Someone else saved this note. Reload to see their version — your last changes here were not saved."),
-                    actionTitle = L("Reload"),
+                    title = L("Someone else changed this note, so your text wasn’t saved."),
+                    message = L("Open their version. Your text stays on this phone so you can copy it."),
+                    actionTitle = L("See their version"),
                 ) {
-                    scope.launch {
-                        recordId = null
-                        loadedFrom = null
-                        state = NoteSaveState.idle
-                        onChanged()
-                    }
+                    scope.launch { showTheirs() }
                 }
+            }
+            kept.aside?.let { aside ->
+                NoticeCard(
+                    tone = NoticeCard.Tone.warning,
+                    title = L("There is text from this phone that isn’t in the note."),
+                    icon = "clipboard-list",
+                    content = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(aside.joined, style = Theme.text(14), color = Theme.inkStrong, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PMButton(L("Copy"), systemImage = "copy", variant = ButtonVariant.outline, size = ButtonSize.slim) {
+                                    clipboard.setText(AnnotatedString(aside.joined))
+                                    Toast.show(L("Copied."))
+                                }
+                                PMButton(L("Discard"), systemImage = "trash-2", variant = ButtonVariant.outline, size = ButtonSize.slim) { discardingAside = true }
+                            }
+                        }
+                    },
+                )
             }
             if (signed && editable) {
                 Text(L("Signed — to change it, save and sign the correction. The staff-only note saves on its own."), style = Theme.captionFont, color = Theme.inkSoft)
@@ -803,6 +1055,8 @@ fun SchedVisitRecords(
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     var signing by remember { mutableStateOf<String?>(null) }
+    var askToSign by remember { mutableStateOf<SignatureAsk?>(null) }
+    AsksToSign(askToSign) { askToSign = null }
 
     fun sign(record: SchedRecord) {
         signing = record.id
@@ -851,7 +1105,7 @@ fun SchedVisitRecords(
                     Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
                 }
                 if (record.isDraft && canSign) {
-                    PMButton(L("Sign"), variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = signing == record.id) { sign(record) }
+                    PMButton(L("Sign"), variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = signing == record.id) { askToSign = SignatureAsk { sign(record) } }
                 }
             }
         }
@@ -905,7 +1159,10 @@ fun SchedVisitBillCard(
                 StitchedDivider()
                 if ((invoice.discountAmount ?: 0) > 0) FactRow(label = L("Discount"), value = "−" + Money.format(invoice.discountAmount, currency))
                 if ((invoice.taxAmount ?: 0) > 0) FactRow(label = L("Tax"), value = Money.format(invoice.taxAmount, currency))
-                FactRow(label = L("Total"), value = Money.format(invoice.totalAmount, currency))
+                FactRow(
+                    label = L("Total"),
+                    value = if (invoice.totalAmount == 0 && (invoice.lineItems ?: emptyList()).any { it.needsPrice }) L("Needs a price") else Money.format(invoice.totalAmount, currency),
+                )
                 if ((invoice.amountPaid ?: 0) > 0) FactRow(label = L("Paid"), value = Money.format(invoice.amountPaid, currency))
                 if ((invoice.forgivenAmount ?: 0) > 0) FactRow(label = L("Forgiven@amount"), value = "−" + Money.format(invoice.forgivenAmount, currency))
                 if (invoice.status != "draft") FactRow(label = L("Balance"), value = Money.format(invoice.balanceDueAmount, currency))

@@ -525,27 +525,31 @@ class SvcOutbox private constructor(private val key: String?) {
 data class SvcCachedDay(
     val savedAt: String,
     val day: SvcHomeVisitsDay,
-)
+    /** The place it is of ("" for all of them); none in a copy kept before this was. */
+    val place: String? = null,
+) {
+    fun isOf(locationId: String?): Boolean = place == null || place == (locationId ?: "")
+}
 
 object SvcDayCache {
     private fun key(clinicId: String, userId: String): String = "day.v1.$clinicId.$userId"
 
     /** Only today is kept, and only the list as the server sent it (it carries no access values). */
-    fun save(day: SvcHomeVisitsDay, clinicId: String?, userId: String?) {
+    fun save(day: SvcHomeVisitsDay, clinicId: String?, userId: String?, locationId: String?) {
         if (day.isToday != true || clinicId == null || userId == null) return
         val data = runCatching {
-            API.json.encodeToString(SvcCachedDay.serializer(), SvcCachedDay(savedAt = DateText.iso(Instant.now()), day = day)).toByteArray()
+            API.json.encodeToString(SvcCachedDay.serializer(), SvcCachedDay(savedAt = DateText.iso(Instant.now()), day = day, place = locationId ?: "")).toByteArray()
         }.getOrNull()
         SvcDeviceStore.write(key(clinicId, userId), data)
     }
 
-    /** A kept day is shown only while it is still its day. */
-    fun read(clinicId: String?, userId: String?): SvcCachedDay? {
+    /** A kept day is shown only while it is still its day, and at its place. */
+    fun read(clinicId: String?, userId: String?, locationId: String?): SvcCachedDay? {
         if (clinicId == null || userId == null) return null
         val data = SvcDeviceStore.read(key(clinicId, userId)) ?: return null
         val kept = runCatching { API.json.decodeFromString(SvcCachedDay.serializer(), data.toString(Charsets.UTF_8)) }.getOrNull() ?: return null
         val today = DateText.dayKey(Instant.now(), SvcTime.zone(kept.day.timeZone))
-        return if (kept.day.date == today) kept else null
+        return if (kept.day.date == today && kept.isOf(locationId)) kept else null
     }
 }
 

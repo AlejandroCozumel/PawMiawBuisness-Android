@@ -1234,14 +1234,10 @@ fun StaysPlainMoney(
     form: FormState? = null,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember { mutableStateOf("") }
-    val error = key?.let { form?.error(it) }
-    LaunchedEffect(Unit) { if (text.isEmpty()) cents.value?.let { text = Money.input(it) } }
-    StaysOnChange(cents.value) { value -> if (Money.parse(text) != value) text = Money.input(value) }
-    StaysOnChange(text) { value ->
-        cents.value = Money.parse(value)
-        if (key != null) form?.clear(key)
-    }
+    val words = remember { mutableStateOf("") }
+    var text by words
+    val box = readsAmount(words, into = cents) { if (key != null) form?.clear(key) }
+    val error = if (box.unreadable) Money.unreadableMessage else key?.let { form?.error(it) }
     Column(modifier.formScrollTarget(key ?: "money", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(
@@ -1251,7 +1247,7 @@ fun StaysPlainMoney(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 cursorBrush = SolidColor(Theme.inkStrong),
-                modifier = Modifier.weight(1f).fieldChrome(invalid = error != null),
+                modifier = Modifier.weight(1f).fieldChrome(invalid = error != null).then(box.focus),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (text.isEmpty()) Text(prompt, style = Theme.bodyFont, color = Theme.inkSoft)

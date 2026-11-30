@@ -84,7 +84,8 @@ fun OnboardPlansScreen(
         try {
             // Stripe first, so a plan just paid there opens without waiting for its webhook.
             if (workspace != null) PlanAccess.askStripe()
-            store.load()
+            // The plans stay open when it fails, so it says why here.
+            store.load(showLoading = false)?.let { Toast.error(it) }
             val current = store.current
             if (onClose != null && current != null && !PlanAccess.of(current).locked) onClose()
         } finally {

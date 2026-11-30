@@ -22,8 +22,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +36,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.pawmiaw.business.*
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 
@@ -47,8 +44,7 @@ import java.time.LocalDate
 //
 //  Home's own arrangements of the kit's parts: a section of the board that
 //  folds and remembers it (web `HomeStrip`, over the kit's `BoardStrip`), its
-//  "Ver todo" line, a plain disc, the day keys, and ‹ Hoy › (the kit's
-//  `DayStepper` with Home's wash away from today).
+//  "Ver todo" line, a plain disc and the day keys.
 //
 //  Android only, at the end: `HomeFullScreenCover` (`.fullScreenCover`) and `HomeSpinner`
 //  (`ProgressView()`).
@@ -156,27 +152,6 @@ object HomeDayKey {
         if (day == shift(today, -1)) return L("Yesterday")
         return null
     }
-}
-
-/**
- * ‹ Hoy › on Home (web `HomeDaySwitcher`): the kit's `DayStepper`, a day back, a day ahead; on
- * another day the middle says which ("Vie 3 oct") on a blue wash and takes you back to today.
- */
-@Composable
-fun homeDayStepper(date: String, today: String, onChange: (String?) -> Unit, modifier: Modifier = Modifier) {
-    fun go(days: Int) {
-        val next = HomeDayKey.shift(date, days)
-        onChange(if (next == today) null else next)
-    }
-    DayStepper(
-        isToday = date == today,
-        todayTitle = if (date == today) L("Today") else HomeDayKey.short(date),
-        washesAway = true,
-        modifier = modifier,
-        previous = { go(-1) },
-        today = { onChange(null) },
-        next = { go(1) },
-    )
 }
 
 // MARK: - Android: a cover and a spinner

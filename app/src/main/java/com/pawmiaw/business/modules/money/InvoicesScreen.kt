@@ -465,9 +465,15 @@ sealed class CashBillAction {
 }
 
 @Composable
-fun InvoicesScreen(modifier: Modifier = Modifier) {
+fun InvoicesScreen(opensOnCharging: Boolean = false, chargingLocationId: String? = null, modifier: Modifier = Modifier) {
     val workspace = Workspace.shared
-    val model = remember { CashInvoicesModel() }
+    val model = remember {
+        CashInvoicesModel().apply {
+            charging = opensOnCharging
+            openedOnQueue = opensOnCharging
+        }
+    }
+    var preparingLocation by remember { mutableStateOf(chargingLocationId != null) }
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
@@ -586,9 +592,16 @@ fun InvoicesScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    providerPage(L("Invoices"), root = true, modifier = modifier) {
+    LaunchedEffect(Unit) {
+        if (preparingLocation) workspace.locationChange(ProviderRoute.invoicesToCharge(chargingLocationId))?.let { workspace.setLocation(it) }
+        preparingLocation = false
+    }
+
+    providerPage(L("Invoices"), root = !opensOnCharging, modifier = modifier) {
         if (level < MoneyLevel.frontDesk) {
             PageScroll { NoAccessState(message = L("Ask the workspace owner to give you front desk money or business finances.")) }
+        } else if (preparingLocation) {
+            PageScroll { LoadingState() }
         } else {
             ReloadsOnScope { reload() }
             Debounced(model.search.value) { model.pager.reload() }

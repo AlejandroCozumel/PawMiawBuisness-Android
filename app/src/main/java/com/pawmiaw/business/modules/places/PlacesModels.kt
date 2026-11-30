@@ -579,6 +579,20 @@ object PlacesLocationRules {
         return if (blockers(stats).isEmpty()) null else PlacesArchiveRefusal.inUse
     }
 
+    /**
+     * A location's name without the words every location starts with ("Sucursal Centro" beside
+     * "Sucursal Norte" → "Centro"); whole when there are none, or nothing would be left.
+     */
+    fun distinctName(name: String, names: List<String>): String {
+        fun words(text: String) = text.split(" ").filter { it.isNotEmpty() }
+        val all = names.map { words(it) }
+        val first = all.firstOrNull() ?: return name
+        if (all.size < 2) return name
+        var shared = 0
+        while (shared < first.size && all.all { it.size > shared + 1 && it[shared].lowercase() == first[shared].lowercase() }) shared += 1
+        return words(name).drop(shared).joinToString(" ").ifEmpty { name }
+    }
+
     /** "Mexico City" from "America/Mexico_City". */
     fun city(zone: String): String =
         (zone.split("/").filter { it.isNotEmpty() }.lastOrNull() ?: zone).replace("_", " ")

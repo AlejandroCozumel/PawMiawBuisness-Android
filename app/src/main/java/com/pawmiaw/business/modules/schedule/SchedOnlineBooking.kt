@@ -532,23 +532,48 @@ fun SchedFreeTimePicker(
     val today = SchedDay.today
     var day by remember { mutableStateOf(SchedDay.today) }
     var load by remember { mutableStateOf<SchedLoad?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    /** The day on screen: the one `load` (or, when it could not be read, the error) is of. Only its times are ever shown. */
+    var loadedDay by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val answers = remember { LatestAnswer<Pair<String, String?>>() }
     var people by remember { mutableStateOf<List<SchedMember>>(emptyList()) }
     var prepared by remember { mutableStateOf(false) }
 
-    LaunchedEffect(day) {
-        loading = true
+    /** A time chosen is one of the day chosen. */
+    fun go(next: String) {
+        if (next == day) return
+        day = next
+        value.value = null
+    }
+
+    suspend fun loadDay() {
+        fun key() = day to (target.locationId ?: Workspace.shared.locationId)
+        val asked = key()
+        val reading = answers.start(asked)
+        // Tried again: no longer failed.
+        if (loadedDay == asked.first) error = null
         try {
-            load = schedTry { SchedData.load(day = day, locationId = target.locationId ?: Workspace.shared.locationId) }
-        } finally {
-            loading = false
+            val loaded = SchedData.load(day = asked.first, locationId = asked.second)
+            if (!answers.takes(reading, key())) return
+            load = loaded
+            error = null
+            loadedDay = asked.first
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            if (!answers.stands(reading, key())) return
+            load = null
+            error = errorText(failure)
+            loadedDay = asked.first
         }
     }
+
+    LaunchedEffect(day, target.locationId ?: Workspace.shared.locationId) { loadDay() }
     LaunchedEffect(Unit) {
         if (prepared) return@LaunchedEffect
         prepared = true
         val asked = SchedDay.key(target.startsAt)
-        if (asked != null && asked > today) day = asked
+        if (asked != null && asked > today) go(asked)
         if (canChooseMember) {
             val everyone = SchedData.members()
             people = everyone.filter { it.takesVisits && it.worksAt(target.locationId) }
@@ -575,16 +600,16 @@ fun SchedFreeTimePicker(
                     modifier = Modifier.alpha(if (day <= today) 0.4f else 1f).padding(bottom = 6.dp),
                 ) {
                     val previous = SchedDay.addDays(day, -1)
-                    if (previous >= today) day = previous
+                    if (previous >= today) go(previous)
                 }
                 DayField(
                     label = L("Day"),
-                    day = stateOf({ day }, { day = maxOf(today, it) }),
+                    day = stateOf({ day }, { go(maxOf(today, it)) }),
                     min = today,
                     modifier = Modifier.weight(1f),
                 )
                 IconCircleButton(systemImage = "chevron-right", label = L("Next day"), tint = Theme.blue, modifier = Modifier.padding(bottom = 6.dp)) {
-                    day = SchedDay.addDays(day, 1)
+                    go(SchedDay.addDays(day, 1))
                 }
             }
             if (canChooseMember && people.isNotEmpty()) {
@@ -599,27 +624,33 @@ fun SchedFreeTimePicker(
                 style = Theme.text(12, FontWeight.Bold).tracking(1.44),
                 color = Theme.inkSoft,
             )
-            val current = load
-            if (loading && current == null) {
-                SchedProgressView(Modifier.padding(vertical = 12.dp))
-            } else if (current != null) {
-                val result = schedFreeSlots(current, day, today, target, memberId.value)
-                if (result.list.isEmpty()) {
-                    Text(
-                        if (result.closed) (result.closureLabel?.let { LF("Closed that day: %@.", it) } ?: L("Closed that day."))
-                        else if (result.off) L("That person is off that day.") else L("No free time left that day. Try the next one."),
-                        style = Theme.text(14),
-                        color = Theme.inkSoft,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Theme.surfaceMuted, shape)
-                            .padding(12.dp),
-                    )
+            DayGlide(rememberDayGlide(shown = loadedDay ?: day, asked = day)) {
+                val current = load
+                val shownDay = loadedDay
+                val failed = error
+                if (failed != null) {
+                    ErrorState(message = failed) { loadDay() }
+                } else if (current == null || shownDay == null) {
+                    SchedProgressView(Modifier.padding(vertical = 12.dp))
                 } else {
-                    SchedAdaptiveGrid(result.list, minimum = 96.dp, spacing = 8.dp) { slot ->
-                        FilterChip(title = SchedDay.timeLabel(slot.first), isSelected = value.value == slot.second) {
-                            value.value = slot.second
-                            form.clear("startsAt")
+                    val result = schedFreeSlots(current, shownDay, today, target, memberId.value)
+                    if (result.list.isEmpty()) {
+                        Text(
+                            if (result.closed) (result.closureLabel?.let { LF("Closed that day: %@.", it) } ?: L("Closed that day."))
+                            else if (result.off) L("That person is off that day.") else L("No free time left that day. Try the next one."),
+                            style = Theme.text(14),
+                            color = Theme.inkSoft,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Theme.surfaceMuted, shape)
+                                .padding(12.dp),
+                        )
+                    } else {
+                        SchedAdaptiveGrid(result.list, minimum = 96.dp, spacing = 8.dp) { slot ->
+                            FilterChip(title = SchedDay.timeLabel(slot.first), isSelected = value.value == slot.second) {
+                                value.value = slot.second
+                                form.clear("startsAt")
+                            }
                         }
                     }
                 }

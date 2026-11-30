@@ -428,7 +428,8 @@ private fun StaysRoomSheet(
                     API.patch("/provider-stays/units/${unit.id}", body = values)
                 } else {
                     values["sortOrder"] = nextSortOrder
-                    values["locationId"] = workspace.locationId
+                    // One location: none to choose, so the key is left out (in Kotlin a null would be sent).
+                    workspace.locationId?.let { values["locationId"] = it }
                     API.post("/provider-stays/units", body = values)
                 }
                 // The photo goes up (or comes off) once the room itself is saved; a photo that fails never loses the rest.

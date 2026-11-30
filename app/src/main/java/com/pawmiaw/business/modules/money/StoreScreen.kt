@@ -97,17 +97,27 @@ private fun ViewThatFits(modifier: Modifier = Modifier, first: @Composable () ->
 }
 
 @Composable
-fun StoreScreen(modifier: Modifier = Modifier) {
-    providerPage(L("Store"), root = true, modifier = modifier) {
-        RequireLocation { CashStorePage() }
+fun StoreScreen(opensRegister: Boolean = false, registerLocationId: String? = null, modifier: Modifier = Modifier) {
+    val workspace = Workspace.shared
+    var preparingLocation by remember { mutableStateOf(registerLocationId != null) }
+    providerPage(L("Store"), root = !opensRegister, modifier = modifier) {
+        if (preparingLocation) {
+            PageScroll { LoadingState() }
+        } else {
+            RequireLocation { CashStorePage(initialTab = if (opensRegister) CashStoreTab.register else null) }
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (preparingLocation) workspace.locationChange(ProviderRoute.storeRegister(registerLocationId))?.let { workspace.setLocation(it) }
+        preparingLocation = false
     }
 }
 
 @Composable
-private fun CashStorePage() {
+private fun CashStorePage(initialTab: CashStoreTab? = null) {
     val workspace = Workspace.shared
     val device = remember { CashDeviceRegister() }
-    var tab by remember { mutableStateOf<CashStoreTab?>(null) }
+    var tab by remember { mutableStateOf(initialTab) }
     var settings by remember { mutableStateOf<CashStoreSettings?>(null) }
     var settingsError by remember { mutableStateOf<String?>(null) }
     var todaysSales by remember { mutableStateOf(listOf<CashSaleSummary>()) }

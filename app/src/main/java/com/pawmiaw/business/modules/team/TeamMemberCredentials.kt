@@ -1,5 +1,7 @@
 package com.pawmiaw.business.team
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -276,7 +278,7 @@ fun TeamCredentialsCard(
         scope.launch {
             try {
                 API.send("POST", "/provider-members/$memberId/credentials/${credential.id}/$action", emptyMap())
-                Toast.show(if (action == "declare") L("Declared. The credential is verified.") else L("Registry check recorded."))
+                Toast.show(if (action == "declare") L("Declared. It shows as verified once someone checks it in the official registry.") else L("Registry check recorded."))
                 load()
             } catch (e: CancellationException) {
                 throw e
@@ -387,7 +389,7 @@ private fun CredentialRow(
     ) {
         FlowLayout(spacing = 8.dp) {
             Text(name, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong)
-            TeamCredentialStatusChip(status = credential.status, verified = credential.verified)
+            TeamCredentialStatusChip(status = credential.status, verified = credential.verified, registryChecked = credential.registryCheckedAt != null)
             if (credential.prescribesHere ?: false) Chip(text = L("Prescribes here"), tone = Chip.Tone.custom(Theme.blue), icon = "badge-check", percent = 14.0, weight = FontWeight.ExtraBold)
             if (credential.allowsControlled ?: false) Chip(text = L("Controlled substances"), tone = Chip.Tone.custom(Theme.coral), percent = 14.0, weight = FontWeight.ExtraBold)
         }
@@ -420,18 +422,29 @@ private fun CredentialRow(
 
 /** A credential's state, the same wherever it is listed (a staff page, the welcome). */
 @Composable
-fun TeamCredentialStatusChip(status: String?, verified: Boolean? = null, modifier: Modifier = Modifier) {
+fun TeamCredentialStatusChip(
+    status: String?,
+    verified: Boolean? = null,
+    /**
+     * Someone looked it up in the official registry. The server's "verified" alone is the
+     * person's own declaration, so it reads "Declared".
+     */
+    registryChecked: Boolean,
+    modifier: Modifier = Modifier,
+) {
     // The web's CredentialStatusChip: the state's tone at 26%, its icon, 11.2 extrabold.
     @Composable
-    fun chip(text: String, tone: androidx.compose.ui.graphics.Color, icon: String) =
-        Chip(text = text, tone = Chip.Tone.custom(tone), icon = icon, percent = 26.0, weight = FontWeight.ExtraBold, modifier = modifier)
+    fun chip(text: String, tone: androidx.compose.ui.graphics.Color, icon: String, percent: Double = 26.0) =
+        Chip(text = text, tone = Chip.Tone.custom(tone), icon = icon, percent = percent, weight = FontWeight.ExtraBold, modifier = modifier)
+    @Composable
+    fun declared() = if (registryChecked) chip(L("Verified"), Theme.lime, "badge-check") else chip(L("Declared"), Theme.blue, "pen-line", 14.0)
     when (status) {
-        "verified" -> chip(L("Verified"), Theme.lime, "badge-check")
+        "verified" -> declared()
         "unverified" -> chip(L("Not declared yet"), Theme.mango, "circle-dashed")
         "expired" -> chip(L("Expired@credential"), Theme.coral, "file-warning")
         "invalid" -> chip(L("Check the number"), Theme.coral, "file-warning")
         "removed" -> chip(L("Removed@credential"), Theme.inkSoft, "file-warning")
-        else -> if (verified == true) chip(L("Verified"), Theme.lime, "badge-check") else chip(L("Not declared yet"), Theme.mango, "circle-dashed")
+        else -> if (verified == true) declared() else chip(L("Not declared yet"), Theme.mango, "circle-dashed")
     }
 }
 
@@ -507,7 +520,7 @@ fun TeamCredentialSheet(
     val issuer = remember { mutableStateOf(credential?.issuer ?: "") }
     val title = remember { mutableStateOf(credential?.title ?: "") }
     val expires = remember { mutableStateOf<Instant?>(credential?.expiresOn?.let { TeamDays.picked(it.take(10)) }) }
-    var declare by remember { mutableStateOf(isSelf && credential == null) }
+    var declare by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
 
     val hasState = TeamCredentialRules.stateTypes.contains(type)
@@ -532,6 +545,7 @@ fun TeamCredentialSheet(
             form.check(listOf(problem.first to problem.second))
             return
         }
+        if (!form.check(listOf("declare" to (if (!editing && isSelf && !declare) L("Declare that this credential is yours and in force.") else null)))) return
         val trimmedIssuer = issuer.value.trim()
         val body = mutableMapOf<String, Any?>(
             "number" to number.value.trim(),
@@ -553,7 +567,7 @@ fun TeamCredentialSheet(
                 } else {
                     API.post("/provider-members/$memberId/credentials", body)
                 }
-                Toast.show(if (saved.verified ?: false) L("Credential saved and verified.") else L("Credential saved."))
+                Toast.show(if (saved.verified ?: false) L("Credential saved and declared.") else L("Credential saved."))
                 onSaved()
                 announceDataChanged()
                 dismiss()
@@ -669,7 +683,9 @@ fun TeamCredentialSheet(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .plainButton { declare = !declare }
+                    .formScrollTarget("declare", form)
+                    .semantics { stateDescription = if (declare) L("On") else L("Off") }
+                    .plainButton { declare = !declare; form.clear("declare") }
                     .border(1.dp, Theme.borderSoft, box)
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -678,9 +694,10 @@ fun TeamCredentialSheet(
                 Tick(on = declare, modifier = Modifier.padding(top = 2.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(L("I declare this credential is mine and in force"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                    Text(L("Your declaration, the format check and the registry link make it verified. It is kept in the audit log."), style = Theme.text(12), color = Theme.inkSoft)
+                    Text(L("Your declaration is kept in the audit log. It shows as verified once someone checks it in the official registry."), style = Theme.text(12), color = Theme.inkSoft)
                 }
             }
+            form.error("declare")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
         } else if (!editing) {
             Text(
                 LF("%@ declares it is theirs from their own account; until then it shows as not declared.", memberName.nonEmpty ?: L("The professional")),

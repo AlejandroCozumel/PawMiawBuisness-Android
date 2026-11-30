@@ -91,9 +91,8 @@ fun ClientsLinkCard(
         resending = true
         scope.launch {
             try {
-                API.post<ClientsInvitation>("/provider-client-invitations/${invitation.id}/resend")
-                // "Again" only when it had gone out before.
-                Toast.show(if (invitation.emailStatus == "sent") L("Invitation email sent again.") else L("Invitation email sent."))
+                val result: ClientsInvitation = API.post("/provider-client-invitations/${invitation.id}/resend")
+                ClientsInvitationWords.reportEmailResult(result, previous = invitation)
                 reload()
             } catch (cancelled: CancellationException) {
                 throw cancelled

@@ -1,5 +1,8 @@
 package com.pawmiaw.business
 
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateFloatAsState
@@ -216,8 +219,8 @@ object ToneTabs {
  * a white capsule with a 2 pt edge hugging its tabs, scrolling sideways when they don't fit.
  * `.solid`: the open tab PAW Blue under its ink, a pink count bubble. `.toned`: each tab's icon
  * on a 28 chip of its tone, the open one filled with the tone's deep shade under white, the
- * count bubble swapping colours. On a phone the tabs that aren't open show only their icon
- * (and count).
+ * count bubble swapping colours. Every tab says its name; the bar slides, and the open one is
+ * always in view.
  */
 @Composable
 fun <Value> ToneTabs(
@@ -229,10 +232,16 @@ fun <Value> ToneTabs(
     label: String = "",
     modifier: Modifier = Modifier,
 ) {
-    val wide = LocalSizeClass.current == SizeClass.regular
+    val bar = rememberScrollState()
+    // Where the open tab is in the bar, and how wide. Only the bar slides to it, never the page.
+    var open by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(open, bar.viewportSize) {
+        val (x, width) = open ?: return@LaunchedEffect
+        if (bar.viewportSize > 0) bar.animateScrollTo((x + width / 2 - bar.viewportSize / 2).coerceAtLeast(0))
+    }
     Box(
         modifier
-            .horizontalScroll(rememberScrollState())
+            .horizontalScroll(bar)
             .semantics {
                 isTraversalGroup = true
                 if (label.isNotEmpty()) contentDescription = label
@@ -249,17 +258,18 @@ fun <Value> ToneTabs(
         ) {
             tabs.forEach { tab ->
                 val chosen = tab.value == selection.value
-                val iconOnly = !chosen && !wide
                 val spoken = tab.count?.let { if (it > 0) LF("%@, %d waiting", tab.title, it) else tab.title } ?: tab.title
-                val tap = Modifier.plainSelectable(chosen, spoken) { selection.value = tab.value }
-                if (look == ToneTabs.Look.toned) TonedTab(tab, chosen, iconOnly, tap) else SolidTab(tab, chosen, iconOnly, height, tap)
+                val tap = Modifier
+                    .onGloballyPositioned { if (chosen) open = it.positionInParent().x.toInt() to it.size.width }
+                    .plainSelectable(chosen, spoken) { selection.value = tab.value }
+                if (look == ToneTabs.Look.toned) TonedTab(tab, chosen, tap) else SolidTab(tab, chosen, height, tap)
             }
         }
     }
 }
 
 @Composable
-private fun <Value> TonedTab(tab: ToneTabs.Tab<Value>, chosen: Boolean, iconOnly: Boolean, modifier: Modifier) {
+private fun <Value> TonedTab(tab: ToneTabs.Tab<Value>, chosen: Boolean, modifier: Modifier) {
     val shown by animateFloatAsState(if (chosen) 1f else 0f, tween(150, easing = EaseOut), label = "chosen")
     val fill = tab.tone.fill
     Row(
@@ -267,13 +277,13 @@ private fun <Value> TonedTab(tab: ToneTabs.Tab<Value>, chosen: Boolean, iconOnly
             .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
             .softShadow(Capsule, ChosenShadow.copy(alpha = ChosenShadow.alpha * shown), radius = 1.5.dp, y = 1.dp)
             .background(fill.copy(alpha = fill.alpha * shown), Capsule)
-            .padding(start = 10.dp, end = if (iconOnly) 10.dp else 16.dp),
+            .padding(start = 10.dp, end = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(LocalContentColor provides if (chosen) Color.White else Theme.inkSoft, LocalTextStyle provides Theme.text(14, FontWeight.Bold)) {
             ToneIcon(icon = tab.icon, tone = tab.tone, selected = chosen, size = 28.dp, glyph = 16.dp)
-            if (!iconOnly) Text(tab.title, maxLines = 1)
+            Text(tab.title, maxLines = 1)
             val count = tab.count
             if (count != null && count > 0) ToneCount(count = count, tone = tab.tone, selected = chosen)
         }
@@ -281,7 +291,7 @@ private fun <Value> TonedTab(tab: ToneTabs.Tab<Value>, chosen: Boolean, iconOnly
 }
 
 @Composable
-private fun <Value> SolidTab(tab: ToneTabs.Tab<Value>, chosen: Boolean, iconOnly: Boolean, height: Dp, modifier: Modifier) {
+private fun <Value> SolidTab(tab: ToneTabs.Tab<Value>, chosen: Boolean, height: Dp, modifier: Modifier) {
     val shown by animateFloatAsState(if (chosen) 1f else 0f, tween(150, easing = EaseOut), label = "chosen")
     val fill = Theme.blue
     Row(
@@ -289,13 +299,13 @@ private fun <Value> SolidTab(tab: ToneTabs.Tab<Value>, chosen: Boolean, iconOnly
             .heightIn(min = height)
             .softShadow(Capsule, ChosenShadow.copy(alpha = ChosenShadow.alpha * shown), radius = 1.5.dp, y = 1.dp)
             .background(fill.copy(alpha = fill.alpha * shown), Capsule)
-            .padding(horizontal = if (iconOnly) 12.dp else 16.dp),
+            .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(LocalContentColor provides if (chosen) Theme.onBlue else Theme.inkSoft, LocalTextStyle provides Theme.text(14, FontWeight.Bold)) {
             Glyph(tab.icon, 16.dp)
-            if (!iconOnly) Text(tab.title, maxLines = 1)
+            Text(tab.title, maxLines = 1)
             val count = tab.count
             if (count != null && count > 0) {
                 Box(
@@ -313,17 +323,12 @@ private fun <Value> SolidTab(tab: ToneTabs.Tab<Value>, chosen: Boolean, iconOnly
 }
 
 /**
- * ‹ Hoy › (web `HomeDaySwitcher`, home-day.tsx, and the Schedule's date navigator): one 42
- * pill, 32 blue arrows, the middle "Today" grey while it is today. Away from today the middle
- * names the day (`todayTitle`) and takes you back; with `washesAway` (Home) it sits on a PAW
- * Blue wash, as the web's Home does, else it is plain blue text (Agenda).
+ * ‹ Hoy › (the Schedule's date navigator): one 42 pill, 32 blue arrows, the middle "Today" grey
+ * while it is today; away from it, blue, and it takes you back. (Home has its week: `WeekStrip`.)
  */
 @Composable
 fun DayStepper(
     isToday: Boolean,
-    todayTitle: String = L("Today"),
-    /** Home: away from today the middle is a blue-washed capsule, at least 88 wide. */
-    washesAway: Boolean = false,
     modifier: Modifier = Modifier,
     previous: () -> Unit,
     today: () -> Unit,
@@ -344,8 +349,6 @@ fun DayStepper(
             Modifier
                 .graphicsLayer { alpha = if (pressed) 0.7f else 1f }
                 .height(32.dp)
-                .then(if (washesAway) Modifier.defaultMinSize(minWidth = 88.dp) else Modifier)
-                .background(if (washesAway && !isToday) Theme.wash(Theme.blue, 12.0) else Color.Transparent, Capsule)
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
@@ -357,7 +360,7 @@ fun DayStepper(
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(todayTitle, style = Theme.text(14, FontWeight.Bold), color = if (isToday) Theme.inkSoft else Theme.blue, maxLines = 1)
+            Text(L("Today"), style = Theme.text(14, FontWeight.Bold), color = if (isToday) Theme.inkSoft else Theme.blue, maxLines = 1)
         }
         StepperArrow("chevron-right", L("Next day"), next)
     }

@@ -1,5 +1,6 @@
 {
  "Already linked@pet": "Already linked",
+ "Closed@folded": "Closed",
  "Done@followup": "Done",
  "Done@visit": "Done",
  "Expired@filter": "Expired",
@@ -7,6 +8,7 @@
  "Expires %@@when": "Expires %@",
  "Linked@filter": "Linked",
  "Linked@status": "Linked",
+ "Open@folded": "Open",
  "Open@followup": "Open",
  "Open@invoice": "Open",
  "Other@species": "Other",

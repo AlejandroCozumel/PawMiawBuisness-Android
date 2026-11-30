@@ -60,7 +60,6 @@ import com.pawmiaw.business.records.*
 import com.pawmiaw.business.services.*
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.text.NumberFormat
@@ -102,6 +101,10 @@ fun ClientsTimelineView(clientId: String, petId: String, chart: ClientsChart, mo
     var consentOpen by remember { mutableStateOf<ClientsConsentTarget?>(null) }
     val scope = rememberCoroutineScope()
     val viewer = chart.viewer
+    val reading = LocalChartReading.current
+    val workspace = Workspace.shared
+    val access = ClientsChartAccess(viewer, reading)
+    val everyVisit = workspace.can(Permission.appointmentsAssignAnyone)
 
     val choices = timelineFilters.filter { filter ->
         when (filter) {
@@ -149,7 +152,10 @@ fun ClientsTimelineView(clientId: String, petId: String, chart: ClientsChart, mo
         scope.launch { load(reset = true) }
     }
 
-    /** Signing happens inside an opened entry — the note is on screen — so one tap. */
+    var askToSign by remember { mutableStateOf<SignatureAsk?>(null) }
+    AsksToSign(askToSign) { askToSign = null }
+
+    /** Signing happens inside an opened entry: the note is on screen, so it only asks (`AsksToSign`). */
     fun sign(record: ClientsChartRecord) {
         signing = record.id
         scope.launch {
@@ -179,8 +185,12 @@ fun ClientsTimelineView(clientId: String, petId: String, chart: ClientsChart, mo
     val timeline = ClientsTimelineContext(
         chart = chart, open = open, signing = signing,
         toggle = { key -> open = if (open.contains(key)) open - key else open + key },
-        sign = { sign(it) },
+        sign = { record -> askToSign = SignatureAsk { sign(record) } },
         openConsent = { consentOpen = it },
+        reading = reading,
+        access = access,
+        opensVisit = { id -> access.opensVisit(items.firstNotNullOfOrNull { item -> item.visit?.takeIf { it.id == id } }, everyVisit) },
+        opensStay = !reading && (!access.says || workspace.can(Permission.staysView)),
     )
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -248,6 +258,7 @@ fun ClientsTimelineView(clientId: String, petId: String, chart: ClientsChart, mo
                     clientEmail = chart.client.email,
                     clientPhone = chart.client.phone,
                 ),
+                reading = reading,
             )
         }
     }
@@ -268,6 +279,23 @@ object ClientsTimelineView {
             if (value != null) return value
         }
         return record.title ?: L("Record")
+    }
+
+    /**
+     * A record's type-specific fields as label and value, in the words the record page uses
+     * ("Estado · Activo"), never the saved ones; the days as the chart writes them. Two saved
+     * fields can share a label ("Plan de próxima dosis"): never a row's key.
+     */
+    fun fieldRows(
+        payload: Map<String, JSONValue>?,
+        day: (String) -> String = { ClientsText.shortDay(it) },
+        dayTime: (String) -> String = { ClientsText.dayTime(it) },
+    ): List<Pair<String, String>> = (payload ?: emptyMap()).entries.sortedBy { it.key }.mapNotNull { (key, value) ->
+        val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val shown = if (text != null && Regex("""^\d{4}-\d{2}-\d{2}""").containsMatchIn(text)) {
+            if (text.length > 10) dayTime(text) else day(text)
+        } else RecordsPayload.value(key, value)
+        shown.nonEmpty?.let { RecordsPayload.label(key) to it }
     }
 }
 
@@ -290,6 +318,12 @@ private class ClientsTimelineContext(
     val toggle: (String) -> Unit,
     val sign: (ClientsChartRecord) -> Unit,
     val openConsent: (ClientsConsentTarget) -> Unit,
+    /** Only read (`LocalChartReading`): nothing to sign and no links to other pages. */
+    val reading: Boolean,
+    val access: ClientsChartAccess,
+    /** Whether a visit opens for this person, by its id. */
+    val opensVisit: (String) -> Boolean,
+    val opensStay: Boolean,
 ) {
     val viewer: ClientsChartViewer? get() = chart.viewer
 }
@@ -462,7 +496,8 @@ private fun VisitEntry(key: String, visit: ClientsChartVisit, t: ClientsTimeline
         if (records.isEmpty() && !hasReport && t.viewer?.seesRecords == true) {
             Text(L("No note was written for this visit."), style = Theme.text(14), color = Theme.inkSoft)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        val opens = t.opensVisit(visit.id)
+        if (visit.actionable == false || opens) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (visit.actionable != false) {
                 OpenLink(L("Open visit"), ProviderRoute.appointment(visit.id))
             } else if (visit.carriedOver == true) {
@@ -515,10 +550,10 @@ private fun RecordBody(record: ClientsChartRecord, t: ClientsTimelineContext) {
             Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
                 Text(signedLine, style = Theme.text(12), color = Theme.inkSoft)
             }
-            if (record.status == "draft" && t.viewer?.canSign == true && record.actionable != false) {
+            if (t.access.signs(record)) {
                 PMButton(L("Sign"), systemImage = "badge-check", size = ButtonSize.compact, isWorking = t.signing == record.id) { t.sign(record) }
             }
-            Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+            if (t.access.opensRecord(record)) Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
                 OpenLink(L("Open record"), ProviderRoute.record(record.id))
             }
         }
@@ -595,13 +630,32 @@ private fun IncidentEntry(key: String, incident: JSONValue, t: ClientsTimelineCo
             }
         },
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            val appointment = incident["appointmentId"].string.nonEmpty
-            val stay = incident["stayId"].string.nonEmpty
-            if (appointment != null) OpenLink(L("Open visit"), ProviderRoute.appointment(appointment))
-            else if (stay != null) OpenLink(L("Open stay"), ProviderRoute.stay(stay))
+        val appointment = incident["appointmentId"].string.nonEmpty
+        val stay = incident["stayId"].string.nonEmpty
+        val opens = if (appointment != null) t.opensVisit(appointment) else stay != null && t.opensStay
+        if (!opens) {
+            // With no visit or stay to open, what it says is read here.
+            IncidentBody(incident)
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (appointment != null) OpenLink(L("Open visit"), ProviderRoute.appointment(appointment))
+                else if (stay != null) OpenLink(L("Open stay"), ProviderRoute.stay(stay))
+            }
         }
     }
+}
+
+/** An incident's own words and photos, only to read. */
+@Composable
+private fun IncidentBody(incident: JSONValue) {
+    incident["whatHappened"].string.nonEmpty?.let { TextBox(L("What happened"), it) }
+    incident["actionsTaken"].string.nonEmpty?.let { TextBox(L("What was done"), it) }
+    incident["involved"].string.nonEmpty?.let { TextBox(L("Who was involved"), it) }
+    incident["resolutionNote"].string.nonEmpty?.let { TextBox(L("How it ended"), it, tone = Theme.aqua) }
+    val photos = (incident["photos"].array ?: emptyList()).mapNotNull { it.string.nonEmpty }
+    ClientsAttachmentTiles(files = photos.mapIndexed { index, url ->
+        ClientsAttachment(id = url, fileName = LF("Photo %d of the incident", index + 1), url = url, mimeType = "image/jpeg")
+    })
 }
 
 @Composable
@@ -619,8 +673,8 @@ private fun ConsentEntry(key: String, consent: JSONValue, t: ClientsTimelineCont
         ClientsConsentWords.line(consent)?.let { Text(it, style = Theme.text(14), color = Theme.inkStrong) }
         consent["body"].string.nonEmpty?.let { Text(it, style = Theme.text(14), color = Theme.inkSoft, maxLines = 4, overflow = TextOverflow.Ellipsis) }
         FlowLayout(spacing = 12.dp) {
-            val appointment = consent["appointmentId"].string.nonEmpty
-            val stay = consent["stayId"].string.nonEmpty
+            val appointment = consent["appointmentId"].string.nonEmpty?.takeIf { t.opensVisit(it) }
+            val stay = consent["stayId"].string.nonEmpty.takeIf { t.opensStay }
             if (appointment != null) {
                 Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) { OpenLink(L("Open visit"), ProviderRoute.appointment(appointment)) }
             } else if (stay != null) {
@@ -629,7 +683,7 @@ private fun ConsentEntry(key: String, consent: JSONValue, t: ClientsTimelineCont
             val id = consent["id"].string.nonEmpty
             if (id != null) {
                 PMButton(
-                    if (consent["status"].string == "signed") L("View and print") else L("View@consent"),
+                    if (consent["status"].string == "signed" && !t.reading) L("View and print") else L("View@consent"),
                     systemImage = "eye", variant = ButtonVariant.outline, size = ButtonSize.compact,
                 ) {
                     t.openConsent(ClientsConsentTarget(id = id, petName = consent["petName"].string))
@@ -678,23 +732,7 @@ private fun TextBox(label: String, text: String, tone: androidx.compose.ui.graph
 /** A record's type-specific fields, as label and value. */
 @Composable
 private fun PayloadFields(payload: Map<String, JSONValue>?) {
-    val rows: List<Pair<String, String>> = (payload ?: emptyMap()).entries.sortedBy { it.key }.mapNotNull { (key, value) ->
-        val text: String? = when {
-            value is JsonPrimitive && value.isString -> {
-                val string = value.content
-                if (Regex("""^\d{4}-\d{2}-\d{2}""").containsMatchIn(string)) {
-                    if (string.length > 10) ClientsText.dayTime(string) else ClientsText.shortDay(string)
-                } else string
-            }
-            value is JsonPrimitive && value.bool != null -> if (value.bool == true) L("Yes") else L("No")
-            value is JsonPrimitive && !value.isNull -> value.content
-            value is JsonArray -> value.mapNotNull { it.string }.joinToString(", ")
-            else -> null
-        }
-        val shown = text.nonEmpty ?: return@mapNotNull null
-        val label = key.replace("_", " ").replace(Regex("([a-z])([A-Z])"), "$1 $2").lowercase()
-        L(label.take(1).uppercase() + label.drop(1)) to shown
-    }
+    val rows = ClientsTimelineView.fieldRows(payload)
     if (rows.isEmpty()) return
     ClientsGrid(items = rows, minimum = 150.dp, spacing = 6.dp) { _, row ->
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -816,7 +854,8 @@ fun ClientsChartAppointments(chart: ClientsChart, onBook: (() -> Unit)?, modifie
 @Composable
 private fun AppointmentList(entries: List<ClientsAppointment>) {
     val nav = LocalNavigator.current
-    ClientsRowBox(entries, id = { it.id }, onTap = { nav.push(ProviderRoute.appointment(it.id)) }) { item ->
+    val reading = LocalChartReading.current
+    ClientsRowBox(entries, id = { it.id }, onTap = if (reading) null else ({ nav.push(ProviderRoute.appointment(it.id)) })) { item ->
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1071,7 +1110,7 @@ fun ClientsChartBilling(chart: ClientsChart, modifier: Modifier = Modifier) {
         val balance = chart.activity?.balance
         if (balance != null) {
             val owes = (balance.client ?: 0) > 0
-            val canCollect = owes && (workspace.can(Permission.salesSell) || (workspace.can(Permission.billingRecordPayment) && workspace.moneyLevel >= MoneyLevel.charging))
+            val canCollect = owes && ClientsChartAccess(chart.viewer, LocalChartReading.current).opensClient && (workspace.can(Permission.salesSell) || (workspace.can(Permission.billingRecordPayment) && workspace.moneyLevel >= MoneyLevel.charging))
             FlowLayout(
                 spacing = 12.dp,
                 modifier = Modifier
@@ -1137,6 +1176,7 @@ private fun InvoiceRow(invoice: ClientsInvoice) {
 @Composable
 fun ClientsChartDetails(chart: ClientsChart, onEdit: (() -> Unit)?, modifier: Modifier = Modifier) {
     val workspace = Workspace.shared
+    val access = ClientsChartAccess(chart.viewer, LocalChartReading.current)
     val nav = LocalNavigator.current
     val pet = chart.pet
     val rows: List<Pair<String, String?>> = listOf(
@@ -1174,17 +1214,21 @@ fun ClientsChartDetails(chart: ClientsChart, onEdit: (() -> Unit)?, modifier: Mo
             }
         }
         ClientsTabHeading(L("Care card"))
-        SvcCareCard(petId = pet.id, petName = pet.name, canEdit = workspace.can(Permission.petsEdit) || workspace.can(Permission.appointmentsComplete))
-        Row(
-            Modifier.plainButton { nav.push(ProviderRoute.client(chart.client.id)) },
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Glyph("users-round", 16.dp, tint = Theme.blue)
-            Text(LF("Open %@", chart.client.name), style = Theme.text(14, FontWeight.Bold), color = Theme.blue)
-            Glyph("external-link", 12.dp, tint = Theme.blue)
+        SvcCareCard(petId = pet.id, petName = pet.name, canEdit = access.changes && (workspace.can(Permission.petsEdit) || workspace.can(Permission.appointmentsComplete)))
+        if (access.opensClient) {
+            Row(
+                Modifier.plainButton { nav.push(ProviderRoute.client(chart.client.id)) },
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Glyph("users-round", 16.dp, tint = Theme.blue)
+                Text(LF("Open %@", chart.client.name), style = Theme.text(14, FontWeight.Bold), color = Theme.blue)
+                Glyph("external-link", 12.dp, tint = Theme.blue)
+            }
         }
-        AuditHistoryCard(entityType = "provider_client_pet", entityId = pet.id, olfatoPet = pet.id to pet.name)
+        if (access.seesLog) ClientsAccessLogCard(clientId = chart.client.id, petId = pet.id)
+        // The changes are read as the client's: without its page, the server has none to give.
+        if (access.opensClient) AuditHistoryCard(entityType = "provider_client_pet", entityId = pet.id, olfatoPet = pet.id to pet.name)
     }
 }
 

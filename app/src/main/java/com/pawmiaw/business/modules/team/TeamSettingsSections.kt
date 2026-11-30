@@ -812,7 +812,7 @@ private fun TeamMoneySheet(
         ToggleRow(title = L("Prices include tax"), subtitle = if (included.value) L("The price on a tag is what the client pays.") else L("Tax is added on top of the price."), isOn = included)
         ToggleRow(title = L("Cash difference alert"), subtitle = L("A register close off by more than this needs a note, and the owners are told by email and in the app."), isOn = alertOn)
         if (alertOn.value) {
-            MoneyField(label = LF("Alert above (%@)", (if (store.currencyLocked) store.currency else currency.value).uppercase()), cents = alertCents, key = "alert", form = form)
+            MoneyField(label = LF("Alert above (%@)", (if (store.currencyLocked) store.currency else currency.value).uppercase()), cents = alertCents, key = "alert", form = form, currency = (if (store.currencyLocked) store.currency else currency.value).uppercase())
         }
     }
 }
