@@ -283,31 +283,33 @@ fun CashCollectionRow(
 ) {
     val money = { cents: Int -> cashMoney(cents, item.currency) }
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth().plainButton { onOpen(false) }, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Avatar(name = item.name, imageURL = item.photoUrl, size = 44.dp, tint = Theme.pink)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (item.walkIn == true) L("Walk-in sales") else item.name,
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = Theme.text(16, FontWeight.Bold),
-                        color = Theme.inkStrong,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (item.onPawMiaw == true) {
-                        val onPawMiaw = L("On PawMiaw")
-                        Glyph("smartphone", 14.dp, tint = Theme.inkSoft, modifier = Modifier.semantics { contentDescription = onPawMiaw })
+        Column(Modifier.fillMaxWidth().plainButton { onOpen(false) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Avatar(name = item.name, imageURL = item.photoUrl, size = 44.dp, tint = Theme.pink)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (item.walkIn == true) L("Walk-in sales") else item.name,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = Theme.text(16, FontWeight.Bold),
+                            color = Theme.inkStrong,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (item.onPawMiaw == true) {
+                            val onPawMiaw = L("On PawMiaw")
+                            Glyph("smartphone", 14.dp, tint = Theme.inkSoft, modifier = Modifier.semantics { contentDescription = onPawMiaw })
+                        }
                     }
+                    val pets = item.petNames ?: emptyList()
+                    Text(
+                        listOfNotNull(if (pets.isEmpty()) null else pets.joinToString(", "), LP(item.documents, "%d open bill", "%d open bills")).joinToString(" · "),
+                        style = Theme.text(12),
+                        color = Theme.inkSoft,
+                    )
                 }
-                val pets = item.petNames ?: emptyList()
-                Text(
-                    listOfNotNull(if (pets.isEmpty()) null else pets.joinToString(", "), LP(item.documents, "%d open bill", "%d open bills")).joinToString(" · "),
-                    style = Theme.text(12),
-                    color = Theme.inkSoft,
-                )
-                FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 4.dp)) { CollectionChips(item, today, money) }
             }
+            FlowLayout(spacing = 6.dp) { CollectionChips(item, today, money) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {

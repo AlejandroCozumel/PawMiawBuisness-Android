@@ -136,7 +136,9 @@ private val foldEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 /**
  * The page header. `media`: a photo in place of the icon (a pet, a person). `titleAccessory`:
  * badges beside the title (a client's status, a record's state, a patient's triage), wrapping
- * under the title on a phone. `actionsOnRow`: the actions get a line of their own under the
+ * under the title on a phone. `tool`: a round button beside the fold's (Home's "choose a day").
+ * `drawer`: what it opens, right under the title, folded or not, whatever the rest says (Home's
+ * week); it brings its own space above, so closed it takes none. `actionsOnRow`: the actions get a line of their own under the
  * title (a page with many). `storageKey`: the key the folded state is remembered under (the page).
  * `actions`: the page's `PMButton`s (the trailing lambda).
  */
@@ -148,13 +150,15 @@ fun ModuleHeader(
     accent: Color = Theme.blue,
     media: (@Composable () -> Unit)? = null,
     titleAccessory: (@Composable () -> Unit)? = null,
+    tool: (@Composable () -> Unit)? = null,
+    drawer: (@Composable () -> Unit)? = null,
     stats: List<ModuleStat> = emptyList(),
     actionsOnRow: Boolean = false,
     storageKey: String? = null,
     modifier: Modifier = Modifier,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    ModuleHeaderBody(icon, title, subtitle, accent, media, titleAccessory, stats, actionsOnRow, storageKey, modifier, actions, null)
+    ModuleHeaderBody(icon, title, subtitle, accent, media, titleAccessory, tool, drawer, stats, actionsOnRow, storageKey, modifier, actions, null)
 }
 
 /** The page header with a `footer` under the stats, inside the same card (`actions` may be null). */
@@ -166,6 +170,8 @@ fun ModuleHeader(
     accent: Color = Theme.blue,
     media: (@Composable () -> Unit)? = null,
     titleAccessory: (@Composable () -> Unit)? = null,
+    tool: (@Composable () -> Unit)? = null,
+    drawer: (@Composable () -> Unit)? = null,
     stats: List<ModuleStat> = emptyList(),
     actionsOnRow: Boolean = false,
     storageKey: String? = null,
@@ -173,7 +179,7 @@ fun ModuleHeader(
     actions: (@Composable RowScope.() -> Unit)?,
     footer: @Composable () -> Unit,
 ) {
-    ModuleHeaderBody(icon, title, subtitle, accent, media, titleAccessory, stats, actionsOnRow, storageKey, modifier, actions, footer)
+    ModuleHeaderBody(icon, title, subtitle, accent, media, titleAccessory, tool, drawer, stats, actionsOnRow, storageKey, modifier, actions, footer)
 }
 
 @Composable
@@ -184,6 +190,8 @@ private fun ModuleHeaderBody(
     accent: Color,
     media: (@Composable () -> Unit)?,
     titleAccessory: (@Composable () -> Unit)?,
+    tool: (@Composable () -> Unit)?,
+    drawer: (@Composable () -> Unit)?,
     stats: List<ModuleStat>,
     actionsOnRow: Boolean,
     storageKey: String?,
@@ -208,7 +216,7 @@ private fun ModuleHeaderBody(
         if (foldKey != null) AppContext.defaults.edit().putBoolean(foldKey, value).apply()
     }
 
-    val parts = HeaderParts(icon, title, subtitle, accent, media, titleAccessory, stats, actionsOnRow, actions, wide, collapsed, setCollapsed)
+    val parts = HeaderParts(icon, title, subtitle, accent, media, titleAccessory, tool, drawer, stats, actionsOnRow, actions, wide, collapsed, setCollapsed)
     val shape = RoundedCornerShape(Theme.cardRadius)
     Column(
         modifier
@@ -240,6 +248,8 @@ private class HeaderParts(
     val accent: Color,
     val media: (@Composable () -> Unit)?,
     val titleAccessory: (@Composable () -> Unit)?,
+    val tool: (@Composable () -> Unit)?,
+    val drawer: (@Composable () -> Unit)?,
     val stats: List<ModuleStat>,
     val actionsOnRow: Boolean,
     val actions: (@Composable RowScope.() -> Unit)?,
@@ -260,33 +270,45 @@ private class HeaderParts(
             ) {
                 if (wide) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Lead(56.dp)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(title, Modifier.weight(1f, fill = false), style = Theme.heading(24), color = Theme.inkStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                titleAccessory?.invoke()
+                        MovesWithDay(Modifier.weight(1f)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Lead(56.dp)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(title, Modifier.weight(1f, fill = false), style = Theme.heading(24), color = Theme.inkStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        titleAccessory?.invoke()
+                                    }
+                                    subtitle.nonEmpty?.let { Text(it, style = brandText(14, FontWeight.Medium), color = Theme.inkSoft) }
+                                }
                             }
-                            subtitle.nonEmpty?.let { Text(it, style = brandText(14, FontWeight.Medium), color = Theme.inkSoft) }
                         }
                         Spacer(Modifier.width(12.dp))
                         if (!actionsOnRow && actions != null) ActionRow(scrolls = false)
-                        ToggleButton()
+                        Buttons()
                     }
+                    drawer?.invoke()
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Lead(36.dp)
-                        Text(title, Modifier.weight(1f), style = Theme.heading(20), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        MovesWithDay(Modifier.weight(1f)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Lead(36.dp)
+                                Text(title, Modifier.weight(1f), style = Theme.heading(20), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                         Spacer(Modifier.width(8.dp))
-                        ToggleButton()
+                        Buttons()
                     }
+                    PhoneDrawer()
                     // iOS: 10 between the lines, less 4 for the accessory and the subtitle.
                     if (titleAccessory != null) {
                         Spacer(Modifier.height(6.dp))
-                        FlowLayout(spacing = 6.dp) { titleAccessory.invoke() }
+                        MovesWithDay { FlowLayout(spacing = 6.dp) { titleAccessory.invoke() } }
                     }
                     subtitle.nonEmpty?.let {
                         Spacer(Modifier.height(6.dp))
-                        Text(it, style = brandText(13, FontWeight.Medium), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        MovesWithDay {
+                            Text(it, style = brandText(13, FontWeight.Medium), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     if (!actionsOnRow && actions != null) {
                         Spacer(Modifier.height(10.dp))
@@ -302,7 +324,7 @@ private class HeaderParts(
 
             if (stats.isNotEmpty()) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.borderSoft))
-                StatGrid()
+                MovesWithDay { StatGrid() }
             }
         }
     }
@@ -329,17 +351,29 @@ private class HeaderParts(
     fun ActionRow(scrolls: Boolean, modifier: Modifier = Modifier) {
         val content = actions ?: return
         CompositionLocalProvider(LocalHeaderButtons provides true) {
-            if (scrolls) {
+            MovesWithDay(modifier) {
                 Row(
-                    modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    if (scrolls) Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp) else Modifier,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     content = content,
                 )
-            } else {
-                Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
             }
         }
+    }
+
+    @Composable
+    fun Buttons() {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            tool?.invoke()
+            ToggleButton()
+        }
+    }
+
+    /** On a phone it comes out a little to the sides. */
+    @Composable
+    private fun PhoneDrawer() {
+        if (drawer != null) Box(Modifier.bleed(6.dp)) { drawer.invoke() }
     }
 
     @Composable
@@ -396,27 +430,35 @@ private class HeaderParts(
                 .padding(horizontal = if (wide) 20.dp else 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    Row(
-                        Modifier.plainButton { setCollapsed(false) },
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Lead(if (wide) 40.dp else 36.dp)
-                        Text(title, style = Theme.heading(20), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Together: a drawer put away takes no space of its own.
+            Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        MovesWithDay {
+                            Row(
+                                Modifier.plainButton { setCollapsed(false) },
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Lead(if (wide) 40.dp else 36.dp)
+                                Text(title, style = Theme.heading(20), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
+                    Spacer(Modifier.width(8.dp))
+                    if (wide && actions != null) ActionRow(scrolls = false)
+                    Buttons()
                 }
-                Spacer(Modifier.width(8.dp))
-                if (wide && actions != null) ActionRow(scrolls = false)
-                ToggleButton()
+                if (wide) drawer?.invoke() else PhoneDrawer()
             }
             if (stats.isNotEmpty()) {
-                Row(
-                    Modifier.bleed(16.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (stat in stats) StatChip(stat)
+                MovesWithDay(Modifier.bleed(16.dp)) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (stat in stats) StatChip(stat)
+                    }
                 }
             }
             if (!wide && actions != null) ActionRow(scrolls = true, Modifier.bleed(16.dp))

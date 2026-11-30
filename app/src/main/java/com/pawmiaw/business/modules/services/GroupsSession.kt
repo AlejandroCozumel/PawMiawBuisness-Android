@@ -362,141 +362,143 @@ fun SvcSessionRoster(
                 val canMenu = session.active && !row.gone &&
                     (workspace.can(Permission.appointmentsCancel) || (session.isPickup && workspace.can(Permission.appointmentsEdit))) &&
                     (row.status == "scheduled" || row.status == "checked_in")
-                Row(
+                Column(
                     Modifier.fillMaxWidth().alpha(if (row.gone) 0.6f else 1f).padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box {
-                        PetAvatar(name = row.name, species = row.species, photoURL = row.photoUrl, size = 40.dp)
-                        if (stop != null) {
-                            val stopLabel = LF("Stop %d", stop)
-                            Box(
-                                Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .offset(x = 4.dp, y = 4.dp)
-                                    .size(20.dp)
-                                    .background(Theme.blueFixed, CircleShape)
-                                    .border(2.dp, Theme.surface, CircleShape)
-                                    .semantics { contentDescription = stopLabel },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text("$stop", style = brandText(10.4, FontWeight.ExtraBold).copy(fontFeatureSettings = "tnum"), color = Color.White)
+                    // The photo beside its two lines and nothing else: the rest starts at the edge (PORTING.md).
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            PetAvatar(name = row.name, species = row.species, photoURL = row.photoUrl, size = 40.dp)
+                            if (stop != null) {
+                                val stopLabel = LF("Stop %d", stop)
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .offset(x = 4.dp, y = 4.dp)
+                                        .size(20.dp)
+                                        .background(Theme.blueFixed, CircleShape)
+                                        .border(2.dp, Theme.surface, CircleShape)
+                                        .semantics { contentDescription = stopLabel },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("$stop", style = brandText(10.4, FontWeight.ExtraBold).copy(fontFeatureSettings = "tnum"), color = Color.White)
+                                }
                             }
                         }
-                    }
-                    Column(Modifier.weight(1f)) {
-                        FlowLayout(spacing = 8.dp) {
-                            Text(
-                                row.name,
-                                style = Theme.text(16, FontWeight.Bold).copy(textDecoration = if (row.gone) TextDecoration.LineThrough else null),
-                                color = Theme.inkStrong,
-                                modifier = Modifier.plainButton { push(SvcSessionRoute.provider(ProviderRoute.appointment(row.appointmentId))) },
-                            )
-                            Row(
-                                Modifier
-                                    .background(Theme.surfaceMuted, CapsuleShape)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.size(8.dp).background(ProviderState.appointment(row.status).color, CircleShape))
+                        Column(Modifier.weight(1f)) {
+                            FlowLayout(spacing = 8.dp) {
                                 Text(
-                                    statusLabel(row.status) + (if (row.status == "checked_in") (entry?.arrivedAt?.let { " · " + DateText.time(it) } ?: "") else ""),
-                                    style = brandText(11.2, FontWeight.Bold),
+                                    row.name,
+                                    style = Theme.text(16, FontWeight.Bold).copy(textDecoration = if (row.gone) TextDecoration.LineThrough else null),
                                     color = Theme.inkStrong,
+                                    modifier = Modifier.plainButton { push(SvcSessionRoute.provider(ProviderRoute.appointment(row.appointmentId))) },
                                 )
-                            }
-                        }
-                        Text(row.clientName, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val allergies = entry?.allergies ?: emptyList()
-                        val onMyWayAt = entry?.onMyWayAt
-                        if (allergies.isNotEmpty() || withThem || (onMyWayAt != null && row.status == "scheduled")) {
-                            FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 6.dp)) {
-                                if (allergies.isNotEmpty()) {
-                                    Chip(text = LF("Allergy: %@", allergies.joinToString(", ")), tone = Chip.Tone.danger, icon = "triangle-alert")
-                                }
-                                if (withThem) {
-                                    if (gaps.isEmpty()) Chip(text = L("Report done"), tone = Chip.Tone.good, icon = "clipboard-check")
-                                    else Chip(text = LF("Report: %@", SvcReportText.fieldsText(gaps)), tone = Chip.Tone.warn, icon = "clipboard-list")
-                                }
-                                if (onMyWayAt != null && row.status == "scheduled") {
-                                    Chip(text = LF("On the way since %@", DateText.time(onMyWayAt)), tone = Chip.Tone.muted, icon = "navigation")
-                                }
-                            }
-                        }
-                        if (session.isPickup && !row.gone) {
-                            val address = entry?.address.nonEmpty
-                            if (address != null) {
-                                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-                                    Glyph("map-pin", 14.dp, tint = Theme.blue, modifier = Modifier.padding(top = 1.dp))
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(address, style = Theme.text(12), color = Theme.inkStrong)
-                                        entry?.accessNotes.nonEmpty?.let { access ->
-                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Glyph("key-round", 12.dp, tint = Theme.inkSoft)
-                                                Text(access, style = Theme.text(12), color = Theme.inkSoft)
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 6.dp)) {
-                                    Glyph("map-pin", 14.dp, tint = Theme.mango)
-                                    Text(L("No address to pick up from."), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkStrong)
+                                Row(
+                                    Modifier
+                                        .background(Theme.surfaceMuted, CapsuleShape)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(Modifier.size(8.dp).background(ProviderState.appointment(row.status).color, CircleShape))
                                     Text(
-                                        L("Add it in the client"),
-                                        style = Theme.text(12, FontWeight.Bold),
-                                        color = Theme.blue,
-                                        modifier = Modifier.plainButton { push(SvcSessionRoute.provider(ProviderRoute.client(row.providerClientId))) },
+                                        statusLabel(row.status) + (if (row.status == "checked_in") (entry?.arrivedAt?.let { " · " + DateText.time(it) } ?: "") else ""),
+                                        style = brandText(11.2, FontWeight.Bold),
+                                        color = Theme.inkStrong,
                                     )
                                 }
                             }
+                            Text(row.clientName, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (canCheckIn) {
-                            FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 8.dp)) {
-                                if (session.isPickup && entry?.address.nonEmpty != null && entry?.onMyWayAt == null) {
-                                    PMButton(L("On my way"), systemImage = "navigation", variant = ButtonVariant.outline, size = ButtonSize.compact) {
-                                        val client = SvcClientRef(
-                                            id = row.providerClientId, name = row.clientName, firstName = NameText.firstName(row.clientName),
-                                            phone = entry?.clientPhone, onPawMiaw = entry?.familyOnApp,
-                                        )
-                                        onMyWay = SvcOnMyWayTarget(id = row.appointmentId, appointmentId = row.appointmentId, client = client, petNames = row.name)
-                                    }
+                        if (canMenu) {
+                            AppMenu(
+                                label = { IconCircleLabel(size = 32.dp, bordered = false) },
+                                accessibilityLabel = LF("More for %@", row.name),
+                            ) {
+                                if (session.isPickup && workspace.can(Permission.appointmentsEdit) && stop != null) {
+                                    if (stop > 1) item(L("Pick up earlier"), icon = "arrow-up") { move(row, -1) }
+                                    if (stop < stops.size) item(L("Pick up later"), icon = "arrow-down") { move(row, 1) }
                                 }
-                                PMButton(
-                                    if (session.isPickup) L("Picked up") else L("Arrived"),
-                                    systemImage = if (session.isPickup) "badge-check" else "door-open",
-                                    size = ButtonSize.compact,
-                                    isWorking = working == row.id,
-                                    enabled = working == null,
-                                ) { arrived(row) }
-                                if (started) {
-                                    PMButton(L("Didn’t come"), systemImage = "circle-slash", variant = ButtonVariant.outline, size = ButtonSize.compact) {
+                                if (workspace.can(Permission.appointmentsCancel)) {
+                                    item(L("Take the pet out"), icon = "x", destructive = true) {
                                         missed = SvcMissedTarget(
                                             id = row.appointmentId, petName = row.name, clientName = row.clientName,
-                                            subtitle = "${session.serviceLabel} · ${row.clientName}", mode = "no_show",
+                                            subtitle = LF("Take %@ out of %@?", row.name, session.serviceLabel), mode = "cancel",
+                                            startsAt = session.startsAt,
                                         )
                                     }
                                 }
                             }
                         }
                     }
-                    if (canMenu) {
-                        AppMenu(
-                            label = { IconCircleLabel(size = 32.dp, bordered = false) },
-                            accessibilityLabel = LF("More for %@", row.name),
-                        ) {
-                            if (session.isPickup && workspace.can(Permission.appointmentsEdit) && stop != null) {
-                                if (stop > 1) item(L("Pick up earlier"), icon = "arrow-up") { move(row, -1) }
-                                if (stop < stops.size) item(L("Pick up later"), icon = "arrow-down") { move(row, 1) }
+                    val allergies = entry?.allergies ?: emptyList()
+                    val onMyWayAt = entry?.onMyWayAt
+                    if (allergies.isNotEmpty() || withThem || (onMyWayAt != null && row.status == "scheduled")) {
+                        FlowLayout(spacing = 6.dp) {
+                            if (allergies.isNotEmpty()) {
+                                Chip(text = LF("Allergy: %@", allergies.joinToString(", ")), tone = Chip.Tone.danger, icon = "triangle-alert")
                             }
-                            if (workspace.can(Permission.appointmentsCancel)) {
-                                item(L("Take the pet out"), icon = "x", destructive = true) {
+                            if (withThem) {
+                                if (gaps.isEmpty()) Chip(text = L("Report done"), tone = Chip.Tone.good, icon = "clipboard-check")
+                                else Chip(text = LF("Report: %@", SvcReportText.fieldsText(gaps)), tone = Chip.Tone.warn, icon = "clipboard-list")
+                            }
+                            if (onMyWayAt != null && row.status == "scheduled") {
+                                Chip(text = LF("On the way since %@", DateText.time(onMyWayAt)), tone = Chip.Tone.muted, icon = "navigation")
+                            }
+                        }
+                    }
+                    if (session.isPickup && !row.gone) {
+                        val address = entry?.address.nonEmpty
+                        if (address != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+                                Glyph("map-pin", 14.dp, tint = Theme.blue, modifier = Modifier.padding(top = 1.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(address, style = Theme.text(12), color = Theme.inkStrong)
+                                    entry?.accessNotes.nonEmpty?.let { access ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Glyph("key-round", 12.dp, tint = Theme.inkSoft)
+                                            Text(access, style = Theme.text(12), color = Theme.inkSoft)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            FlowLayout(spacing = 6.dp) {
+                                Glyph("map-pin", 14.dp, tint = Theme.mango)
+                                Text(L("No address to pick up from."), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkStrong)
+                                Text(
+                                    L("Add it in the client"),
+                                    style = Theme.text(12, FontWeight.Bold),
+                                    color = Theme.blue,
+                                    modifier = Modifier.plainButton { push(SvcSessionRoute.provider(ProviderRoute.client(row.providerClientId))) },
+                                )
+                            }
+                        }
+                    }
+                    if (canCheckIn) {
+                        FlowLayout(spacing = 6.dp) {
+                            if (session.isPickup && entry?.address.nonEmpty != null && entry?.onMyWayAt == null) {
+                                PMButton(L("On my way"), systemImage = "navigation", variant = ButtonVariant.outline, size = ButtonSize.compact) {
+                                    val client = SvcClientRef(
+                                        id = row.providerClientId, name = row.clientName, firstName = NameText.firstName(row.clientName),
+                                        phone = entry?.clientPhone, onPawMiaw = entry?.familyOnApp,
+                                    )
+                                    onMyWay = SvcOnMyWayTarget(id = row.appointmentId, appointmentId = row.appointmentId, client = client, petNames = row.name)
+                                }
+                            }
+                            PMButton(
+                                if (session.isPickup) L("Picked up") else L("Arrived"),
+                                systemImage = if (session.isPickup) "badge-check" else "door-open",
+                                size = ButtonSize.compact,
+                                isWorking = working == row.id,
+                                enabled = working == null,
+                            ) { arrived(row) }
+                            if (started) {
+                                PMButton(L("Didn’t come"), systemImage = "circle-slash", variant = ButtonVariant.outline, size = ButtonSize.compact) {
                                     missed = SvcMissedTarget(
                                         id = row.appointmentId, petName = row.name, clientName = row.clientName,
-                                        subtitle = LF("Take %@ out of %@?", row.name, session.serviceLabel), mode = "cancel",
-                                        startsAt = session.startsAt,
+                                        subtitle = "${session.serviceLabel} · ${row.clientName}", mode = "no_show",
                                     )
                                 }
                             }

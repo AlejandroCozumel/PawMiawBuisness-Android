@@ -208,21 +208,25 @@ fun DueScreen(modifier: Modifier = Modifier) {
         item.familyNotice?.asked == true && item.familyNotice?.sentAt == null && item.lastContact == null && item.nextVisit == null &&
             item.snoozedUntil == null && item.bucket != "overdue"
 
-    /** "3 days overdue · 4 nov · Carmen Vázquez · last visit 2 oct". */
+    /** "3 days overdue · 4 nov". A dot goes with what follows it: no line ends in one. */
     @Composable
-    fun Meta(item: ClientsDueItem, days: Int) {
+    fun When(item: ClientsDueItem, days: Int) {
         FlowLayout(spacing = 6.dp, lineSpacing = 2.dp) {
             Text(ClientsText.dueWords(days), style = Theme.text(12, FontWeight.Bold), color = if (item.bucket == "overdue") Theme.destructive else Theme.inkStrong)
-            Text("·", style = Theme.text(12), color = Theme.inkSoft)
-            Text(ClientsText.shortDay(item.dueAt), style = Theme.text(12), color = Theme.inkSoft)
-            Text("·", style = Theme.text(12), color = Theme.inkSoft)
+            Text("· ${ClientsText.shortDay(item.dueAt)}", style = Theme.text(12), color = Theme.inkSoft)
+        }
+    }
+
+    /** "Carmen Vázquez · last visit 2 oct". */
+    @Composable
+    fun Who(item: ClientsDueItem) {
+        FlowLayout(spacing = 6.dp, lineSpacing = 2.dp) {
             Text(
                 item.client.name, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.plainButton { nav.push(ProviderRoute.client(item.client.id)) },
             )
             item.lastVisitAt?.let { last ->
-                Text("·", style = Theme.text(12), color = Theme.inkSoft)
-                Text(LF("last visit %@", ClientsText.shortDay(last)), style = Theme.text(12), color = Theme.inkSoft)
+                Text("· ${LF("last visit %@", ClientsText.shortDay(last))}", style = Theme.text(12), color = Theme.inkSoft)
             }
         }
     }
@@ -273,8 +277,8 @@ fun DueScreen(modifier: Modifier = Modifier) {
     }
 
     @Composable
-    fun Actions(item: ClientsDueItem, busy: Boolean, modifier: Modifier) {
-        FlowLayout(spacing = 8.dp, modifier = modifier) {
+    fun Actions(item: ClientsDueItem, busy: Boolean) {
+        FlowLayout(spacing = 8.dp) {
             if (canRemind && item.client.phone.nonEmpty != null) {
                 PMButton("WhatsApp", systemImage = "message-circle", variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = busy, enabled = working == null) {
                     remind(item, channel = "whatsapp")
@@ -326,7 +330,8 @@ fun DueScreen(modifier: Modifier = Modifier) {
                 .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            // The photo beside its two lines and nothing else: the rest starts at the edge (PORTING.md).
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 // The pet's photo and name open its chart.
                 Box(Modifier.plainButton { nav.push(ProviderRoute.clientPet(clientId = item.client.id, petId = item.pet.id)) }) {
                     PetAvatar(name = item.pet.name, species = item.pet.species, photoURL = item.pet.photoUrl, size = 48.dp)
@@ -342,15 +347,16 @@ fun DueScreen(modifier: Modifier = Modifier) {
                             tone = Chip.Tone.custom(dueReasonTone(item.reason)), icon = dueReasonIcon(item.reason), percent = 26.0, ink = Theme.inkStrong,
                         )
                     }
-                    Meta(item, days)
-                    Chips(item)
+                    When(item, days)
                 }
                 // Calling the family from the row (iOS keeps it; the web's row has none).
                 ContactLinks.phone(item.client.phone)?.let { tel ->
                     IconCircleButton(systemImage = "phone", label = L("Call")) { openURL(tel) }
                 }
             }
-            Actions(item, busy, Modifier.padding(start = 60.dp))
+            Who(item)
+            Chips(item)
+            Actions(item, busy)
         }
     }
 

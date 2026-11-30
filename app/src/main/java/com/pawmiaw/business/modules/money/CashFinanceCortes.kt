@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -53,7 +52,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
-import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.max
 
@@ -133,7 +131,7 @@ fun CashFinanceCortes(
     var loaded by remember { mutableStateOf<CortesKey?>(null) }
 
     val today = data?.today ?: CashDay.today
-    /** The day chosen, which the arrows count from; the one read stays on screen until it is. */
+    /** The day chosen; the one read stays on screen until it is. */
     val current = day.value ?: today
     val glide = rememberDayGlide(shown = if (data == null) "" else loaded?.day ?: today, asked = current)
     val firstDay: String? = if (workspace.moneyLevel >= MoneyLevel.finances) null else CashDay.frontDeskFirst(today)
@@ -183,16 +181,9 @@ fun CashFinanceCortes(
     LaunchedEffect(Unit) { AppEvents.dataChanged.collect { launch { latestLoad() } } }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // MARK: Day bar (web: ‹ date › · Today · PDF)
-        FlowLayout(spacing = 8.dp) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconCircleButton(systemImage = "chevron-left", label = L("Day before"), enabled = !(firstDay != null && current <= firstDay)) { go(CashDay.shift(current, -1)) }
-                CortesDayPill(current, firstDay, today) { go(it) }
-                IconCircleButton(systemImage = "chevron-right", label = L("Day after"), enabled = current < today) { go(CashDay.shift(current, 1)) }
-                if (current < today) {
-                    PMButton(L("Today"), variant = ButtonVariant.outline, size = ButtonSize.compact) { day.value = null }
-                }
-            }
+        // MARK: The week up to today, then the PDF
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            WeekCard(day = current, today = today, first = firstDay, last = today, endsToday = true) { go(it) }
             Disabled(data == null) {
                 DocumentButton(
                     title = L("Download PDF"),
@@ -221,36 +212,6 @@ fun CashFinanceCortes(
                 LoadingState()
             }
         }
-    }
-}
-
-/**
- * The day as a 40 pt pill over the calendar, held to the days this level reads
- * (the kit's `PillDatePicker` takes no range).
- */
-@Composable
-private fun CortesDayPill(current: String, firstDay: String?, today: String, onPick: (String) -> Unit) {
-    var picking by remember { mutableStateOf(false) }
-    val dayLabel = L("Day")
-    PillField(
-        text = CashDay.short(current),
-        icon = "calendar-days",
-        modifier = Modifier
-            .clip(CapsuleShape)
-            .semantics { contentDescription = dayLabel }
-            .plainButton { picking = true },
-    )
-    if (picking) {
-        val lower = firstDay?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        val todayDate = runCatching { LocalDate.parse(today) }.getOrNull() ?: DateText.today()
-        val upper = if (lower != null && lower > todayDate) lower else todayDate
-        DayPickerSheet(
-            initial = runCatching { LocalDate.parse(current) }.getOrNull() ?: todayDate,
-            min = lower,
-            max = upper,
-            onPick = { onPick(it.toString()) },
-            onDismiss = { picking = false },
-        )
     }
 }
 

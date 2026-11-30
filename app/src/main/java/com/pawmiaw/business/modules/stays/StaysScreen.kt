@@ -41,7 +41,7 @@ import kotlin.math.max
 //  / "Nueva estancia en casa" and its numbers (home stay visits today, in
 //  tonight of the places, arriving and leaving today with the late ones
 //  counted in and flagged, requests waiting), then the page tabs (board,
-//  today's care, rooms and house rules, requests) with the board's ‹ Hoy ›.
+//  today's care, rooms and house rules, requests) with the board's week.
 //  A pet still here past its day keeps its room and shows red everywhere
 //  (backend docs/stays-late-and-dates.md).
 //
@@ -96,7 +96,6 @@ private fun StaysPageView() {
 
     val days = if (sizeClass == SizeClass.regular) 14 else 7
     val currentDays by rememberUpdatedState(days)
-    val compact = sizeClass != SizeClass.regular
     val canManage = workspace.can(Permission.staysManage)
     val offersSitting = workspace.offers(BusinessCategory.sitter)
     // Rooms, check-in and the care board: boarding and daycare (or a stays business without sitting).
@@ -259,15 +258,6 @@ private fun StaysPageView() {
         ToneTabs(tabs = tabs, selection = tab, look = ToneTabs.Look.solid, label = L("Stays"))
     }
 
-    @Composable
-    fun DayStepper() {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconCircleButton(systemImage = "chevron-left", label = L("Earlier"), tint = Theme.blue) { askedFrom = StaysDay.add(askedFrom, -days) }
-            PMButton(L("Today"), variant = ButtonVariant.outline, size = ButtonSize.compact) { askedFrom = StaysDay.add(StaysDay.today(), -1) }
-            IconCircleButton(systemImage = "chevron-right", label = L("Later"), tint = Theme.blue) { askedFrom = StaysDay.add(askedFrom, days) }
-        }
-    }
-
     PageScroll(maxWidth = 1180.dp, refresh = { load() }) {
         ModuleHeader(
             icon = "bed-double",
@@ -285,15 +275,12 @@ private fun StaysPageView() {
                 }
             }
         }
-        if (compact) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TabBar()
-                if (tab.value == StaysTab.board) DayStepper()
-            }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { TabBar() }
-                if (tab.value == StaysTab.board) DayStepper()
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TabBar()
+            // The board starts the day before the chosen one, so what it was left with is still in
+            // sight; the arrows move the board with the week.
+            if (tab.value == StaysTab.board) {
+                WeekCard(day = StaysDay.add(askedFrom, 1), today = today, dots = staysWeekDots, turnsDay = true) { askedFrom = StaysDay.add(it, -1) }
             }
         }
         when (tab.value) {
@@ -336,6 +323,8 @@ private fun StaysPageView() {
     StaysOnChanged(askedFrom) { loadBoard() }
     StaysOnChanged(days) { loadBoard() }
 }
+
+private val staysWeekDots = setOf(WeekDots.stays)
 
 // MARK: - Today's arrivals and departures
 

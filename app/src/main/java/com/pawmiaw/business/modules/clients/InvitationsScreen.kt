@@ -635,7 +635,7 @@ private fun ClientsInvitationRow(
                 }
             }
         }
-        Column(Modifier.padding(start = 52.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             InvitationPets(invitation, status)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FlowLayout(spacing = 4.dp) {

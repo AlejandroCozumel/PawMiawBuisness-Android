@@ -765,7 +765,7 @@ private fun ClientsClientRow(client: ClientsClient, needle: String, showOwed: Bo
             Spacer(Modifier.width(8.dp))
             Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
         }
-        Column(Modifier.padding(start = 52.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (pets.isEmpty()) {
                 Text("—", style = Theme.text(14), color = Theme.inkSoft)
             } else {
@@ -876,7 +876,7 @@ private fun ClientsPatientRowView(pet: ClientsPatientRow, open: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
         }
-        Column(Modifier.padding(start = 52.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                 Row(

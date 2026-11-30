@@ -22,8 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -31,6 +29,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
 import kotlinx.coroutines.CancellationException
@@ -41,7 +40,7 @@ import kotlinx.coroutines.launch
 //
 //  Home on another day (web components/app/today/home-day.tsx,
 //  `GET /provider-day`), shown in place of today's board as on the web:
-//  Home's week stays above it; the day's header with its numbers as filters —
+//  the week is in both headers; the day's header with its numbers as filters —
 //  a day ahead is the list to get ready for (not confirmed, consents
 //  missing, no price, double booked, first visits); a day gone is its recap
 //  (unpaid, notes to sign, reports incomplete, what was collected) — the
@@ -121,16 +120,19 @@ fun HomeDayView(
     asked: String,
     today: String,
     model: HomeDayModel,
+    week: HomeWeek? = null,
+    /** The page's, as Home measured it. */
+    width: Dp,
+    /** Back to today: the week may be put away. */
+    onToday: () -> Unit,
     /** Booked from another day's Home: that day. Nil when this person can't book. */
     onNewAppointment: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val workspace = Workspace.shared
-    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     // Each day starts with no filter.
     var filter by remember(date) { mutableStateOf(HomeDayFilter.all) }
-    var width by remember { mutableStateOf(0.dp) }
 
     val ahead = date > today
 
@@ -143,12 +145,14 @@ fun HomeDayView(
         val icon = if (ahead) "calendar-check-2" else "calendar-days"
         val accent = if (ahead) Theme.lavender else Theme.butter
         val title = name ?: HomeDayKey.short(date)
-        if (ahead && onNewAppointment != null) {
-            ModuleHeader(icon = icon, title = title, subtitle = full, accent = accent, stats = stats, storageKey = "home-day") {
+        ModuleHeader(
+            icon = icon, title = title, subtitle = full, accent = accent,
+            tool = week?.button, drawer = week?.strip, stats = stats, storageKey = "home-day",
+        ) {
+            PMButton(L("Back to today"), systemImage = "undo-2", variant = ButtonVariant.outline, action = onToday)
+            if (ahead && onNewAppointment != null) {
                 PMButton(L("New appointment"), systemImage = "calendar-plus", action = onNewAppointment)
             }
-        } else {
-            ModuleHeader(icon = icon, title = title, subtitle = full, accent = accent, stats = stats, storageKey = "home-day")
         }
     }
 
@@ -330,24 +334,26 @@ fun HomeDayView(
         }
     }
 
-    Column(
-        modifier
-            .fillMaxWidth()
-            .onSizeChanged { width = with(density) { it.width.toDp() } }
-            .alpha(if (model.loading && asked == date && model.day != null) 0.8f else 1f),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         val day = model.day?.takeIf { it.date == date }
         header(day?.let { stats(it) } ?: emptyList())
-        if (day != null) {
-            content(day)
-        } else if (model.error != null) {
-            EmptyState(
-                systemImage = "triangle-alert", title = L("This day couldn’t be loaded"), message = L("Check the connection and try again."),
-                actionTitle = L("Try again"), action = { scope.launch { model.load(workspace) } }, accent = Theme.mango, panel = true,
-            )
-        } else {
-            LoadingState()
+        MovesWithDay {
+            Column(
+                // Read again, only what is under the header dims: the week is in it.
+                Modifier.fillMaxWidth().alpha(if (model.loading && asked == date && day != null) 0.8f else 1f),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (day != null) {
+                    content(day)
+                } else if (model.error != null) {
+                    EmptyState(
+                        systemImage = "triangle-alert", title = L("This day couldn’t be loaded"), message = L("Check the connection and try again."),
+                        actionTitle = L("Try again"), action = { scope.launch { model.load(workspace) } }, accent = Theme.mango, panel = true,
+                    )
+                } else {
+                    LoadingState()
+                }
+            }
         }
     }
 }

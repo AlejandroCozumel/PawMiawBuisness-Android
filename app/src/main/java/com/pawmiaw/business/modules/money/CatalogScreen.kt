@@ -1423,7 +1423,7 @@ fun CashCatalogRow(
                     Column(horizontalAlignment = Alignment.End) { price() }
                 }
                 Row(
-                    Modifier.padding(start = 56.dp + (if (selected != null) 32.dp else 0.dp)),
+                    Modifier.padding(start = if (selected != null) 32.dp else 0.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

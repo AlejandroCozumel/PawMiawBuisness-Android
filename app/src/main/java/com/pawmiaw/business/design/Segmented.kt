@@ -9,7 +9,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -55,7 +54,7 @@ import java.time.ZoneId
 //
 //  The web's pill controls (iOS Segmented.swift): the segmented switch (a view: Día/Semana/
 //  Lista, chosen = PAW Blue; page tabs: Clientes/Pacientes, chosen = raised white), a page's
-//  tab bar, the day stepper (‹ Hoy ›) and a pill that opens a picker (a date, a person).
+//  tab bar and a pill that opens a picker (a date, a person).
 //  Never a system segmented control on a business screen.
 //
 
@@ -319,57 +318,6 @@ private fun <Value> SolidTab(tab: ToneTabs.Tab<Value>, chosen: Boolean, height: 
                 }
             }
         }
-    }
-}
-
-/**
- * ‹ Hoy › (the Schedule's date navigator): one 42 pill, 32 blue arrows, the middle "Today" grey
- * while it is today; away from it, blue, and it takes you back. (Home has its week: `WeekStrip`.)
- */
-@Composable
-fun DayStepper(
-    isToday: Boolean,
-    modifier: Modifier = Modifier,
-    previous: () -> Unit,
-    today: () -> Unit,
-    next: () -> Unit,
-) {
-    Row(
-        modifier
-            .background(Theme.surface, Capsule)
-            .border(1.dp, Theme.borderSoft, Capsule)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StepperArrow("chevron-left", L("Previous day"), previous)
-        val interaction = remember { MutableInteractionSource() }
-        val pressed by interaction.collectIsPressedAsState()
-        Box(
-            Modifier
-                .graphicsLayer { alpha = if (pressed) 0.7f else 1f }
-                .height(32.dp)
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    enabled = !isToday && LocalIsEnabled.current,
-                    onClickLabel = if (isToday) null else L("Back to today"),
-                    role = Role.Button,
-                    onClick = today,
-                )
-                .padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(L("Today"), style = Theme.text(14, FontWeight.Bold), color = if (isToday) Theme.inkSoft else Theme.blue, maxLines = 1)
-        }
-        StepperArrow("chevron-right", L("Next day"), next)
-    }
-}
-
-@Composable
-private fun StepperArrow(icon: String, label: String, action: () -> Unit) {
-    Box(Modifier.size(32.dp).plainButton(label = label, onClick = action), contentAlignment = Alignment.Center) {
-        Glyph(icon, 16.dp, tint = Theme.blue)
     }
 }
 

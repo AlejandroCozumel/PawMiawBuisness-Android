@@ -29,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -591,27 +590,8 @@ fun SchedFreeTimePicker(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-                IconCircleButton(
-                    systemImage = "chevron-left",
-                    label = L("Previous day"),
-                    tint = Theme.blue,
-                    enabled = day > today,
-                    modifier = Modifier.alpha(if (day <= today) 0.4f else 1f).padding(bottom = 6.dp),
-                ) {
-                    val previous = SchedDay.addDays(day, -1)
-                    if (previous >= today) go(previous)
-                }
-                DayField(
-                    label = L("Day"),
-                    day = stateOf({ day }, { go(maxOf(today, it)) }),
-                    min = today,
-                    modifier = Modifier.weight(1f),
-                )
-                IconCircleButton(systemImage = "chevron-right", label = L("Next day"), tint = Theme.blue, modifier = Modifier.padding(bottom = 6.dp)) {
-                    go(SchedDay.addDays(day, 1))
-                }
-            }
+            // No dots: the request may be another location's.
+            WeekCard(day = day, today = today, first = today, framed = false, modifier = Modifier.bleed(6.dp)) { go(maxOf(today, it)) }
             if (canChooseMember && people.isNotEmpty()) {
                 MenuField(
                     label = L("With"),

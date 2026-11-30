@@ -1,18 +1,30 @@
 package com.pawmiaw.business.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import com.pawmiaw.business.places.PlacesTimeZones
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -215,7 +227,7 @@ private fun HomeContent() {
     val workspace = Workspace.shared
     val model = remember { HomeModel() }
     val dayModel = remember { HomeDayModel() }
-    val marks = remember { DayMarks() }
+    val week = remember { HomeWeekModel() }
     val scope = rememberCoroutineScope()
     val actions = remember { HomeActions(scope) }
     /** Booking takes creating visits and seeing clients. */
@@ -257,7 +269,7 @@ private fun HomeContent() {
                         accent = Theme.blue, panel = true,
                     )
                 } else {
-                    HomeContentBody(current, model, dayModel, marks, actions, canBook)
+                    HomeContentBody(current, model, dayModel, week, actions, canBook)
                 }
             }
         }
@@ -285,7 +297,7 @@ private fun ColumnScope.HomeContentBody(
     current: ProviderWorkspace,
     model: HomeModel,
     dayModel: HomeDayModel,
-    marks: DayMarks,
+    weekModel: HomeWeekModel,
     actions: HomeActions,
     canBook: Boolean,
 ) {
@@ -321,19 +333,21 @@ private fun ColumnScope.HomeContentBody(
         val date = today.date ?: ""
         val asked = dayModel.asked ?: date
         val shown = dayModel.shown ?: date
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            // The week, still while the day under it moves.
-            if (workspace.can(Permission.appointmentsView) && date.isNotEmpty()) {
-                WeekStrip(day = asked, today = date, marks = marks) { dayModel.ask(if (it == date) null else it) }
-            }
-            DayGlide(rememberDayGlide(shown = shown, asked = asked)) {
+        val seesWeek = workspace.can(Permission.appointmentsView) && date.isNotEmpty()
+        val week = rememberHomeWeek(asked, date, weekModel) { dayModel.ask(if (it == date) null else it) }.takeIf { seesWeek }
+        // One measure for both, so the week goes from one's header to the other's as it is.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val width = maxWidth
+            // The week in the header stays still while the day moves around it.
+            DayGlideParts(rememberDayGlide(shown = shown, asked = asked)) {
                 if (date.isNotEmpty() && shown != date) {
                     HomeDayView(
-                        date = shown, asked = asked, today = date, model = dayModel,
+                        date = shown, asked = asked, today = date, model = dayModel, week = week, width = width,
+                        onToday = { dayModel.ask(null) },
                         onNewAppointment = if (canBook) ({ actions.newAppointment(day = shown) }) else null,
                     )
                 } else {
-                    HomeBoard(today = today, model = model, open = { actions.route = it })
+                    HomeBoard(today = today, model = model, week = week, width = width, open = { actions.route = it })
                 }
             }
         }
@@ -348,6 +362,50 @@ private fun ColumnScope.HomeContentBody(
         HomeChecklistCard(checklist = checklist, onChange = { model.checklist = it })
     }
 }
+
+/** Home's week: put away until it is asked for (owner, 30 Nov 2026), each time Home opens. */
+@Stable
+class HomeWeekModel {
+    var open by mutableStateOf(false)
+        private set
+    val marks = DayMarks()
+    val shownWeek = ShownWeek()
+
+    /** Opened again, it is the chosen day's week. */
+    fun toggle() {
+        open = !open
+        if (open) shownWeek.reset()
+    }
+}
+
+/** The week in Home's header, today's and any other day's alike: its button and, once open, the days. */
+class HomeWeek(val button: @Composable () -> Unit, val strip: @Composable () -> Unit)
+
+/** Both parts are moved from one header to the other, not drawn again: a turn under way, the calendar or TalkBack's focus go on. */
+@Composable
+private fun rememberHomeWeek(day: String, today: String, model: HomeWeekModel, choose: (String) -> Unit): HomeWeek {
+    val button by rememberUpdatedState<@Composable () -> Unit> { WeekButton(open = model.open, away = day != today, toggle = model::toggle) }
+    val strip by rememberUpdatedState<@Composable () -> Unit> {
+        AnimatedVisibility(
+            visible = model.open,
+            enter = expandVertically(tween(340, easing = weekOpening)) + fadeIn(tween(340, easing = weekOpening)),
+            exit = shrinkVertically(tween(340, easing = weekOpening)) + fadeOut(tween(200, easing = weekOpening)),
+        ) {
+            // On its way out it can't be tapped.
+            Disabled(transition.targetState == EnterExitState.PostExit) {
+                WeekStrip(
+                    day = day, today = today, marks = model.marks, shownWeek = model.shownWeek,
+                    first = WeekDays.shift(today, -366), last = WeekDays.shift(today, 366),
+                    modifier = Modifier.padding(top = 10.dp),
+                    choose = choose,
+                )
+            }
+        }
+    }
+    return remember { HomeWeek(movableContentOf { button() }, movableContentOf { strip() }) }
+}
+
+private val weekOpening = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /** "miércoles 4 de noviembre" for the day the server says it is. */
 object HomeHeaderDate {

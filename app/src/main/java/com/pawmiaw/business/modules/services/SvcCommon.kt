@@ -29,7 +29,6 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 //
 //  SvcCommon.kt (iOS SvcCommon.swift)
@@ -168,12 +167,6 @@ object SvcTime {
     fun shift(dayKey: String, by: Int): String {
         val date = DateText.parse(dayKey) ?: return dayKey
         return DateText.dayKey(date.plusSeconds(by.toLong() * 86_400))
-    }
-
-    fun daysBetween(from: String, to: String): Int {
-        val a = DateText.parse(from) ?: return 0
-        val b = DateText.parse(to) ?: return 0
-        return (ChronoUnit.SECONDS.between(a, b) / 86_400.0).roundToInt()
     }
 
     /** "Due today", "3 days overdue", "Due in 5 days". */

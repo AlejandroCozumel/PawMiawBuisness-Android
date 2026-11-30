@@ -175,10 +175,16 @@ A visit's note (`SchedNoteDraft.kt`) is kept on the phone (`noBackupFilesDir`) u
 exactly that text. Its saves run in `SchedNoteDraft.saves`, not the page's scope, and only while
 the person who wrote it is signed in; signing out clears the folder.
 
-`EdgeRow` on a phone (29 Nov 2026): the time and the state pill on their own line. Every row's
-content is an `EdgeRowBody`: the picture beside its two lines only, then the facts and the step from
-the edge; a wide screen keeps its columns. With no facts or no step, draw nothing there: an empty
-`Row` or `FlowLayout` still takes a gap (`HomeRowsChips` draws nothing without chips).
+**A photo never takes a column of its own down the card** (the owner's rule, 30 Nov 2026). On a phone it
+stands beside the name and one or two lines of details, and nothing else. Everything below (chips, notes,
+facts, addresses, totals, buttons) starts at the card's left edge: never a `padding(start = 52.dp)` to line
+it up with the name. The same goes for a person's photo, a product's picture and a round icon. A tablet
+row may keep real columns.
+- A row with a time or a date has it on its own line, with the state at the right, or under it when it
+  doesn't fit (`RowTopLine`).
+- Home's rows are `EdgeRow` and `EdgeRowBody`, which already do this.
+- With nothing to say below, draw nothing: an empty `Row` or `FlowLayout` still takes a gap.
+- In a line that wraps, a "·" is in the same text as what follows it, so no line ends in one.
 
 Signed out (29 Nov 2026): `auth/SignInView.kt` (the steps and what they do), `auth/AuthViews.kt` (what
 they are made of), `auth/SocialSignIn.kt` and `auth/AppleSignIn.kt`. Sign in, sign up, the six-digit code
@@ -206,8 +212,7 @@ them, tested).
   its own animation, made in the same composition. Don't multiply two fades: it would start at 16%.
 - A day that is already here waits those 160 ms too (`waitForDayToLeave`: Home's today), and not if
   another is chosen meanwhile.
-- Each page keeps two days: the one ASKED (the arrows change it and count from it, outside the part
-  that moves) and the one SHOWN, set with its data with nothing suspending in between. Until they are
+- Each page keeps two days: the one ASKED (the week changes it, outside the part that moves) and the one SHOWN, set with its data with nothing suspending in between. Until they are
   the same, the day on screen is faded and can't be touched.
 - So every failure must end the wait. Home, the Agenda and Finance show the error as the day asked,
   with none of the last one's data; the hotel and Domicilio go back to the day shown, with a toast.
@@ -219,17 +224,31 @@ them, tested).
   uses the day asked, its next free time waits, and Domicilio's bottom bar moves with the list.
 - With the phone's animations off (`ValueAnimator.areAnimatorsEnabled()`), nothing moves.
 
-Home's week (30 Nov 2026), in place of ‹ Hoy › on phones and wide screens: `design/WeekStrip.kt` (iOS
-`WeekStrip.swift`), above today's board and the other days' page, outside the part that moves. Only with
-`appointments.view`. The Agenda keeps `DayStepper`.
-- `WeekDays` is plain dates (no clock, no zone; tested). Weeks count from today, up to 371 days either way.
-- The arrows and the swipe turn the week and never change the chosen day. `remember(day, today)` brings
-  the chosen day's week back when another day is chosen, and counts again past midnight.
+The week (the owner's rule, 30 Nov 2026), the same on every page that moves between days
+(`design/WeekStrip.kt`, iOS `WeekStrip.swift`): **always in sight in its own card (`WeekCard`), except on
+Home**, where the header's calendar button (`WeekButton`) shows and hides it, and it starts hidden. No
+page has its own arrows, date pill or "Hoy". (A hospital stay's sheet, filters and form dates are
+something else.)
+- `WeekDays` is plain dates (no clock, no zone; tested). Weeks count from today, or end today where no day
+  ahead can be opened (`endsToday`). `first` and `last` are the days that can be chosen; the month opens a
+  calendar with the same limits.
+- The arrows and the swipe turn the week and leave the chosen day alone, unless the page shows several
+  days (`turnsDay`). `wholeWeek` marks the seven: the Agenda's week view, whose grid is exactly those days
+  (`SchedAgendaRange`, tested; both count from the model's own `today`, also past midnight).
+- `ShownWeek` (tested) is the week on show: another day chosen brings its own back, and so does midnight.
+  It is worked out while drawing, not in an effect, or past midnight the week would slide.
 - The swipe is taken only once it is more sideways than down (`WeekDays.sideways`), so the page still
   scrolls from there. Don't use `detectHorizontalDragGestures` here: it can take a vertical scroll.
 - The dots are `DayMarks` (`GET /provider-day-marks`, the week and one on each side, tested), cleared for
   another business or location. A late reply is dropped; a failure or an older server only means no dots.
+  `dots` is only what the page shows, also for TalkBack; with none, nothing is asked for. There are none on
+  Domicilio, a request's free times, the day's care and the day closes.
 - A day's counts are in its `contentDescription`, not `stateDescription`, which would replace "selected".
+- On Home the week is inside the header that changes with the day. `DayGlideParts` moves nothing itself:
+  only each `MovesWithDay { }` inside it fades, moves and stops taps. The header's `tool` and `drawer` are
+  in none, so the week always answers. What it keeps is in `HomeWeekModel`, above both pages, and its two
+  parts are `movableContentOf`, so they go from one header to the other as they are. That needs both headers
+  in the same composition: Home measures the width once (`BoxWithConstraints`) and gives it to both.
 
 The tablet's sidebar (30 Nov 2026) folds into a rail of icons, as on the iPad and the web: 256 or 72,
 `app/SidebarRail.kt` (the choice and the rules, tested) and `SidebarShell` in `app/AppShell.kt`. The

@@ -271,7 +271,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                     Text(invitation.email, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Column(Modifier.padding(start = 52.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 teamRoleChip(invitation.role)
                 if (place != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -280,7 +280,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
-            Column(Modifier.padding(start = 52.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     Modifier
                         .height(24.dp)
@@ -304,7 +304,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                     Text(LF("Invited by %@", inviter), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Row(Modifier.padding(start = 52.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (canInvite) {
                     PMButton(L("Send again"), systemImage = "send", variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = busyId == invitation.id) { sendAgain(item) }
                 }
@@ -733,7 +733,7 @@ fun TeamMemberRow(member: TeamMember, locations: List<ProviderLocation>, modifie
             }
             Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
         }
-        Column(Modifier.padding(start = 52.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             teamRoleChip(member.role)
             Text(
                 if (suspended) L("No access while suspended") else TeamPermissions.accessLine(member),
@@ -743,7 +743,7 @@ fun TeamMemberRow(member: TeamMember, locations: List<ProviderLocation>, modifie
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Column(Modifier.padding(start = 52.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val strong = member.takesVisits && !suspended
             Text(
                 if (suspended) L("Not booked while suspended") else (if (member.takesVisits) (if (member.atOnce > 1) LF("%d pets at once", member.atOnce) else L("One pet at a time")) else L("Doesn’t take visits")),
@@ -757,7 +757,7 @@ fun TeamMemberRow(member: TeamMember, locations: List<ProviderLocation>, modifie
                 }
             }
         }
-        Column(Modifier.padding(start = 52.dp)) {
+        Column {
             Text(if (member.isMe) L("Now") else TeamText.lastActive(member.lastActiveAt), style = Theme.text(14), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(LF("Joined %@", TeamText.shortDate(member.createdAt)), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

@@ -92,6 +92,23 @@ private fun storedBool(key: String, default: Boolean) = SchedStored(
     write = { AppContext.defaults.edit().putBoolean(key, it).apply() },
 )
 
+/** Which days the Agenda reads and shows (tests: SchedAgendaRangeTest). */
+object SchedAgendaRange {
+    /** The day, or the week card's own seven: its weeks count from today. */
+    fun days(view: String, day: String, today: String): List<String> {
+        if (view != "week") return listOf(day)
+        val first = WeekDays.start(day, today)
+        return (0 until 7).map { WeekDays.shift(first, it) }
+    }
+
+    /** In the week view, a day of the week on screen opens on its own; any other moves to its week. */
+    fun opensDay(view: String, next: String, week: List<String>): Boolean = view == "week" && next in week
+
+    /** The day asked once today is another: a week view left on today stays on its week, which would be the one before. */
+    fun asked(view: String, asked: String, today: String, now: String): String =
+        if (view == "week" && asked == today) now else asked
+}
+
 private class SchedAgendaModel(val filter: ScheduleFilter) {
     val workspace = Workspace.shared
 
@@ -110,7 +127,7 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
 
     /** A view the asking screen chose (web: the URL's), not remembered as the person's own. */
     var chosenView by mutableStateOf<String?>(null)
-    /** The day on screen (a week's first), with its visits. */
+    /** The day on screen (or one of its week's), with its visits. */
     var day by mutableStateOf(SchedDay.today)
         private set
     /** The day chosen: it becomes `day` together with its visits, never before them. */
@@ -149,11 +166,13 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
     // MARK: What is shown
 
     val view: String get() = chosenView ?: storedView
-    val today: String get() = SchedDay.today
-    val rangeDays: List<String> get() = days(day)
-    val askedDays: List<String> get() = days(askedDay)
-    private fun days(first: String): List<String> = if (view == "week") (0 until 7).map { SchedDay.addDays(first, it) } else listOf(first)
-    val rangeKey: String get() = "$view|$askedDay|$person|${workspace.locationId ?: ""}|${workspace.scopeVersion}"
+    /** What the week card and the grid both count from, so it changes for both at once (`readToday`). */
+    var today by mutableStateOf(SchedDay.today)
+        private set
+    val rangeDays: List<String> get() = SchedAgendaRange.days(view, day, today)
+    val askedDays: List<String> get() = SchedAgendaRange.days(view, askedDay, today)
+    /** With the first day it reads: past midnight the same day asked is in another week. */
+    val rangeKey: String get() = "$view|$askedDay|${askedDays.first()}|$person|${workspace.locationId ?: ""}|${workspace.scopeVersion}"
     val canAssignAnyone: Boolean get() = workspace.can(Permission.appointmentsAssignAnyone)
     val canCreate: Boolean get() = workspace.can(Permission.appointmentsCreate) && (canAssignAnyone || workspace.can(Permission.appointmentsAssignSelf))
     val me: SchedMember? get() = members.firstOrNull { it.isMe }
@@ -309,6 +328,20 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
         }
     }
 
+    /** Past midnight, or at a place on another clock. */
+    fun readToday() {
+        val now = SchedDay.today
+        if (now == today) return
+        askedDay = SchedAgendaRange.asked(view, askedDay, today, now)
+        today = now
+    }
+
+    fun chooseDay(next: String) {
+        val opensDay = SchedAgendaRange.opensDay(view, next, askedDays)
+        askedDay = next
+        if (opensDay) switchView("day")
+    }
+
     fun switchView(next: String) {
         chosenView = null
         storedView = next
@@ -343,6 +376,7 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
 
     suspend fun reloadAll() {
         if (!workspace.can(Permission.appointmentsView)) return
+        readToday()
         val location = workspace.locationId
         val reading = placeAnswers.start(location)
         val readsClients = workspace.canAll(Permission.clientsView, Permission.clientsAssignAnyone)
@@ -385,6 +419,7 @@ private class SchedAgendaModel(val filter: ScheduleFilter) {
 
     suspend fun loadRange() {
         if (view == "list") return
+        readToday()
         val key = rangeKey
         val reading = rangeAnswers.start(key)
         val asked = askedDay
@@ -463,6 +498,12 @@ private fun SchedAgendaPage(filter: ScheduleFilter) {
     ReloadsOnScope { model.reloadAll() }
     val rangeKey = model.rangeKey
     LaunchedEffect(rangeKey) { model.loadRange() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            model.readToday()
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         PageScroll(maxWidth = if (regular) 1600.dp else 820.dp, refresh = { model.reloadAll() }) {
@@ -664,11 +705,11 @@ private fun schedAgendaStats(model: SchedAgendaModel): List<ModuleStat> {
 
 // MARK: Controls
 
+private val schedWeekDots = setOf(WeekDots.visits)
+
 @Composable
 private fun SchedAgendaControls(model: SchedAgendaModel) {
     val view = model.view
-    val day = model.askedDay
-    val today = model.today
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Segmented(
             options = listOf(
@@ -680,20 +721,10 @@ private fun SchedAgendaControls(model: SchedAgendaModel) {
             label = L("View"),
         )
         if (view != "list") {
-            val days = model.askedDays
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                DayStepper(
-                    isToday = day == today,
-                    previous = { model.askedDay = SchedDay.addDays(model.askedDay, if (model.view == "week") -7 else -1) },
-                    today = { model.askedDay = SchedDay.today },
-                    next = { model.askedDay = SchedDay.addDays(model.askedDay, if (model.view == "week") 7 else 1) },
-                )
-                PillDatePicker(
-                    text = if (view == "week") SchedDay.weekLabel(days.firstOrNull() ?: day, days.lastOrNull() ?: day) else SchedDay.shortLabel(day),
-                    date = stateOf({ SchedDay.date(fromKey = model.askedDay) }, { model.askedDay = SchedDay.key(it) }),
-                    zone = SchedDay.zone,
-                )
-            }
+            WeekCard(
+                day = model.askedDay, today = model.today, dots = schedWeekDots,
+                turnsDay = view == "week", wholeWeek = view == "week",
+            ) { model.chooseDay(it) }
             Row(
                 Modifier
                     .horizontalScroll(rememberScrollState())

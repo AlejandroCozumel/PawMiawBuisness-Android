@@ -255,14 +255,14 @@ private fun SvcGroomPetRowView(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(row.client.name, style = Theme.text(14), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                SvcHandlingChips(tags = row.handlingTags ?: emptyList(), modifier = Modifier.padding(top = 2.dp))
             }
             if (onBook != null) {
                 PMButton(L("Book"), systemImage = "calendar-plus", size = ButtonSize.compact, action = onBook)
             }
             Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { Glyph("chevron-right", 16.dp, tint = Theme.inkSoft) }
         }
-        Row(Modifier.padding(start = 52.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+        SvcHandlingChips(tags = row.handlingTags ?: emptyList())
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
             SvcRowFact(L("Last groom")) {
                 val last = row.lastGroomAt
                 if (last != null) {
@@ -1058,6 +1058,7 @@ private fun SvcDueRow(
     onRemind: (String) -> Unit,
 ) {
     val days = item.days ?: SvcTime.daysUntil(item.dueAt) ?: 0
+    val small = Theme.text(12)
     Column(
         Modifier
             .fillMaxWidth()
@@ -1080,31 +1081,30 @@ private fun SvcDueRow(
                     )
                     Chip(text = L("Grooming"), tone = Chip.Tone.custom(Hue.lavender.color), icon = "scissors", percent = 26.0)
                 }
-                val small = Theme.text(12)
+                // A dot goes with what follows it: no line ends in one.
                 FlowLayout(spacing = 6.dp) {
                     Text(
                         SvcTime.dueWords(days),
                         style = small.copy(fontWeight = FontWeight.Bold),
                         color = if (item.bucket == "overdue") Theme.destructive else Theme.inkStrong,
                     )
-                    Text("·", style = small, color = Theme.inkSoft)
-                    Text(SvcTime.day(item.dueAt), style = small, color = Theme.inkSoft)
-                    Text("·", style = small, color = Theme.inkSoft)
-                    Text(
-                        item.client.name,
-                        style = small,
-                        color = Theme.inkSoft,
-                        modifier = if (Workspace.shared.linksToClients) Modifier.plainButton { push(ProviderRoute.client(item.client.id)) } else Modifier,
-                    )
-                    item.lastVisitAt?.let { last ->
-                        Text("·", style = small, color = Theme.inkSoft)
-                        Text(LF("last visit %@", SvcTime.day(last)), style = small, color = Theme.inkSoft)
-                    }
+                    Text("· ${SvcTime.day(item.dueAt)}", style = small, color = Theme.inkSoft)
                 }
-                SvcDueChips(item)
             }
         }
-        FlowLayout(spacing = 8.dp, modifier = Modifier.padding(start = 60.dp)) {
+        FlowLayout(spacing = 6.dp) {
+            Text(
+                item.client.name,
+                style = small,
+                color = Theme.inkSoft,
+                modifier = if (Workspace.shared.linksToClients) Modifier.plainButton { push(ProviderRoute.client(item.client.id)) } else Modifier,
+            )
+            item.lastVisitAt?.let { last ->
+                Text("· ${LF("last visit %@", SvcTime.day(last))}", style = small, color = Theme.inkSoft)
+            }
+        }
+        SvcDueChips(item)
+        FlowLayout(spacing = 8.dp) {
             if (canRemind && item.client.phone.nonEmpty != null) {
                 PMButton(
                     L("WhatsApp"), systemImage = "message-circle", variant = ButtonVariant.outline, size = ButtonSize.header,

@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,7 +43,7 @@ import com.pawmiaw.business.*
 //  HomeBoard.kt (iOS HomeBoard.swift)
 //
 //  The day's board (web components/app/today/today-board.tsx): families on
-//  their way with an emergency first (Home's week is above); the
+//  their way with an emergency first; the
 //  "Hoy" header with the day's activities as tiles (or, for a business that
 //  only sees visits, the visits' four numbers as the agenda's filter); the
 //  Agenda card — Todos | Mías and "⋯", the state tabs, a service filter, the
@@ -63,6 +62,9 @@ object HomeCap {
 fun HomeBoard(
     today: HomeToday,
     model: HomeModel,
+    week: HomeWeek? = null,
+    /** The page's, as Home measured it. */
+    width: Dp,
     open: (ProviderRoute) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -264,7 +266,8 @@ fun HomeBoard(
     fun header() {
         if (canBook) {
             ModuleHeader(
-                icon = "calendar-clock", title = L("Today"), subtitle = HomeDayKey.long(today.date), accent = Theme.blue, stats = stats, storageKey = "home",
+                icon = "calendar-clock", title = L("Today"), subtitle = HomeDayKey.long(today.date), accent = Theme.blue,
+                tool = week?.button, drawer = week?.strip, stats = stats, storageKey = "home",
                 actions = {
                     if (canWalkIn && actions != null) {
                         PMButton(L("Walk-in"), systemImage = "zap", variant = ButtonVariant.outline) { actions.walkIn() }
@@ -275,7 +278,10 @@ fun HomeBoard(
                 },
             )
         } else {
-            ModuleHeader(icon = "calendar-clock", title = L("Today"), subtitle = HomeDayKey.long(today.date), accent = Theme.blue, stats = stats, storageKey = "home")
+            ModuleHeader(
+                icon = "calendar-clock", title = L("Today"), subtitle = HomeDayKey.long(today.date), accent = Theme.blue,
+                tool = week?.button, drawer = week?.strip, stats = stats, storageKey = "home",
+            )
         }
     }
 
@@ -535,33 +541,38 @@ fun HomeBoard(
 
     // Never by a filter that finds nothing: the page doesn't jump on a tap.
     val onlyEarlierWork = earlierOpen && showsVisits && filter == null && groups().isEmpty()
-    BoxWithConstraints(modifier.fillMaxWidth().alpha(if (model.loading && model.today == null) 0.7f else 1f)) {
-        /** The agenda and "Te necesita" side by side once there is room (web `xl`). */
-        val sideBySide = maxWidth >= 940.dp
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            val arrivals = (today.arrivals ?: emptyList()).filter { it.isOpen }
-            if (arrivals.isNotEmpty()) {
-                HomeArrivalsBlock(arrivals = arrivals, canAct = permissions.checkIn)
-            }
-            header()
-            if (sideBySide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-                    movableBoard(Modifier.weight(1f))
-                    if (needs.hasAnything) movableNeeds(Modifier.width(352.dp))
-                }
-            } else {
-                // Nothing left today but visits still open from other days: those come first.
-                for (part in if (onlyEarlierWork) listOf("needs", "board") else listOf("board", "needs")) {
-                    key(part) {
-                        if (part == "board") movableBoard(Modifier) else if (needs.hasAnything) movableNeeds(Modifier)
+    /** The agenda and "Te necesita" side by side once there is room (web `xl`). */
+    val sideBySide = width >= 940.dp
+    Column(
+        modifier.fillMaxWidth().alpha(if (model.loading && model.today == null) 0.7f else 1f),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        val arrivals = (today.arrivals ?: emptyList()).filter { it.isOpen }
+        if (arrivals.isNotEmpty()) {
+            MovesWithDay { HomeArrivalsBlock(arrivals = arrivals, canAct = permissions.checkIn) }
+        }
+        header()
+        MovesWithDay {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (sideBySide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                        movableBoard(Modifier.weight(1f))
+                        if (needs.hasAnything) movableNeeds(Modifier.width(352.dp))
+                    }
+                } else {
+                    // Nothing left today but visits still open from other days: those come first.
+                    for (part in if (onlyEarlierWork) listOf("needs", "board") else listOf("board", "needs")) {
+                        key(part) {
+                            if (part == "board") movableBoard(Modifier) else if (needs.hasAnything) movableNeeds(Modifier)
+                        }
                     }
                 }
-            }
-            // "All clear" only when it is: never under a late visit or a groom that needs someone.
-            if (!needs.hasAnything) {
-                Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph("badge-check", 16.dp, tint = Theme.blue)
-                    Text(L("Nothing else needs you today."), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkSoft)
+                // "All clear" only when it is: never under a late visit or a groom that needs someone.
+                if (!needs.hasAnything) {
+                    Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Glyph("badge-check", 16.dp, tint = Theme.blue)
+                        Text(L("Nothing else needs you today."), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkSoft)
+                    }
                 }
             }
         }

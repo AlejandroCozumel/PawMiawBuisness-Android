@@ -835,6 +835,64 @@ private fun ClientsPetRow(
         }
     }
 
+    /** What it is allergic to is read here, not behind a hover. */
+    @Composable
+    fun allergyChip() {
+        if (allergies.isNotEmpty()) {
+            Chip(text = "${L("Allergy")}: ${allergies.joinToString(", ")}", tone = Chip.Tone.danger, icon = "triangle-alert")
+        }
+    }
+
+    val hasDetails = meta != null || pet.movedTo != null || (pet.movedFrom != null && !pet.isArchived) ||
+        pet.notes.nonEmpty != null || (!pet.isArchived && next != null)
+
+    /** The rest of what the row says: under the profile on a wide screen; on a phone, from the edge. */
+    @Composable
+    fun details() {
+        if (meta != null) Text(meta, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // It changed family: where it is now, or where it came from.
+        val moved = pet.movedTo
+        val from = pet.movedFrom
+        if (moved != null) {
+            Row(
+                Modifier.padding(top = 2.dp).plainButton { nav.push(ProviderRoute.clientPet(clientId = moved.clientId, petId = moved.petId)) },
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Glyph("arrow-right-left", 12.dp, tint = Theme.inkStrong)
+                Text(LF("Now with %@", moved.clientName ?: "—"), style = Theme.text(12, FontWeight.Bold), color = Theme.blue, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else if (from != null && !pet.isArchived) {
+            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph("arrow-right-left", 12.dp, tint = Theme.inkSoft)
+                Text(LF("Came from %@", from.clientName ?: "—"), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        pet.notes.nonEmpty?.let { notes ->
+            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph("sticky-note", 12.dp, tint = Theme.inkSoft)
+                Text(notes, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        // On a phone, what's next goes under the pet; wider screens give it a column.
+        if (!pet.isArchived && !wide && next != null) {
+            val strong = Theme.inkStrong
+            val late = if (ClientsText.isPast(next.at)) Theme.destructive else Theme.inkStrong
+            val soft = Theme.inkSoft
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = strong)) { append("${L("Next")}: ") }
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = late)) { append(ClientsText.shortDay(next.at)) }
+                    withStyle(SpanStyle(color = soft)) { append(" · ${next.what}") }
+                },
+                Modifier.padding(top = 4.dp),
+                style = Theme.text(12),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -849,10 +907,7 @@ private fun ClientsPetRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 FlowLayout(spacing = 6.dp) {
                     Text(pet.petName, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (allergies.isNotEmpty()) {
-                        // What it is allergic to is read here, not behind a hover.
-                        Chip(text = "${L("Allergy")}: ${allergies.joinToString(", ")}", tone = Chip.Tone.danger, icon = "triangle-alert")
-                    }
+                    if (wide) allergyChip()
                     if (!pet.isActive) {
                         StatusChip(text = if (died) L("Deceased") else if (pet.isArchived) L("Archived") else ClientsText.clientStatus(pet.status), brand = Theme.lime, small = true)
                     }
@@ -862,48 +917,7 @@ private fun ClientsPetRow(
                     }
                 }
                 Text(ClientsText.profileLine(pet).nonEmpty ?: L("No profile details yet"), style = Theme.text(14), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (meta != null) Text(meta, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                // It changed family: where it is now, or where it came from.
-                val moved = pet.movedTo
-                val from = pet.movedFrom
-                if (moved != null) {
-                    Row(
-                        Modifier.padding(top = 2.dp).plainButton { nav.push(ProviderRoute.clientPet(clientId = moved.clientId, petId = moved.petId)) },
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Glyph("arrow-right-left", 12.dp, tint = Theme.inkStrong)
-                        Text(LF("Now with %@", moved.clientName ?: "—"), style = Theme.text(12, FontWeight.Bold), color = Theme.blue, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                } else if (from != null && !pet.isArchived) {
-                    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Glyph("arrow-right-left", 12.dp, tint = Theme.inkSoft)
-                        Text(LF("Came from %@", from.clientName ?: "—"), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                pet.notes.nonEmpty?.let { notes ->
-                    Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Glyph("sticky-note", 12.dp, tint = Theme.inkSoft)
-                        Text(notes, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                // On a phone, what's next goes under the pet; wider screens give it a column.
-                if (!pet.isArchived && !wide && next != null) {
-                    val strong = Theme.inkStrong
-                    val late = if (ClientsText.isPast(next.at)) Theme.destructive else Theme.inkStrong
-                    val soft = Theme.inkSoft
-                    Text(
-                        buildAnnotatedString {
-                            withStyle(SpanStyle(color = strong)) { append("${L("Next")}: ") }
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = late)) { append(ClientsText.shortDay(next.at)) }
-                            withStyle(SpanStyle(color = soft)) { append(" · ${next.what}") }
-                        },
-                        Modifier.padding(top = 4.dp),
-                        style = Theme.text(12),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                if (wide) details()
             }
             Spacer(Modifier.width(8.dp))
             if (wide && !pet.isArchived) {
@@ -930,6 +944,10 @@ private fun ClientsPetRow(
             }
             if (wide) actions()
             Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
+        }
+        if (!wide) {
+            allergyChip()
+            if (hasDetails) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { details() }
         }
         if (!wide && (canBook || canAddRecord || canEdit || onUnlink != null)) {
             actions(Modifier.fillMaxWidth())

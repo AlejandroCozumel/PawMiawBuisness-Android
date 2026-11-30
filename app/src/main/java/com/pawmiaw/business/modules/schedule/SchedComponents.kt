@@ -177,7 +177,8 @@ enum class SchedRowAction {
 /**
  * One visit in the list (web agenda-list `ListRow`): the time in Fredoka, the pet
  * (its face opens the chart), "service · client", who and where, its pills, and the
- * next step's button. The row opens the visit.
+ * next step's button. The row opens the visit. On a phone, as on Home: the time and
+ * the state, the pet beside its two lines, then the rest from the edge.
  */
 @Composable
 fun SchedVisitRow(
@@ -188,10 +189,63 @@ fun SchedVisitRow(
     modifier: Modifier = Modifier,
 ) {
     val nav = LocalNavigator.current
-    val regular = LocalSizeClass.current == SizeClass.regular
-    val asking = appointment.familyAsking
     val openVisit = { nav.push(ProviderRoute.appointment(appointment.id)) }
+    val face: @Composable () -> Unit = {
+        PetAvatar(
+            name = appointment.petName, species = appointment.petSpecies, photoURL = appointment.petPhotoUrl, size = 40.dp,
+            modifier = if (canOpenChart) {
+                Modifier.plainButton(label = LF("Open %@’s chart", appointment.petName)) {
+                    nav.push(ProviderRoute.patientChart(petId = appointment.providerClientPetId))
+                }
+            } else Modifier,
+        )
+    }
 
+    if (LocalSizeClass.current == SizeClass.regular) {
+        SchedVisitLine(appointment, face, openVisit, modifier) {
+            if (onAction != null) {
+                PMButton(action.title, systemImage = action.systemImage, variant = ButtonVariant.outline, size = ButtonSize.compact) { onAction(action) }
+            }
+        }
+        return
+    }
+    // The whole row opens the visit; the pet's face and the next step's button, inside it, do their own.
+    Column(
+        modifier
+            .fillMaxWidth()
+            .plainButton { openVisit() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RowTopLine(
+            lead = {
+                Text(DateText.time(appointment.start), style = Theme.heading(16).monospacedDigit(), color = Theme.inkStrong, maxLines = 1, softWrap = false)
+            },
+        ) { SchedStatusPills(appointment = appointment) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            face()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { SchedVisitWords(appointment) }
+            // As on the web's, the row itself opens the visit: only check-in and start keep a button.
+            if (onAction != null && (action == SchedRowAction.checkIn || action == SchedRowAction.start)) {
+                IconCircleButton(systemImage = action.systemImage, label = action.title, tint = Theme.blue) { onAction(action) }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SchedVisitGroup(appointment)
+            FlowLayout(spacing = 6.dp, lineSpacing = 4.dp) { SchedVisitPeople(appointment) }
+        }
+    }
+}
+
+/** A wide screen's row, all in one line. */
+@Composable
+private fun SchedVisitLine(
+    appointment: SchedAppointment,
+    face: @Composable () -> Unit,
+    openVisit: () -> Unit,
+    modifier: Modifier,
+    button: @Composable () -> Unit,
+) {
     Row(
         modifier
             .fillMaxWidth()
@@ -215,16 +269,7 @@ fun SchedVisitRow(
                 minimumScaleFactor = 0.8f,
             )
         }
-        val avatar: @Composable (Modifier) -> Unit = { m ->
-            PetAvatar(name = appointment.petName, species = appointment.petSpecies, photoURL = appointment.petPhotoUrl, size = 40.dp, modifier = m)
-        }
-        if (canOpenChart) {
-            avatar(Modifier.plainButton(label = LF("Open %@’s chart", appointment.petName)) {
-                nav.push(ProviderRoute.patientChart(petId = appointment.providerClientPetId))
-            })
-        } else {
-            avatar(Modifier)
-        }
+        face()
         Row(
             Modifier
                 .weight(1f)
@@ -233,63 +278,71 @@ fun SchedVisitRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        appointment.petName,
-                        style = Theme.text(16, FontWeight.Bold),
-                        color = Theme.inkStrong,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (appointment.doubleBooked == true) {
-                        val label = L("Double booked")
-                        Glyph("triangle-alert", 14.dp, tint = Theme.destructive, modifier = Modifier.semantics { contentDescription = label })
-                    }
-                    if (asking) {
-                        val label = L("The family asked for a change")
-                        Glyph("message-circle-question", 14.dp, tint = Theme.pink, modifier = Modifier.semantics { contentDescription = label })
-                    }
-                }
-                Text(
-                    "${appointment.serviceLabel} · ${appointment.clientName}",
-                    style = Theme.text(12),
-                    color = Theme.inkSoft,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val line = schedRowGroupLine(appointment)
-                if (line != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Glyph("users-round", 12.dp, tint = Theme.blue)
-                        Text(line, style = Theme.text(12, FontWeight.Bold), color = Theme.blue, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                CompositionLocalProvider(LocalTextStyle provides Theme.text(12), LocalContentColor provides Theme.inkSoft) {
-                    FlowLayout(spacing = 6.dp, lineSpacing = 4.dp, modifier = Modifier.padding(top = 2.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Glyph("user-round", 12.dp)
-                            Text(appointment.assignedMember?.name ?: L("Nobody yet"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        val room = appointment.room
-                        if (room != null) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Glyph("door-open", 12.dp)
-                                Text(room, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        SchedStatusPills(appointment = appointment)
-                    }
+                SchedVisitWords(appointment)
+                SchedVisitGroup(appointment)
+                FlowLayout(spacing = 6.dp, lineSpacing = 4.dp, modifier = Modifier.padding(top = 2.dp)) {
+                    SchedVisitPeople(appointment)
+                    SchedStatusPills(appointment = appointment)
                 }
             }
             Spacer(Modifier.width(0.dp))
         }
-        // On a phone, as on the web's, the row itself opens the visit: only check-in and start keep a button.
-        if (onAction != null) {
-            if (regular) {
-                PMButton(action.title, systemImage = action.systemImage, variant = ButtonVariant.outline, size = ButtonSize.compact) { onAction(action) }
-            } else if (action == SchedRowAction.checkIn || action == SchedRowAction.start) {
-                IconCircleButton(systemImage = action.systemImage, label = action.title, tint = Theme.blue) { onAction(action) }
+        button()
+    }
+}
+
+/** The pet (with its warnings), then "service · client". */
+@Composable
+private fun SchedVisitWords(appointment: SchedAppointment) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            appointment.petName,
+            style = Theme.text(16, FontWeight.Bold),
+            color = Theme.inkStrong,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (appointment.doubleBooked == true) {
+            val label = L("Double booked")
+            Glyph("triangle-alert", 14.dp, tint = Theme.destructive, modifier = Modifier.semantics { contentDescription = label })
+        }
+        if (appointment.familyAsking) {
+            val label = L("The family asked for a change")
+            Glyph("message-circle-question", 14.dp, tint = Theme.pink, modifier = Modifier.semantics { contentDescription = label })
+        }
+    }
+    Text(
+        "${appointment.serviceLabel} · ${appointment.clientName}",
+        style = Theme.text(12),
+        color = Theme.inkSoft,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun SchedVisitGroup(appointment: SchedAppointment) {
+    val line = schedRowGroupLine(appointment) ?: return
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Glyph("users-round", 12.dp, tint = Theme.blue)
+        Text(line, style = Theme.text(12, FontWeight.Bold), color = Theme.blue, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Who attends it, and where. */
+@Composable
+private fun SchedVisitPeople(appointment: SchedAppointment) {
+    CompositionLocalProvider(LocalTextStyle provides Theme.text(12), LocalContentColor provides Theme.inkSoft) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph("user-round", 12.dp)
+            Text(appointment.assignedMember?.name ?: L("Nobody yet"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val room = appointment.room
+        if (room != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph("door-open", 12.dp)
+                Text(room, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

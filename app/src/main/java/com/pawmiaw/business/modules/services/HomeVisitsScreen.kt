@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -184,7 +183,7 @@ private class SvcHomeVisitsModel(
     val online: Boolean get() = SvcConnectivity.shared.online
     private val askedFor: SvcHomeKey get() = SvcHomeKey(dayKey, member, workspace.locationId)
 
-    /** The day chosen, which the arrows count from; the one on screen stays there until it is read. */
+    /** The day chosen; the one on screen stays there until it is read. */
     val askedDay: String get() = dayKey ?: day?.let { SvcHomeRules.todayKey(it) } ?: ""
     val shownDay: String get() = if (shownFor?.day == dayKey) askedDay else day?.date ?: ""
 
@@ -601,7 +600,11 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
             if (day != null) {
                 val today = SvcHomeRules.todayKey(day)
                 val shown = model.items
-                SvcDaySwitcher(day = model.askedDay, today = today) { next -> model.dayKey = if (next == today) null else next }
+                // The server lists a week back and 30 days ahead. No dots: they count every visit, not only these.
+                WeekCard(
+                    day = model.askedDay, today = today,
+                    first = SvcTime.shift(today, by = -7), last = SvcTime.shift(today, by = 30),
+                ) { next -> model.dayKey = if (next == today) null else next }
                 val people = if (model.seesAll) (day.people ?: emptyList()) else emptyList()
                 if (people.isNotEmpty() || model.member != null) PersonChips(day, people)
                 if ((day.settings?.locationStamps == true || day.settings?.walkRoutes == true) && day.viewer?.canAct == true && !model.noticeSeen) {
@@ -922,44 +925,6 @@ object SvcHomeRules {
 
     fun formatDistance(meters: Double): String =
         if (meters < 1000) "${meters.roundToInt()} m" else String.format(Locale.US, "%.1f km", Math.round(meters / 100).toDouble() / 10)
-}
-
-// MARK: - Day switcher
-
-/** ‹ Yesterday · Today · Tomorrow › (web `DaySwitcher`), within the week back and the 30 days ahead the server lists. */
-@Composable
-private fun SvcDaySwitcher(day: String, today: String, onDay: (String) -> Unit) {
-    fun label(key: String): String = when (SvcTime.daysBetween(today, key)) {
-        0 -> L("Today")
-        -1 -> L("Yesterday")
-        1 -> L("Tomorrow")
-        else -> DateText.day(DateText.parse(key))
-    }
-
-    /** The server lists a week back and 30 days ahead. */
-    fun inRange(key: String): Boolean = SvcTime.daysBetween(today, key) in -7..30
-
-    /** A 48 outline button with only its chevron (web: `Button variant="outline" size-12 px-0`). */
-    @Composable
-    fun Arrow(icon: String, label: String, enabled: Boolean, action: () -> Unit) {
-        PMButtonStyle(ButtonVariant.outline, modifier = Modifier.semantics { contentDescription = label }, onClick = action, enabled = enabled) {
-            Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) {
-                Glyph(icon, 20.dp, modifier = Modifier.wrapContentWidth(unbounded = true))
-            }
-        }
-    }
-
-    val previous = SvcTime.shift(day, by = -1)
-    val next = SvcTime.shift(day, by = 1)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Arrow("chevron-left", L("Previous day") + ": " + label(previous), enabled = inRange(previous)) { onDay(previous) }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label(day), style = brandHeading(21.6), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(svcCapitalized(SvcTime.dayLong(day)), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (day != today) PMButton(L("Today"), variant = ButtonVariant.outline) { onDay(today) }
-        Arrow("chevron-right", L("Next day") + ": " + label(next), enabled = inRange(next)) { onDay(next) }
-    }
 }
 
 // MARK: - The team's day

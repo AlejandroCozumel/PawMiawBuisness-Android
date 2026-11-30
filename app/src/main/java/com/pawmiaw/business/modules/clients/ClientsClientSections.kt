@@ -305,36 +305,44 @@ private fun ClientsVisitGroup(title: String, visits: List<ClientsAppointment>, e
     }
     visits.forEach { visit ->
         key(visit.id) {
-            Row(
+            // When and where it stands on a line of their own, as on Home; then the pet beside its two lines.
+            Column(
                 Modifier
                     .fillMaxWidth()
                     .plainButton { nav.push(ProviderRoute.appointment(visit.id)) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.width(64.dp)) {
-                    Text(ClientsText.relativeShortDay(visit.startsAt), style = Theme.heading(15.2), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(DateText.time(visit.startsAt), style = Theme.text(12).monospacedDigit(), color = Theme.inkSoft)
+                RowTopLine(
+                    lead = {
+                        val time = Theme.text(12).monospacedDigit().toSpanStyle().copy(color = Theme.inkSoft)
+                        Text(
+                            buildAnnotatedString {
+                                append(ClientsText.relativeShortDay(visit.startsAt))
+                                withStyle(time) { append(" · " + DateText.time(visit.startsAt)) }
+                            },
+                            style = Theme.heading(15.2), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                ) {
+                    if (visit.onlineBooking == true) Chip(text = L("Online"), tone = Chip.Tone.online, icon = "globe")
+                    StatusChip(text = ClientsText.visitStatus(visit.status), state = ProviderState.appointment(visit.status))
                 }
-                PetAvatar(name = visit.petName, species = visit.petSpecies, photoURL = visit.petPhotoUrl, size = 40.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(visit.petName ?: "—", style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${visit.serviceLabel ?: "—"} · ${visit.assignedMember?.name.nonEmpty ?: L("Nobody assigned")}",
-                        style = Theme.text(12),
-                        color = Theme.inkSoft,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    // On a phone the pills go under the visit.
-                    FlowLayout(spacing = 4.dp, modifier = Modifier.padding(top = 4.dp)) {
-                        StatusChip(text = ClientsText.visitStatus(visit.status), state = ProviderState.appointment(visit.status))
-                        if (visit.onlineBooking == true) Chip(text = L("Online"), tone = Chip.Tone.online, icon = "globe")
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PetAvatar(name = visit.petName, species = visit.petSpecies, photoURL = visit.petPhotoUrl, size = 40.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(visit.petName ?: "—", style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${visit.serviceLabel ?: "—"} · ${visit.assignedMember?.name.nonEmpty ?: L("Nobody assigned")}",
+                            style = Theme.text(12),
+                            color = Theme.inkSoft,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
+                    Spacer(Modifier.width(8.dp))
+                    Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
                 }
-                Spacer(Modifier.width(8.dp))
-                Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
             }
             if (!last || visit.id != visits.lastOrNull()?.id) RowDivider()
         }
@@ -862,7 +870,7 @@ private fun ClientsHomeTile(
         if (below != null) {
             Column {
                 StitchedDivider(modifier = Modifier.padding(bottom = 12.dp))
-                Box(Modifier.padding(start = 48.dp)) { below() }
+                below()
             }
         }
     }

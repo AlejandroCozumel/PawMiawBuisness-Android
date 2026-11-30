@@ -360,34 +360,37 @@ fun SvcTodaySessionCard(
         if (shown != null) {
             val meta = Theme.text(12, FontWeight.SemiBold)
             Column(Modifier.alpha(if (shown.active) 1f else 0.7f).listCard()) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                    Box(
-                        Modifier.size(44.dp).background(Theme.wash(Theme.lime, 35.0), RoundedCornerShape(Theme.boxRadius)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Glyph(if (shown.serviceCategory == "trainer") "graduation-cap" else "dog", 20.dp, tint = Theme.inkStrong)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(shown.serviceLabel, style = brandHeading(18), color = Theme.inkStrong)
-                        Text(
-                            "${DateText.time(shown.startsAt)} – ${DateText.time(shown.endsAt)}" + (shown.assignedMember?.name?.let { " · $it" } ?: ""),
-                            style = Theme.text(14).copy(fontFeatureSettings = "tnum"),
-                            color = Theme.inkSoft,
-                        )
-                        FlowLayout(spacing = 12.dp, modifier = Modifier.padding(top = 2.dp)) {
-                            if (shown.isPickup) {
-                                SvcSessionMeta("house", LF("Picked up at home · %d stops", shown.staying.size), meta, Theme.inkSoft, 14)
-                            } else {
-                                shown.meetingPoint.nonEmpty?.let { SvcSessionMeta("map-pin", it, meta, Theme.inkSoft, 14) }
-                            }
-                            SvcSessionMeta("users-round", shown.placesText, meta, Theme.inkSoft, 14)
-                            val waiting = shown.waitlistCount
-                            if (waiting != null && waiting > 0) SvcSessionMeta("hourglass", LF("%d waiting", waiting), meta, Theme.inkSoft, 14)
-                            if (!shown.active) Text(L("Session · Cancelled"), style = meta, color = Theme.destructive)
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(44.dp).background(Theme.wash(Theme.lime, 35.0), RoundedCornerShape(Theme.boxRadius)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Glyph(if (shown.serviceCategory == "trainer") "graduation-cap" else "dog", 20.dp, tint = Theme.inkStrong)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(shown.serviceLabel, style = brandHeading(18), color = Theme.inkStrong)
+                            Text(
+                                "${DateText.time(shown.startsAt)} – ${DateText.time(shown.endsAt)}",
+                                style = Theme.text(14).copy(fontFeatureSettings = "tnum"),
+                                color = Theme.inkSoft,
+                            )
+                        }
+                        PMButton(L("Details"), systemImage = "chevron-right", variant = ButtonVariant.outline, size = ButtonSize.header) {
+                            push(SvcSessionRoute.session(shown.id))
                         }
                     }
-                    PMButton(L("Details"), systemImage = "chevron-right", variant = ButtonVariant.outline, size = ButtonSize.header) {
-                        push(SvcSessionRoute.session(shown.id))
+                    FlowLayout(spacing = 12.dp) {
+                        shown.assignedMember?.name?.let { SvcSessionMeta("user-round", it, meta, Theme.inkSoft, 14) }
+                        if (shown.isPickup) {
+                            SvcSessionMeta("house", LF("Picked up at home · %d stops", shown.staying.size), meta, Theme.inkSoft, 14)
+                        } else {
+                            shown.meetingPoint.nonEmpty?.let { SvcSessionMeta("map-pin", it, meta, Theme.inkSoft, 14) }
+                        }
+                        SvcSessionMeta("users-round", shown.placesText, meta, Theme.inkSoft, 14)
+                        val waiting = shown.waitlistCount
+                        if (waiting != null && waiting > 0) SvcSessionMeta("hourglass", LF("%d waiting", waiting), meta, Theme.inkSoft, 14)
+                        if (!shown.active) Text(L("Session · Cancelled"), style = meta, color = Theme.destructive)
                     }
                 }
                 RowDivider()

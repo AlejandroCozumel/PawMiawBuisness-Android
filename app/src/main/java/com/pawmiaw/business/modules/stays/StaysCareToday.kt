@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,7 +69,7 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
     /** Today as the place's clock has it, from the board read for it. */
     var todayKey by remember { mutableStateOf<String?>(null) }
 
-    /** The day chosen, which the arrows count from; the board's stays on screen until it is read. */
+    /** The day chosen; the board's stays on screen until it is read. */
     val askedDay = day ?: todayKey ?: shownDay
     val glide = rememberDayGlide(shown = shownDay ?: "", asked = askedDay ?: "")
     val tasks = (board?.pets ?: emptyList()).flatMap { it.tasks ?: emptyList() }
@@ -367,20 +366,8 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconCircleButton(systemImage = "chevron-left", label = L("Previous day"), tint = Theme.blue) {
-                    askedDay?.let { day = StaysDay.add(it, -1) }
-                }
-                FittedText(
-                    askedDay?.let { StaysDay.long(it) } ?: "…",
-                    modifier = Modifier.widthIn(min = 176.dp).weight(1f, fill = false),
-                    style = brandHeading(20), color = Theme.inkStrong, minimumScaleFactor = 0.8f,
-                )
-                IconCircleButton(systemImage = "chevron-right", label = L("Next day"), tint = Theme.blue) {
-                    askedDay?.let { day = StaysDay.add(it, 1) }
-                }
-                if (day != null) PMButton(L("Today"), variant = ButtonVariant.outline, size = ButtonSize.compact) { day = null }
-            }
+            val today = todayKey ?: StaysDay.today()
+            WeekCard(day = askedDay ?: today, today = today) { day = if (it == today) null else it }
             if (tasks.isNotEmpty()) {
                 val done = tasks.count { it.status != "pending" }
                 val skipped = tasks.count { it.status == "skipped" }

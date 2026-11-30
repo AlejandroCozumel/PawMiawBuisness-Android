@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -927,6 +929,43 @@ private fun EdgeRowLine(time: String?, note: String?, tone: Color) {
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * A phone row's first line: when at the left, its chips (how it stands) at the right, or under it
+ * when they don't fit beside it (iOS `ViewThatFits`).
+ */
+@Composable
+fun RowTopLine(lead: @Composable () -> Unit, modifier: Modifier = Modifier, chips: @Composable () -> Unit) {
+    Layout(
+        content = {
+            Box { lead() }
+            FlowLayout(spacing = 6.dp, lineSpacing = 4.dp, content = chips)
+        },
+        modifier = modifier.fillMaxWidth(),
+    ) { (leadPart, chipsPart), constraints ->
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val needed = leadPart.maxIntrinsicWidth(Constraints.Infinity) + 8.dp.roundToPx() + chipsPart.maxIntrinsicWidth(Constraints.Infinity)
+        if (needed <= width) {
+            // With no width to fill, the chips are one line, as wide as they are.
+            val right = chipsPart.measure(Constraints())
+            val left = leadPart.measure(loose)
+            val height = maxOf(left.height, right.height)
+            layout(width, height) {
+                left.placeRelative(0, (height - left.height) / 2)
+                right.placeRelative(width - right.width, (height - right.height) / 2)
+            }
+        } else {
+            val top = leadPart.measure(loose)
+            val below = chipsPart.measure(loose)
+            val y = top.height + 6.dp.roundToPx()
+            layout(width, y + below.height) {
+                top.placeRelative(0, 0)
+                below.placeRelative(0, y)
             }
         }
     }

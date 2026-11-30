@@ -794,7 +794,7 @@ private fun BillingWorkspaces(w: ProviderWorkspace, ctx: CashBillingContext) {
                 }
                 if (entry.clinicId == w.clinicId) {
                     CompositionLocalProvider(LocalContentColor provides Theme.blue) {
-                        Row(Modifier.height(40.dp).padding(start = 52.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.height(40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Glyph("check", 16.dp)
                             Text(L("Open now"), style = Theme.text(14, FontWeight.Bold), color = Theme.blue)
                         }
@@ -806,7 +806,6 @@ private fun BillingWorkspaces(w: ProviderWorkspace, ctx: CashBillingContext) {
                         variant = ButtonVariant.outline,
                         size = ButtonSize.compact,
                         isWorking = ctx.switching == entry.clinicId,
-                        modifier = Modifier.padding(start = 52.dp),
                         enabled = ctx.switching == null,
                     ) { ctx.switchTo(entry) }
                 }
@@ -840,7 +839,7 @@ private fun BillingDetailRow(icon: String, accent: Color, label: String, action:
                 content()
             }
         }
-        if (action != null) Box(Modifier.padding(start = 44.dp)) { action() }
+        action?.invoke()
     }
 }
 

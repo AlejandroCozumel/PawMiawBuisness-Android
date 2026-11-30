@@ -316,7 +316,7 @@ private fun HomeChecklistRow(item: HomeChecklistItem, busy: Boolean, dismiss: ()
             }
         }
         if (!done) {
-            Row(Modifier.padding(start = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Each is done in place, in a sheet over Home, or on its own page.
                 val sheet = HomeSetupSheet.forItem(item)
                 val route = HomeChecklistMeta.route(item)
@@ -427,7 +427,7 @@ fun HomeRemindersCard(reminders: List<HomeMemberReminder>, onHidden: (String) ->
                             Text(copy.body, style = Theme.text(14), color = Theme.inkSoft)
                         }
                     }
-                    Row(Modifier.padding(start = 52.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         PMButtonStyle(ButtonVariant.primary, ButtonSize.compact, onClick = { resume(reminder.id) }, enabled = !working) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(copy.action)
