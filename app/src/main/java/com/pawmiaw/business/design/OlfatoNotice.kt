@@ -68,7 +68,7 @@ private fun OlfatoPoint(icon: String, title: String, text: String, modifier: Mod
     Column(
         modifier
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

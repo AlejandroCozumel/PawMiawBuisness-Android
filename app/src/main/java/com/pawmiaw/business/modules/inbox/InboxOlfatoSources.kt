@@ -247,5 +247,5 @@ private fun InboxOlfatoSourceChip(source: InboxOlfatoSource, language: InboxOlfa
 private fun Modifier.sourceChipShape(): Modifier = this
     .heightIn(min = 32.dp)
     .background(Theme.surfaceMuted, CircleShape)
-    .border(1.dp, Theme.borderSoft, CircleShape)
+    .border(Theme.borderWidth, Theme.borderSoft, CircleShape)
     .padding(horizontal = 11.dp, vertical = 6.dp)

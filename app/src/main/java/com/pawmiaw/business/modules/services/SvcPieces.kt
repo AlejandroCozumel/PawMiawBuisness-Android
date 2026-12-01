@@ -118,7 +118,7 @@ fun SvcChoiceChip(
             .plainButton(onClick = action)
             .heightIn(min = height)
             .background(fill, CapsuleShape)
-            .border(2.dp, edge, CapsuleShape)
+            .border(Theme.borderWidth, edge, CapsuleShape)
             .padding(horizontal = if (wash) 14.dp else 12.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -168,7 +168,7 @@ fun SvcLoadError(
         modifier
             .fillMaxWidth()
             .background(Theme.surface, RoundedCornerShape(Theme.cardRadius))
-            .dashedBorder(1.dp, Theme.borderSoft, Theme.cardRadius, 5.dp, 4.dp)
+            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.cardRadius, 5.dp, 4.dp)
             .padding(horizontal = 20.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -235,7 +235,7 @@ fun SvcPlaceholderRow(
                     .plainButton { onAdd(token) }
                     .heightIn(min = 28.dp)
                     .background(Theme.surface, CapsuleShape)
-                    .border(1.dp, Theme.borderSoft, CapsuleShape)
+                    .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {

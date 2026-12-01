@@ -232,7 +232,7 @@ private fun ClientsMergeSide(stays: Boolean, modifier: Modifier = Modifier, cont
         modifier
             .fillMaxWidth()
             .background(if (stays) Theme.wash(Theme.blue, 5.0) else Theme.surface, shape)
-            .then(if (stays) Modifier.border(2.dp, Theme.blue, shape) else Modifier.dashedBorder(2.dp, Theme.borderSoft, Theme.boxRadius, 6.dp, 5.dp))
+            .then(if (stays) Modifier.border(Theme.borderWidth, Theme.blue, shape) else Modifier.dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 6.dp, 5.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -271,7 +271,7 @@ private fun ClientsMergeArrow(icon: String) {
             .clearAndSetSemantics {}
             .size(32.dp)
             .background(Theme.surface, CircleShape)
-            .border(1.dp, Theme.borderSoft, CircleShape),
+            .border(Theme.borderWidth, Theme.borderSoft, CircleShape),
         contentAlignment = Alignment.Center,
     ) { Glyph(icon, 16.dp, tint = Theme.inkSoft) }
 }
@@ -656,7 +656,7 @@ private fun ClientsMergeClientRow(
             .alpha(if (isBlocked) 0.55f else 1f)
             .clientsPickTap(enabled = !isBlocked, selected = selected, onTap = onTap, onDoubleTap = onDoubleTap)
             .background(if (selected) Theme.wash(Theme.blue, 8.0) else Theme.surface, shape)
-            .border(2.dp, if (selected) Theme.blue else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (selected) Theme.blue else Theme.borderSoft, shape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -957,7 +957,7 @@ private fun ClientsMergePetRow(
             .alpha(if (isBlocked) 0.55f else 1f)
             .clientsPickTap(enabled = !isBlocked, selected = selected, onTap = onTap, onDoubleTap = onDoubleTap)
             .background(if (selected) Theme.wash(Theme.blue, 8.0) else Theme.surface, shape)
-            .border(2.dp, if (selected) Theme.blue else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (selected) Theme.blue else Theme.borderSoft, shape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1017,7 +1017,7 @@ fun ClientsDisconnectedMark(disconnectedAt: String?, disconnectedBy: String?, wi
         Row(
             pillModifier
                 .background(Theme.wash(Theme.mango, 12.0), CircleShape)
-                .border(1.dp, Theme.mix(Theme.mango, 55.0, Theme.borderSoft), CircleShape)
+                .border(Theme.borderWidth, Theme.mix(Theme.mango, 55.0, Theme.borderSoft), CircleShape)
                 .padding(horizontal = 8.dp, vertical = 2.dp)
                 .semantics(mergeDescendants = true) { if (!withDetail && detail != null) contentDescription = "$text. $detail" },
             horizontalArrangement = Arrangement.spacedBy(4.dp),

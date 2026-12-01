@@ -487,7 +487,7 @@ private fun SvcGroomHistoryRow(item: SvcGroomHistoryItem, startsOpen: Boolean) {
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(14.dp),
     ) {
         FlowLayout(spacing = 8.dp) {
@@ -513,7 +513,7 @@ private fun SvcGroomHistoryRow(item: SvcGroomHistoryItem, startsOpen: Boolean) {
                 Modifier
                     .padding(top = 8.dp)
                     .fillMaxWidth()
-                    .border(1.dp, Theme.borderSoft, chip)
+                    .border(Theme.borderWidth, Theme.borderSoft, chip)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -645,7 +645,7 @@ fun SvcCareCard(
                         spacing = 12.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .dashedBorder(1.dp, Theme.mix(Theme.blue, 30.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
+                            .dashedBorder(Theme.borderWidth, Theme.mix(Theme.blue, 30.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
                             .padding(14.dp),
                     ) {
                         Box(
@@ -684,7 +684,7 @@ fun SvcCareCard(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.chipRadius))
+                            .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.chipRadius))
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {

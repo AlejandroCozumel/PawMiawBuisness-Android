@@ -146,7 +146,7 @@ fun SearchSidebarField(
             Modifier
                 .then(if (collapsed) Modifier.size(36.dp) else Modifier.fillMaxSize())
                 .background(Theme.surface, capsule)
-                .border(1.dp, Theme.borderSoft, capsule)
+                .border(Theme.borderWidth, Theme.borderSoft, capsule)
                 .padding(start = if (collapsed) 0.dp else 12.dp, end = if (collapsed) 0.dp else 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,

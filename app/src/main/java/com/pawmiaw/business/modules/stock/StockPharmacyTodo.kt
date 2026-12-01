@@ -836,7 +836,7 @@ fun StockLogRefillSheet(
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .background(if (on) Theme.wash(Theme.aqua, 16.0) else Theme.surface, shape)
-                                .border(2.dp, if (on) Theme.blue else Theme.borderSoft, shape)
+                                .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, shape)
                                 .semantics { selected = on }
                                 .plainButton { itemId = item.id; form.clear("item") }
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -884,7 +884,7 @@ fun StockLogRefillSheet(
                                     .fillMaxWidth()
                                     .heightIn(min = 56.dp)
                                     .background(Theme.surface, shape)
-                                    .border(2.dp, Theme.borderSoft, shape)
+                                    .border(Theme.borderWidth, Theme.borderSoft, shape)
                                     .plainButton { choose(entry) }
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),

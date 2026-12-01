@@ -282,7 +282,7 @@ fun HomeWelcomeCredentialsStep(
                     Modifier
                         .fillMaxWidth()
                         .plainButton { adding = type }
-                        .dashedBorder(1.5.dp, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 5.dp)
+                        .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 5.dp)
                         .padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.Top,
@@ -330,7 +330,7 @@ private fun HomeCredentialRow(credential: HomeWelcomeState.Credential) {
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, box)
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,

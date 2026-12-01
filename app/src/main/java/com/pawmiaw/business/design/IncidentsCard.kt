@@ -369,7 +369,7 @@ fun IncidentItem(
         modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(if (open) 2.dp else 1.dp, if (open) Theme.pink else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (open) Theme.pink else Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -668,7 +668,7 @@ fun IncidentRecordSheet(
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .background(if (chosen) Theme.pink.copy(alpha = 0.18f) else Theme.surface, tile)
-                                .border(2.dp, if (chosen) Theme.pink else Theme.borderSoft, tile)
+                                .border(Theme.borderWidth, if (chosen) Theme.pink else Theme.borderSoft, tile)
                                 .incidentPlainPress { type = value; form.clear("type") }
                                 .padding(12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -691,7 +691,7 @@ fun IncidentRecordSheet(
                             Modifier
                                 .fillMaxWidth()
                                 .background(if (chosen) state.color.copy(alpha = 0.14f) else Theme.surface, tile)
-                                .border(2.dp, if (chosen) state.color else Theme.borderSoft, tile)
+                                .border(Theme.borderWidth, if (chosen) state.color else Theme.borderSoft, tile)
                                 .incidentPlainPress { severity = value }
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),

@@ -209,7 +209,7 @@ private fun SelectionBar(s: PlacesRelocateState) {
             .fillMaxWidth()
             .cardShadow(capsule)
             .background(Theme.surface, capsule)
-            .border(1.dp, Theme.borderSoft, capsule)
+            .border(Theme.borderWidth, Theme.borderSoft, capsule)
             .padding(6.dp)
             .padding(start = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -226,7 +226,7 @@ private fun SelectionBar(s: PlacesRelocateState) {
 private fun RelocationRow(s: PlacesRelocateState, visit: PlacesRelocationVisit, canMove: Boolean, canCancel: Boolean) {
     val on = s.selected.contains(visit.id)
     val cardShape = RoundedCornerShape(Theme.cardRadius)
-    Card(padding = 12.dp, spacing = 12.dp, modifier = if (on) Modifier.border(1.dp, Theme.blue, cardShape) else Modifier) {
+    Card(padding = 12.dp, spacing = 12.dp, modifier = if (on) Modifier.border(Theme.borderWidth, Theme.blue, cardShape) else Modifier) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (canMove) {
                 Box(
@@ -417,7 +417,7 @@ private fun PlacesMoveSheet(
                             .semantics { selected = on }
                             .plainButton(enabled = !running) { target = place.id }
                             .background(if (on) Theme.wash(Theme.blue, 8.0) else Theme.surface, cardShape)
-                            .border(2.dp, if (on) Theme.blue else Theme.borderSoft, cardShape)
+                            .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, cardShape)
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -452,7 +452,7 @@ private fun PlacesMoveSheet(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, Theme.borderSoft, box)
+                                .border(Theme.borderWidth, Theme.borderSoft, box)
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {

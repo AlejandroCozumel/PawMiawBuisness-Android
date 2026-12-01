@@ -975,7 +975,7 @@ fun PlacesConflictWarning(
         modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.destructive, 8.0), shape)
-            .border(2.dp, Theme.mix(Theme.destructive, 55.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, Theme.mix(Theme.destructive, 55.0, Theme.borderSoft), shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1079,7 +1079,7 @@ fun PlacesConsequenceRow(
         modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.lime, 10.0), shape)
-            .border(1.5.dp, Theme.mix(Theme.lime, 55.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, Theme.mix(Theme.lime, 55.0, Theme.borderSoft), shape)
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,

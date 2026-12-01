@@ -186,7 +186,7 @@ private fun NoticeCardBody(
             modifier
                 .fillMaxWidth()
                 .background(Theme.wash(color, 10.0), box)
-                .border(1.5.dp, Theme.mix(color, 55.0, Theme.borderSoft), box)
+                .border(Theme.borderWidth, Theme.mix(color, 55.0, Theme.borderSoft), box)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -215,7 +215,7 @@ private fun NoticeCardBody(
             modifier
                 .fillMaxWidth()
                 .background(Theme.wash(color, 14.0), box)
-                .border(1.dp, Theme.mix(color, 45.0, Theme.borderSoft), box)
+                .border(Theme.borderWidth, Theme.mix(color, 45.0, Theme.borderSoft), box)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -240,7 +240,7 @@ private fun NoticeCardBody(
                 modifier
                     .fillMaxWidth()
                     .background(Theme.wash(color, 10.0), card)
-                    .border(2.dp, Theme.mix(color, 45.0, Theme.borderSoft), card)
+                    .border(Theme.borderWidth, Theme.mix(color, 45.0, Theme.borderSoft), card)
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
@@ -460,7 +460,7 @@ fun PetChip(name: String, species: String? = null, photoURL: String? = null, hig
     Row(
         modifier
             .background(if (highlighted) Theme.wash(Theme.blue, 12.0) else Theme.surface, CapsuleShape)
-            .border(1.dp, if (highlighted) Theme.blue else Theme.borderSoft, CapsuleShape)
+            .border(Theme.borderWidth, if (highlighted) Theme.blue else Theme.borderSoft, CapsuleShape)
             .padding(start = 2.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -558,7 +558,7 @@ fun SearchField(
                 }
             }
             .background(Theme.inputFill, outline)
-            .border(1.dp, edge, outline)
+            .border(Theme.borderWidth, edge, outline)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -649,10 +649,10 @@ fun SectionCard(
             .cardShadow(shape)
             .clip(shape)
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape),
+            .border(Theme.borderWidth, Theme.cardBorder, shape),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().background(Theme.wash(accent, 45.0)).padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -664,7 +664,7 @@ fun SectionCard(
             Spacer(Modifier.width(8.dp))
             trailing()
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.borderSoft))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(accent))
         content()
     }
 }
@@ -713,7 +713,7 @@ fun NeedsCard(
             .fillMaxWidth()
             .cardShadow(shape)
             .background(attentionColor?.let { Theme.wash(it, 12.0) } ?: Theme.surface, shape)
-            .border(if (attentionColor == null) 1.dp else 2.dp, attentionColor?.copy(alpha = 0.7f) ?: Theme.borderSoft, shape)
+            .border(Theme.borderWidth, attentionColor ?: Theme.cardBorder, shape)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -787,7 +787,7 @@ fun LinkLine(title: String, icon: String, hint: String? = null, attention: Boole
             .fillMaxWidth()
             .cardShadow(shape)
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -820,21 +820,20 @@ fun BoardStrip(
     modifier: Modifier = Modifier,
 ) {
     val turn by animateFloatAsState(if (folded?.value == true) -90f else 0f, tween(200), label = "strip chevron")
-    val style = brandText(11.2, FontWeight.ExtraBold)
+    val style = Theme.heading(17)
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 29.dp)
-            .background(Theme.wash(Theme.surfaceMuted, 55.0))
+            .heightIn(min = 44.dp)
+            .background(Theme.wash(dot, 21.0))
             .then(if (folded != null) Modifier.plainButton { folded.value = !folded.value } else Modifier)
             .padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CompositionLocalProvider(LocalContentColor provides Theme.inkSoft, LocalTextStyle provides style) {
-            Box(Modifier.size(8.dp).background(dot, CircleShape))
-            Text(title.uppercase(), style = style.tracking(1.3))
-            if (count != null) Text("$count", style = style.monospacedDigit())
+        CompositionLocalProvider(LocalContentColor provides Theme.inkStrong, LocalTextStyle provides style) {
+            Text(title, style = style, modifier = Modifier.weight(1f, fill = false))
+            if (count != null) Text("$count", Modifier.background(dot, CapsuleShape).padding(horizontal = 9.dp, vertical = 2.dp), style = style.monospacedDigit(), color = Theme.navy)
             if (linkTitle != null && link != null) {
                 Row(
                     Modifier.plainButton(onClick = link).padding(horizontal = 8.dp),
@@ -845,8 +844,28 @@ fun BoardStrip(
                     Glyph("chevron-right", 14.dp, tint = Theme.blue)
                 }
             }
-            Spacer(Modifier.weight(1f))
+            if (folded != null) Spacer(Modifier.width(2.dp))
             if (folded != null) Glyph("chevron-down", 16.dp, tint = Theme.inkSoft, modifier = Modifier.rotate(turn))
+        }
+    }
+}
+
+@Composable
+fun BoardSectionCard(
+    title: String,
+    count: Int? = null,
+    tone: Color = Theme.aqua,
+    linkTitle: String? = null,
+    link: (() -> Unit)? = null,
+    folded: MutableState<Boolean>? = null,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ListCard(modifier = modifier) {
+        BoardStrip(title, count, tone, linkTitle, link, folded)
+        if (folded?.value != true) {
+            RowDivider(color = tone)
+            content()
         }
     }
 }

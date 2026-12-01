@@ -191,7 +191,7 @@ private fun CashServiceLane(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .border(1.dp, Theme.borderSoft, shape),
+            .border(Theme.borderWidth, Theme.borderSoft, shape),
     ) {
         Row(
             Modifier
@@ -282,7 +282,7 @@ private fun CashServiceDefaultRow(
                     maxLines = 1,
                     modifier = Modifier
                         .background(if (current != null) Theme.wash(Theme.lime, 32.0) else Color.Transparent, CapsuleShape)
-                        .then(if (current == null) Modifier.border(1.dp, Theme.borderSoft, CapsuleShape) else Modifier)
+                        .then(if (current == null) Modifier.border(Theme.borderWidth, Theme.borderSoft, CapsuleShape) else Modifier)
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
@@ -298,7 +298,7 @@ private fun CashServiceDefaultRow(
                         .fillMaxWidth()
                         .height(40.dp)
                         .background(Theme.inputFill, CapsuleShape)
-                        .border(1.dp, Theme.borderSoft, CapsuleShape)
+                        .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
                         .padding(start = 16.dp, end = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,

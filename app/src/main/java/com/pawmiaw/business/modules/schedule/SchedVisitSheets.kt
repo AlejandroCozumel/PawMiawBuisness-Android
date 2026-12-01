@@ -644,7 +644,7 @@ fun SchedComeBackFields(
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.surface, shape)
-                    .border(1.dp, Theme.borderSoft, shape)
+                    .border(Theme.borderWidth, Theme.borderSoft, shape)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

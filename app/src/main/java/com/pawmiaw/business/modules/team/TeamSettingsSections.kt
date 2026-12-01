@@ -238,7 +238,7 @@ fun TeamServicesSection(model: TeamSettingsModel, modifier: Modifier = Modifier)
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                        .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                         .padding(horizontal = 16.dp, vertical = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -284,7 +284,7 @@ fun TeamServicesSection(model: TeamSettingsModel, modifier: Modifier = Modifier)
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .border(2.dp, if (none) (if (checked) Theme.destructive else Theme.mango) else Theme.borderSoft, box)
+                                .border(Theme.borderWidth, if (none) (if (checked) Theme.destructive else Theme.mango) else Theme.borderSoft, box)
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -341,7 +341,7 @@ private fun CategoryCard(card: TeamServiceCatalog.Category, on: Boolean, invalid
             .plainButton(enabled = enabled, onClick = onToggle)
             .heightIn(min = 80.dp)
             .background(if (on) Theme.wash(hue, 18.0) else Theme.surface, box)
-            .border(2.dp, if (on) Theme.blue else (if (invalid) Theme.destructive else Theme.borderSoft), box)
+            .border(Theme.borderWidth, if (on) Theme.blue else (if (invalid) Theme.destructive else Theme.borderSoft), box)
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
@@ -368,7 +368,7 @@ private fun ServiceRow(service: TeamSettingsService, value: TeamOfferedDraft, en
         Modifier
             .fillMaxWidth()
             .background(if (ticked) Theme.wash(Hue.sky.color, 18.0) else Theme.surface, chip)
-            .border(1.dp, if (ticked) Theme.blue.copy(alpha = 0.3f) else Theme.borderSoft, chip)
+            .border(Theme.borderWidth, if (ticked) Theme.blue.copy(alpha = 0.3f) else Theme.borderSoft, chip)
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -395,7 +395,7 @@ private fun ServiceRow(service: TeamSettingsService, value: TeamOfferedDraft, en
                         Modifier
                             .size(width = 128.dp, height = 36.dp)
                             .background(Theme.inputFill, box)
-                            .border(1.dp, Theme.borderSoft, box)
+                            .border(Theme.borderWidth, Theme.borderSoft, box)
                             .padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -467,7 +467,7 @@ fun TeamOnlineServicesPanel(modifier: Modifier = Modifier) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                        .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                         .padding(horizontal = 16.dp, vertical = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -938,7 +938,7 @@ fun TeamLegalSection(model: TeamSettingsModel, modifier: Modifier = Modifier) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                        .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                         .padding(horizontal = 16.dp, vertical = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -996,7 +996,7 @@ fun TeamLegalSection(model: TeamSettingsModel, modifier: Modifier = Modifier) {
                             Modifier
                                 .fillMaxWidth()
                                 .background(Theme.surfaceMuted, box)
-                                .border(1.dp, Theme.borderSoft, box)
+                                .border(Theme.borderWidth, Theme.borderSoft, box)
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {

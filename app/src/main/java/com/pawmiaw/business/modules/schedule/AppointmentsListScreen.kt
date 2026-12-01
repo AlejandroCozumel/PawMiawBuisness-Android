@@ -87,6 +87,8 @@ fun SchedVisitList(
     var loadedSearch by remember { mutableStateOf("") }
     val counts by rememberUpdatedState(onCounts)
     val f = filters.value
+    val quickAction = rememberQuickConfirmation()
+    var reloadGeneration by remember { mutableStateOf(0) }
 
     fun update(change: (SchedListFilters) -> SchedListFilters) {
         filters.value = change(filters.value)
@@ -97,7 +99,7 @@ fun SchedVisitList(
         val query = mutableMapOf<String, String?>("locationId" to workspace.locationId)
         if (current.`when` == "upcoming") {
             query["from"] = DateText.iso(SchedDay.start(SchedDay.today))
-            query["hideMissed"] = "true"
+            if (current.status.isEmpty()) query["hideMissed"] = "true"
         }
         if (current.`when` == "past") {
             query["to"] = DateText.iso(Instant.now())
@@ -112,6 +114,7 @@ fun SchedVisitList(
     }
 
     suspend fun reload(debounce: Boolean) {
+        val requested = ++reloadGeneration
         loadedSearch = filters.value.q
         val query = baseQuery()
         when (filters.value.only) {
@@ -128,6 +131,7 @@ fun SchedVisitList(
             API.get<Page<SchedAppointment>>("/provider-appointments", q)
         }
         pager.reload()
+        if (requested != reloadGeneration) return
         val report = counts ?: return
         if (filters.value.only == "double") {
             report(pager.total, pager.total)
@@ -137,14 +141,18 @@ fun SchedVisitList(
             q["offset"] = "0"
             q["doubleBooked"] = "true"
             val doubled = schedTry { API.get<Page<SchedAppointment>>("/provider-appointments", q) }
-            report(pager.total, doubled?.total)
+            if (requested == reloadGeneration) report(pager.total, doubled?.total)
         }
     }
 
     fun act(visit: SchedAppointment, action: SchedRowAction) {
         when (action) {
             SchedRowAction.checkIn -> checkingIn = visit
-            SchedRowAction.start -> scope.launch { SchedVisitOps.startWithGate(visit) { gate = it } }
+            SchedRowAction.start -> {
+                quickAction.value = QuickConfirmation(L("Start"), visit.petName, "play") {
+                    scope.launch { SchedVisitOps.startWithGate(visit) { gate = it } }
+                }
+            }
             // Answering and finishing happen on the visit's page.
             SchedRowAction.open, SchedRowAction.answer, SchedRowAction.finish -> nav.push(ProviderRoute.appointment(visit.id))
         }

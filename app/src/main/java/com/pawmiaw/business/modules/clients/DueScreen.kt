@@ -58,12 +58,17 @@ fun DueScreen(modifier: Modifier = Modifier) {
     val nav = LocalNavigator.current
     val openURL = rememberOpenURL()
     val scope = rememberCoroutineScope()
+    val quickAction = rememberQuickConfirmation()
     var windowDays by remember { mutableStateOf(30) }
     var reason by remember { mutableStateOf("all") }
     var bucket by remember { mutableStateOf<String?>(null) }
     var list by remember { mutableStateOf<ClientsDueList?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf<String?>(null) }
+
+    var loadGeneration by remember { mutableStateOf(0) }
+    var loadedScope by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val currentList = list.takeIf { loadedScope == windowDays to workspace.scopeVersion }
 
     val allowed = workspace.can(Permission.followupsView) || workspace.can(Permission.appointmentsCreate)
     val canRemind = workspace.can(Permission.followupsEdit) || workspace.can(Permission.appointmentsCreate)
@@ -90,20 +95,26 @@ fun DueScreen(modifier: Modifier = Modifier) {
 
     suspend fun load() {
         if (!allowed) return
+        val request = ++loadGeneration
+        val requestedScope = windowDays to workspace.scopeVersion
+        error = null
         try {
-            list = API.get("/provider-due", mapOf("window" to "$windowDays"))
-            error = null
+            val result = API.get<ClientsDueList>("/provider-due", mapOf("window" to "${requestedScope.first}"))
+            if (request == loadGeneration && requestedScope == windowDays to workspace.scopeVersion) {
+                list = result
+                loadedScope = requestedScope
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = errorText(e)
+            if (request == loadGeneration && requestedScope == windowDays to workspace.scopeVersion) error = errorText(e)
         }
     }
 
     // MARK: Actions
 
     /** A reminder in PawMiaw (the server writes to the family), or a WhatsApp chat opened with the message. */
-    fun remind(item: ClientsDueItem, channel: String) {
+    fun sendReminder(item: ClientsDueItem, channel: String) {
         working = item.key
         val locale = LocalizationManager.currentLanguage.rawValue
         scope.launch {
@@ -133,7 +144,7 @@ fun DueScreen(modifier: Modifier = Modifier) {
     }
 
     /** Closing a follow-up from the list: it was done somewhere else, or no longer applies. */
-    fun done(item: ClientsDueItem) {
+    fun complete(item: ClientsDueItem) {
         val followUpId = item.followUpId ?: return
         working = item.key
         scope.launch {
@@ -152,7 +163,7 @@ fun DueScreen(modifier: Modifier = Modifier) {
     }
 
     /** Putting a follow-up off: N days after the later of today and the day it is due (the business's calendar). */
-    fun snooze(item: ClientsDueItem, days: Int) {
+    fun postpone(item: ClientsDueItem, days: Int) {
         val followUpId = item.followUpId ?: return
         val zone = workspace.timeZone
         val now = Instant.now()
@@ -175,6 +186,19 @@ fun DueScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    fun remind(item: ClientsDueItem, channel: String) {
+        val recipient = if (channel == "whatsapp") "WhatsApp" else "PawMiaw"
+        quickAction.value = QuickConfirmation(L("Send reminder"), "${item.pet.name} · $recipient", "bell-ring") { sendReminder(item, channel) }
+    }
+
+    fun done(item: ClientsDueItem) {
+        quickAction.value = QuickConfirmation(L("Mark as done"), item.pet.name) { complete(item) }
+    }
+
+    fun snooze(item: ClientsDueItem, days: Int) {
+        quickAction.value = QuickConfirmation(L("Postpone"), "${item.pet.name} · ${LF("%d days", days)}", "calendar-clock") { postpone(item, days) }
+    }
+
     fun toggleBucket(key: String) {
         bucket = if (bucket == key) null else key
     }
@@ -184,19 +208,19 @@ fun DueScreen(modifier: Modifier = Modifier) {
     /** The header's numbers are filters too: one bucket at a time. */
     @Composable
     fun headerStats(): List<ModuleStat> {
-        val counts = list?.counts ?: return emptyList()
-        val overdue = counts.overdue ?: 0
+        val matching = currentList?.items?.filter { reason == "all" || it.reason == reason } ?: return emptyList()
+        val overdue = matching.count { it.bucket == "overdue" }
         return listOf(
             ModuleStat(
                 "overdue", label = dueBucketTitle("overdue"), value = "$overdue", icon = "bell-ring", accent = Theme.pink,
                 attention = overdue > 0, active = bucket == "overdue", action = { toggleBucket("overdue") },
             ),
             ModuleStat(
-                "week", label = dueBucketTitle("this_week"), value = "${counts.thisWeek ?: 0}", icon = "calendar-plus", accent = Theme.mango,
+                "week", label = dueBucketTitle("this_week"), value = "${matching.count { it.bucket == "this_week" }}", icon = "calendar-plus", accent = Theme.mango,
                 active = bucket == "this_week", action = { toggleBucket("this_week") },
             ),
             ModuleStat(
-                "later", label = dueBucketTitle("later"), value = "${counts.later ?: 0}", icon = "calendar-clock", accent = Theme.aqua,
+                "later", label = dueBucketTitle("later"), value = "${matching.count { it.bucket == "later" }}", icon = "calendar-clock", accent = Theme.aqua,
                 active = bucket == "later", action = { toggleBucket("later") },
             ),
         )
@@ -401,7 +425,7 @@ fun DueScreen(modifier: Modifier = Modifier) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FlowLayout(spacing = 6.dp) {
                         dueReasons.forEach { key ->
-                            val count = list?.let { l -> if (key == "all") l.items.size else l.items.count { it.reason == key } }
+                            val count = currentList?.items?.count { (bucket == null || it.bucket == bucket) && (key == "all" || it.reason == key) }
                             FilterChip(
                                 title = dueReasonFilterLabel(key), count = count, isSelected = reason == key,
                                 tone = if (key == "all") Theme.blue else dueReasonTone(key), dot = if (key == "all") null else dueReasonTone(key),
@@ -421,7 +445,7 @@ fun DueScreen(modifier: Modifier = Modifier) {
                     }
                 }
                 // MARK: The buckets
-                val current = list
+                val current = currentList
                 val failure = error
                 if (current != null) {
                     val items = current.items.filter { (reason == "all" || it.reason == reason) && (bucket == null || it.bucket == bucket) }

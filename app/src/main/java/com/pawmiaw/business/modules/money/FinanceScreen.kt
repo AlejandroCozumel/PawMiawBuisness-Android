@@ -212,12 +212,20 @@ fun FinanceScreen(modifier: Modifier = Modifier) {
                         ),
                     )
                 }
+                val today = CashDay.today
+                val week = if (current == CashFinanceTab.cortes) rememberHeaderWeek(
+                    day = corteDay.value ?: today,
+                    today = today,
+                    first = if (level < MoneyLevel.finances) CashDay.frontDeskFirst(today) else null,
+                    last = today, endsToday = true,
+                ) { next -> corteDay.value = next.takeUnless { it >= today } } else null
                 ModuleHeader(
                     icon = "banknote",
                     title = L("Finance"),
                     subtitle = subtitle,
                     accent = ProviderState.done.color,
                     stats = stats,
+                    tool = week?.button, drawer = week?.strip,
                     storageKey = "finance",
                 )
 
@@ -300,7 +308,7 @@ fun FinanceScreen(modifier: Modifier = Modifier) {
                             LoadingState()
                         }
                     }
-                    CashFinanceTab.cortes -> CashFinanceCortes(day = corteDay)
+                    CashFinanceTab.cortes -> CashFinanceCortes(day = corteDay, headerCalendar = true)
                     CashFinanceTab.reports -> {
                         val resolved = dashboard?.period
                         val failed = dashboardError
@@ -479,7 +487,7 @@ fun CashFinStatBox(label: String, value: String, hint: String? = null, attention
             .fillMaxWidth()
             .fillMaxHeight()
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(12.dp),
     ) {
         Text(label.uppercase(), style = brandText(10.6, FontWeight.ExtraBold).tracking(1.06), color = Theme.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -573,7 +581,7 @@ fun CashFinPeriodMenu(period: MutableState<String>, resolved: CashResolvedPeriod
                     Modifier
                         .height(40.dp)
                         .background(Theme.wash(Theme.blue, 14.0), CapsuleShape)
-                        .border(1.5.dp, Theme.mix(Theme.blue, 75.0, Theme.inkStrong), CapsuleShape)
+                        .border(Theme.borderWidth, Theme.mix(Theme.blue, 75.0, Theme.inkStrong), CapsuleShape)
                         .padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -610,7 +618,7 @@ fun CashBarRow(
         modifier
             .fillMaxWidth()
             .background(if (active) Theme.surfaceMuted else Color.Transparent, shape)
-            .then(if (active) Modifier.border(2.dp, Theme.inkStrong, shape) else Modifier)
+            .then(if (active) Modifier.border(Theme.borderWidth, Theme.inkStrong, shape) else Modifier)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -961,7 +969,7 @@ private fun OverviewLocations(places: List<CashDashboard.Place>, dashboard: Cash
             val place = places[index]
             val share = if (total > 0) max(0, place.invoiced).toDouble() / total.toDouble() else 0.0
             Column(
-                Modifier.fillMaxSize().background(Theme.surface, box).border(1.dp, Theme.borderSoft, box).padding(12.dp),
+                Modifier.fillMaxSize().background(Theme.surface, box).border(Theme.borderWidth, Theme.borderSoft, box).padding(12.dp),
             ) {
                 Row(Modifier.fillMaxWidth()) {
                     Text(
@@ -1012,7 +1020,7 @@ private fun OverviewAgingTile(bucket: String, amount: Int, money: (Int) -> Strin
             .clip(box)
             .plainButton(enabled = amount != 0, onClick = onTap)
             .background(Theme.surface, box)
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -1242,7 +1250,7 @@ private fun CashFinTrend(dashboard: CashDashboard) {
                 Row(
                     Modifier
                         .height(36.dp)
-                        .border(1.dp, Theme.borderSoft, CapsuleShape)
+                        .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
                         .clip(CapsuleShape)
                         .semantics { selected = asTable }
                         .plainButton { asTable = !asTable }
@@ -1405,7 +1413,7 @@ private fun TrendTable(rows: List<CashFinTrendRow>, bucket: String, dashboard: C
         else -> L("Day")
     }
     val box = RoundedCornerShape(Theme.boxRadius)
-    Column(Modifier.fillMaxWidth().clip(box).border(1.dp, Theme.borderSoft, box)) {
+    Column(Modifier.fillMaxWidth().clip(box).border(Theme.borderWidth, Theme.borderSoft, box)) {
         TrendLine(first, L("Collected"), L("Sold"), head = true)
         Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
             for (row in rows) {

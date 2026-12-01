@@ -748,9 +748,9 @@ private fun SchedGridBlock(
             .clip(shape)
             .background(background)
             .then(
-                if (block.requested) Modifier.dashedBorder(2.dp, edge, cornerRadius = Theme.chipRadius, on = 5.dp, off = 3.dp)
+                if (block.requested) Modifier.dashedBorder(Theme.borderWidth, edge, cornerRadius = Theme.chipRadius, on = 5.dp, off = 3.dp)
                 else Modifier
-                    .border(1.dp, rim, shape)
+                    .border(Theme.borderWidth, rim, shape)
                     .drawWithContent {
                         drawContent()
                         drawRect(edge, size = Size(4.dp.toPx(), size.height))
@@ -916,7 +916,7 @@ fun SchedAskingCard(visits: List<SchedAppointment>, onOpen: (SchedAppointment) -
         modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.pink, 8.0), shape)
-            .border(1.dp, Theme.mix(Theme.pink, 40.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, Theme.mix(Theme.pink, 40.0, Theme.borderSoft), shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

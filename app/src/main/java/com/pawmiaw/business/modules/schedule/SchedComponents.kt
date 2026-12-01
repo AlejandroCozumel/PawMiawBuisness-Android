@@ -564,7 +564,7 @@ fun SchedGateSheet(prompt: SchedGatePrompt, modifier: Modifier = Modifier) {
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.wash(Theme.mango, 10.0), box)
-                    .border(1.dp, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), box)
+                    .border(Theme.borderWidth, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), box)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -604,7 +604,7 @@ fun SchedGateSheet(prompt: SchedGatePrompt, modifier: Modifier = Modifier) {
                         Modifier
                             .fillMaxWidth()
                             .background(Theme.wash(Theme.mango, 10.0), box)
-                            .border(1.dp, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), box)
+                            .border(Theme.borderWidth, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), box)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -771,7 +771,7 @@ fun SchedWayRow(title: String, hint: String, actionTitle: String, icon: String, 
     Column(
         modifier
             .fillMaxWidth()
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -220,7 +220,7 @@ fun StaysCheckInSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: ()
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .border(1.dp, Theme.borderSoft, shape)
+                            .border(Theme.borderWidth, Theme.borderSoft, shape)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -449,7 +449,7 @@ fun StaysCheckOutSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: (
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .border(1.dp, Theme.borderSoft, shape)
+                    .border(Theme.borderWidth, Theme.borderSoft, shape)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -494,7 +494,7 @@ fun StaysCheckOutSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: (
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .border(1.dp, Theme.borderSoft, shape)
+                            .border(Theme.borderWidth, Theme.borderSoft, shape)
                             .plainButton { handedBack = if (index in handedBack) handedBack - index else handedBack + index }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

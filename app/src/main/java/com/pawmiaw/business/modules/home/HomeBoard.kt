@@ -107,8 +107,7 @@ fun HomeBoard(
     val allVisits = today.allVisits
 
     /** Under Todos, a patient whose visit is still on the agenda shows once — as the visit. */
-    fun hubEntries(activity: HomeActivity): List<HomeHubEntry> {
-        val onAgenda = allVisits.filter { it.laneValue in listOf(HomeLane.upcoming, HomeLane.waiting, HomeLane.inService) }.map { it.id }.toSet()
+    fun hubEntries(activity: HomeActivity, onAgenda: Set<String>): List<HomeHubEntry> {
         return entries.filter { entry ->
             val module = HomeActivity.from(entry.module ?: "") ?: return@filter false
             if (!activity.shows(module)) return@filter false
@@ -124,12 +123,17 @@ fun HomeBoard(
     val lateHomeVisits = (model.homeVisits?.items ?: emptyList()).filter { it.late == true }
     val longestWait = today.lane(HomeLane.waiting).mapNotNull { it.waitingMinutes }.maxOrNull()
 
+    val allGrooms = model.grooming?.items.orEmpty().filter { com.pawmiaw.business.services.SvcGroomStage.all.contains(it.groomStage) }
+
     fun count(option: HomeActivity): Int {
         val seen = allVisits.filter { it.laneValue != HomeLane.missed }
+        val visitIds = allVisits.mapTo(HashSet()) { it.id }
+        val extraGrooms = allGrooms.count { it.groomStage != "done" && it.appointmentId !in visitIds }
+        val onAgenda = seen.filter { it.laneValue in listOf(HomeLane.upcoming, HomeLane.waiting, HomeLane.inService) }.mapTo(HashSet()) { it.id }
         return when (option) {
-            HomeActivity.all -> seen.size + hubEntries(HomeActivity.all).size
+            HomeActivity.all -> seen.size + extraGrooms + hubEntries(HomeActivity.all, onAgenda).size
             HomeActivity.appointments -> seen.size
-            HomeActivity.grooming -> seen.count { it.serviceCategory == "groomer" }
+            HomeActivity.grooming -> if (model.grooming != null) allGrooms.count { it.groomStage != "done" } else seen.count { it.serviceCategory == "groomer" }
             HomeActivity.home -> model.homeVisits?.counts?.total ?: entries.count { it.module == "home" }
             else -> entries.count { it.module == option.rawValue }
         }
@@ -208,10 +212,25 @@ fun HomeBoard(
 
     val activeService: String? = service?.takeIf { activity == HomeActivity.appointments && serviceOptions.contains(it) }
 
-    fun visible(visit: HomeVisit): Boolean {
-        val mine = lens.value == HomeLens.everyone || visit.assigned?.id == null || visit.assigned?.id == memberId
-        return mine && (activeService == null || visit.serviceCategory == activeService)
-    }
+    val onlyMine = showsLens && lens.value == HomeLens.mine
+    fun matchesLens(assignedId: String?) = !onlyMine || assignedId == memberId
+
+    fun visible(visit: HomeVisit) =
+        matchesLens(visit.assigned?.id) && (activeService == null || visit.serviceCategory == activeService)
+
+    val agenda = if (activity == HomeActivity.all && showsVisits) allVisits.filter(::visible) else emptyList()
+    val agendaIds = agenda.mapTo(HashSet()) { it.id }
+    val onAgenda = agenda.filter { it.laneValue in listOf(HomeLane.upcoming, HomeLane.waiting, HomeLane.inService) }.mapTo(HashSet()) { it.id }
+    val canonicalLanes = allVisits.associate { it.id to it.laneValue }
+    val grooms = allGrooms.filter { it.appointmentId !in agendaIds && matchesLens(it.groomer?.id) }
+    val hub = hubEntries(activity, onAgenda).filter { HomeActivity.from(it.module.orEmpty()) in modules && matchesLens(it.assignedId) }
+
+    fun groomsFor(target: HomeLane?) =
+        if (modules.contains(HomeActivity.grooming) && activity.shows(HomeActivity.grooming)) {
+            grooms.filter { target == null || (canonicalLanes[it.appointmentId] ?: it.standaloneLane) == target }
+        } else emptyList()
+
+    fun hubFor(target: HomeLane?) = hub.filter { target == null || it.scheduleLane == target }
 
     fun lane(key: HomeLane): List<HomeVisit> = today.lane(key).filter { visible(it) }
 
@@ -306,17 +325,17 @@ fun HomeBoard(
 
     /** The agenda in the order the day needs it: who is here now, who pays, who comes next. */
     @Composable
-    fun groups(): List<HomeBoardVisitGroup> {
+    fun groups(target: HomeLane?): List<HomeBoardVisitGroup> {
         val inSession: (HomeVisit) -> Boolean = { visit ->
             visit.group?.kind == "session" && visit.laneValue in listOf(HomeLane.upcoming, HomeLane.waiting, HomeLane.inService)
         }
-        val sessions = (today.sessions ?: emptyList()).filter { it.status == "active" }
+        val sessions = (today.sessions ?: emptyList()).filter { it.status == "active" && matchesLens(it.assignedMember?.id) }
         fun sessionKey(session: HomeSession): Pair<String, HomeLane>? {
             val staying = session.staying
             val live = staying.any { it.status == "in_progress" || it.status == "checked_in" }
             val ahead = staying.any { it.status == "scheduled" } || staying.isEmpty()
             val lane = if (staying.any { it.status == "in_progress" }) HomeLane.inService else (if (live) HomeLane.waiting else HomeLane.upcoming)
-            if (currentFilter != null && currentFilter != lane) return null
+            if (target != null && target != lane) return null
             return if (live) "now" to lane else (if (ahead) "upcoming" to lane else null)
         }
         val definitions: List<HomeBoardGroupDefinition> = listOf(
@@ -325,8 +344,8 @@ fun HomeBoard(
             HomeBoardGroupDefinition("upcoming", L("Upcoming@home"), Theme.aqua, listOf(HomeLane.upcoming)),
         )
         return definitions.mapNotNull { definition ->
-            if (currentFilter != null && !definition.lanes.contains(currentFilter)) return@mapNotNull null
-            val visits = definition.lanes.flatMap { lane(it) }.filter { (currentFilter == null || it.laneValue == currentFilter) && !inSession(it) }
+            if (target != null && !definition.lanes.contains(target)) return@mapNotNull null
+            val visits = definition.lanes.flatMap { lane(it) }.filter { (target == null || it.laneValue == target) && !inSession(it) }
             val folded = HomeFold.together(HomeFold.sorted(visits))
             val groupSessions = sessions.filter { sessionKey(it)?.first == definition.key }
             if (folded.isEmpty() && groupSessions.isEmpty()) return@mapNotNull null
@@ -334,26 +353,40 @@ fun HomeBoard(
         }
     }
 
+    val visibleGroups = if (showsVisits) groups(currentFilter) else emptyList()
+    val visibleGrooms = groomsFor(currentFilter)
+    val visibleHub = hubFor(currentFilter)
+    val hasScheduleRows = visibleGroups.isNotEmpty() || visibleGrooms.isNotEmpty() || visibleHub.isNotEmpty()
+
+    @Composable
+    fun filterTabCount(target: HomeLane?): Int {
+        val visits = if (showsVisits) groups(target).sumOf { it.visits.size + it.sessions.size } else 0
+        val done = if (showsVisits && target == null) HomeFold.together(lane(HomeLane.done)).size else 0
+        return visits + done + groomsFor(target).size + hubFor(target).size
+    }
+
     @Composable
     fun visitGroups() {
-        val groups = groups()
-        if (groups.isEmpty()) {
-            // Under Todos, the other activities below speak for the day.
-            val hubShown = activity == HomeActivity.all && hubEntries(HomeActivity.all).isNotEmpty()
-            if (!hubShown) {
-                val nothingToday = currentFilter == null && lane(HomeLane.done).size + lane(HomeLane.missed).size == 0
+        if (visibleGroups.isEmpty()) {
+            if (!hasScheduleRows) {
+                val nothingToday = currentFilter == null && !onlyMine && lane(HomeLane.done).size + lane(HomeLane.missed).size == 0
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     EmptyState(
                         systemImage = if (nothingToday) "calendar-clock" else "badge-check",
-                        title = if (nothingToday) L("Nothing booked for today") else (if (currentFilter == null) (if (earlierOpen) L("Nothing left today") else L("Everyone has been seen")) else HomeBoardText.emptyText(currentFilter)),
+                        title = if (onlyMine && currentFilter == null) L("Nothing assigned to you right now.") else if (nothingToday) L("Nothing booked for today") else (if (currentFilter == null) (if (earlierOpen) L("Nothing left today") else L("Everyone has been seen")) else HomeBoardText.emptyText(currentFilter)),
                         message = when {
                             nothingToday -> L("Walk-ins and new bookings show up here as they come.")
                             earlierOpen && currentFilter == null -> L("Some visits from other days are still open.")
-                            else -> L("Finished visits are below.")
+                            currentFilter == null && lane(HomeLane.done).isNotEmpty() -> L("Finished visits are below.")
+                            else -> null
                         },
                         accent = Theme.blue,
                     )
-                    if (nothingToday) {
+                    if (currentFilter != null || onlyMine) {
+                        PMButton(if (currentFilter != null) L("See everything") else L("See everyone"), variant = ButtonVariant.outline, size = ButtonSize.header, modifier = Modifier.padding(bottom = 16.dp)) {
+                            if (currentFilter != null) filter = null else lens.value = HomeLens.everyone
+                        }
+                    } else if (nothingToday) {
                         FlowLayout(spacing = 8.dp, centered = true, modifier = Modifier.homeBoardPullUp(12.dp).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
                             if (canWalkIn && actions != null) {
                                 PMButton(L("Walk-in"), systemImage = "zap", variant = ButtonVariant.outline, size = ButtonSize.header) { actions.walkIn() }
@@ -369,7 +402,7 @@ fun HomeBoard(
                 }
             }
         } else {
-            for (group in groups) {
+            for (group in visibleGroups) {
                 key(group.id) {
                     val rows: List<HomeBoardGroupRow> = group.sessions.map { HomeBoardGroupRow.session(it) } + group.visits.map { HomeBoardGroupRow.visit(it) }
                     HomeStrip(storageKey = "board:${group.id}", title = group.title, count = rows.size, dot = group.color) {
@@ -457,15 +490,14 @@ fun HomeBoard(
 
     @Composable
     fun board(modifier: Modifier = Modifier) {
-        SectionCard(
-            title = boardTitle,
-            modifier = modifier,
-            trailing = {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(boardTitle, Modifier.weight(1f), style = Theme.heading(20), color = Theme.inkStrong)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (filter != null && !hubHeader) {
                         Chip(text = L("See everything"), tone = Chip.Tone.muted, icon = "x", modifier = Modifier.plainButton { filter = null })
                     }
-                    if (showsLens && showsVisits) {
+                    if (showsLens) {
                         Segmented(
                             options = listOf(Segmented.Option(HomeLens.everyone, L("Everyone@home")), Segmented.Option(HomeLens.mine, L("Mine"))),
                             selection = lens, look = Segmented.Look.raised, label = L("Whose"),
@@ -478,56 +510,51 @@ fun HomeBoard(
                         }
                     }
                 }
-            },
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                if (hubHeader && showsVisits) {
-                    // Where each visit is: the agenda's own tabs, under its title.
-                    StatusTabs(
-                        options = listOf(
-                            Triple(HomeLaneFilter.all, L("Everything"), today.counts?.total ?: 0),
-                            Triple(HomeLaneFilter.waiting, L("Waiting@home"), today.counts?.waiting ?: 0),
-                            Triple(HomeLaneFilter.inService, HomeText.inServiceTitle(categories), today.counts?.inService ?: 0),
-                            Triple(HomeLaneFilter.toPay, L("To pay"), today.counts?.toPay ?: 0),
-                        ),
-                        selection = stateOf({ HomeLaneFilter.from(filter) }, { filter = it.lane }),
-                    )
-                    RowDivider()
-                }
-                if (activity == HomeActivity.appointments && serviceOptions.size > 1) {
-                    StatusTabs(
-                        options = listOf(Triple<String?, String, Int?>(null, L("Every service"), null)) +
-                            serviceOptions.map { Triple<String?, String, Int?>(it, HomeServiceName.label(it), null) },
-                        selection = stateOf({ activeService }, { service = it }),
-                    )
-                    RowDivider()
-                }
-                if (showsVisits) visitGroups()
-                if (modules.contains(HomeActivity.grooming) && activity.shows(HomeActivity.grooming) && filter == null) {
-                    // Under Todos the grooms are agenda rows already: only their stage counts. Under Estética, each one with its next step.
-                    HomeGroomingSection(data = model.grooming, full = activity == HomeActivity.grooming)
-                }
-                for (module in listOf(HomeActivity.stays, HomeActivity.hospital, HomeActivity.home)) {
-                    if (modules.contains(module) && activity.shows(module) && filter == null) {
-                        key(module.rawValue) {
-                            // Under its own tile Domicilio is the Home visits day list, with "Llegué" and "Terminar".
-                            if (module == HomeActivity.home && activity == HomeActivity.home && model.homeVisitsDay != null) {
-                                HomeHomeVisitsSection(day = model.homeVisitsDay)
-                            } else {
-                                HomeHubSection(
-                                    module = module, entries = hubEntries(activity).filter { it.module == module.rawValue },
-                                    memberId = memberId, showEmpty = activity == module,
-                                )
-                            }
+            }
+            if (hubHeader && showsVisits) {
+                // Where each visit is: the agenda's own tabs, under its title.
+                StatusTabs(
+                    options = listOf(
+                        Triple(HomeLaneFilter.all, L("Everything"), filterTabCount(null)),
+                        Triple(HomeLaneFilter.waiting, L("Waiting@home"), filterTabCount(HomeLane.waiting)),
+                        Triple(HomeLaneFilter.inService, HomeText.inServiceTitle(categories), filterTabCount(HomeLane.inService)),
+                        Triple(HomeLaneFilter.toPay, L("To pay"), filterTabCount(HomeLane.toPay)),
+                    ),
+                    selection = stateOf({ HomeLaneFilter.from(filter) }, { filter = it.lane }),
+                    tones = mapOf(HomeLaneFilter.waiting to Theme.mango, HomeLaneFilter.inService to Theme.blue, HomeLaneFilter.toPay to Theme.pink),
+                )
+            }
+            if (activity == HomeActivity.appointments && serviceOptions.size > 1) {
+                StatusTabs(
+                    options = listOf(Triple<String?, String, Int?>(null, L("Every service"), null)) +
+                        serviceOptions.map { Triple<String?, String, Int?>(it, HomeServiceName.label(it), null) },
+                    selection = stateOf({ activeService }, { service = it }),
+                )
+            }
+            if (showsVisits) visitGroups()
+            val showsModuleEmpty = filter == null && !onlyMine && activity != HomeActivity.all && activity != HomeActivity.appointments
+            if (modules.contains(HomeActivity.grooming) && activity.shows(HomeActivity.grooming)) {
+                HomeGroomingSection(data = model.grooming, full = showsModuleEmpty, itemsOverride = visibleGrooms)
+            }
+            for (module in listOf(HomeActivity.stays, HomeActivity.hospital, HomeActivity.home)) {
+                if (modules.contains(module) && activity.shows(module)) {
+                    key(module.rawValue) {
+                        if (module == HomeActivity.home && activity == HomeActivity.home && showsModuleEmpty && model.homeVisitsDay != null) {
+                            HomeHomeVisitsSection(day = model.homeVisitsDay)
+                        } else {
+                            HomeHubSection(
+                                module = module, entries = visibleHub.filter { it.module == module.rawValue },
+                                memberId = memberId, showEmpty = activity == module && showsModuleEmpty,
+                            )
                         }
                     }
                 }
-                if (activity == HomeActivity.all && !showsVisits && hubEntries(HomeActivity.all).isEmpty()) {
-                    EmptyState(systemImage = "badge-check", title = L("Nothing here right now."), accent = Theme.blue)
-                }
-                if (filter == null && showsVisits) {
-                    doneSection()
-                }
+            }
+            if (!showsVisits && !showsModuleEmpty && !hasScheduleRows) {
+                EmptyState(systemImage = "badge-check", title = if (onlyMine) L("Nothing assigned to you right now.") else L("Nothing here right now."), accent = Theme.blue)
+            }
+            if (filter == null && showsVisits) {
+                doneSection()
             }
         }
     }
@@ -540,7 +567,7 @@ fun HomeBoard(
     val movableNeeds = remember { movableContentOf<Modifier> { currentNeeds.body(it) } }
 
     // Never by a filter that finds nothing: the page doesn't jump on a tap.
-    val onlyEarlierWork = earlierOpen && showsVisits && filter == null && groups().isEmpty()
+    val onlyEarlierWork = earlierOpen && showsVisits && filter == null && !onlyMine && !hasScheduleRows
     /** The agenda and "Te necesita" side by side once there is room (web `xl`). */
     val sideBySide = width >= 940.dp
     Column(
@@ -709,3 +736,36 @@ private fun Modifier.homeBoardPullUp(amount: Dp): Modifier = layout { measurable
     val placeable = measurable.measure(constraints)
     layout(placeable.width, (placeable.height - px).coerceAtLeast(0)) { placeable.place(0, -px) }
 }
+
+
+private val HomeGroomItem.standaloneLane: HomeLane?
+    get() = when (groomStage) {
+        "waiting" -> HomeLane.waiting
+        "bath", "styling" -> HomeLane.inService
+        "ready" -> if (billing in listOf("needs_price", "unpaid")) HomeLane.toPay else HomeLane.inService
+        "scheduled" -> HomeLane.upcoming
+        "done" -> HomeLane.done
+        else -> null
+    }
+
+private val HomeHubEntry.scheduleLane: HomeLane?
+    get() = when (module) {
+        "hospital" -> when (status) {
+            "pending" -> HomeLane.waiting
+            "admitted" -> HomeLane.inService
+            else -> null
+        }
+        "stays" -> when (status) {
+            "checked_in", "leaving" -> HomeLane.inService
+            "checked_out" -> HomeLane.done
+            "confirmed", "requested" -> HomeLane.upcoming
+            else -> null
+        }
+        "home" -> when (status) {
+            "in_progress", "checked_in", "leaving" -> HomeLane.inService
+            "done", "checked_out" -> HomeLane.done
+            "missed" -> HomeLane.missed
+            else -> HomeLane.upcoming
+        }
+        else -> null
+    }

@@ -258,7 +258,7 @@ fun PlacesRoomSheetView(
                                     .semantics { selected = on }
                                     .plainButton(enabled = !saving) { choose(kind) }
                                     .background(Theme.surface, box)
-                                    .border(2.dp, if (on) Theme.inkStrong else Theme.borderSoft, box)
+                                    .border(Theme.borderWidth, if (on) Theme.inkStrong else Theme.borderSoft, box)
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,

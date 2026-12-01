@@ -423,7 +423,7 @@ fun SvcTodaySessionCard(
                     .fillMaxWidth()
                     .heightIn(min = 192.dp)
                     .background(Theme.surface, shape)
-                    .border(1.dp, Theme.borderSoft, shape),
+                    .border(Theme.borderWidth, Theme.borderSoft, shape),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(color = Theme.inkSoft, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
@@ -499,7 +499,7 @@ fun SvcGroupSessionsPointer(
                     .fillMaxWidth()
                     .plainButton { push(SvcSessionRoute.provider(ProviderRoute.section(ProviderSection.groups))) }
                     .background(Theme.surface, shape)
-                    .dashedBorder(1.5.dp, Theme.mix(Theme.blue, 45.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
+                    .dashedBorder(Theme.borderWidth, Theme.mix(Theme.blue, 45.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
                     .padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -538,10 +538,11 @@ fun SvcSessionMoveButtons(
     reload: suspend () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val quickAction = rememberQuickConfirmation()
     var working by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
 
-    fun run(action: String, everyone: Boolean = false) {
+    fun moveConfirmed(action: String, everyone: Boolean) {
         working = true
         scope.launch {
             try {
@@ -565,6 +566,18 @@ fun SvcSessionMoveButtons(
             } finally {
                 working = false
             }
+        }
+    }
+
+    fun run(action: String, everyone: Boolean = false) {
+        val title = when {
+            action == "finish" -> L("Finish for everyone")
+            everyone && session.isPickup -> L("All picked up: start")
+            everyone -> L("Everyone came: start")
+            else -> L("Start")
+        }
+        quickAction.value = QuickConfirmation(title, session.serviceLabel, if (action == "finish") "badge-check" else "play") {
+            moveConfirmed(action, everyone)
         }
     }
 

@@ -93,6 +93,7 @@ fun HomeVisitRow(
     val actions = LocalHomeActions.current
     var working by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val quickAction = rememberQuickConfirmation()
 
     val phone = LocalSizeClass.current != SizeClass.regular
     val tone = HomeText.laneColor(visit)
@@ -264,14 +265,18 @@ fun HomeVisitRow(
                 item(LF("Call %@", NameText.firstName(visit.client?.name)), icon = "phone") { openURL(url) }
             }
             if (visit.laneValue == HomeLane.waiting && permissions.checkIn) {
-                item(L("Undo arrival"), icon = "undo-2") { move("undo-arrival", success = L("Back to upcoming.")) }
+                item(L("Undo arrival"), icon = "undo-2") {
+                    quickAction.value = QuickConfirmation(L("Undo arrival"), visit.pet?.name, "undo-2") { move("undo-arrival", success = L("Back to upcoming.")) }
+                }
             }
             val invoice = visit.invoice
             if ((visit.laneValue == HomeLane.toPay || (visit.laneValue == HomeLane.done && invoice != null)) && permissions.billView && invoice != null) {
                 item(L("See the bill"), icon = "receipt") { open(ProviderRoute.invoice(invoice.id)) }
             }
             if (visit.laneValue == HomeLane.toPay && permissions.start && (visit.invoice?.amountPaid ?: 0) == 0) {
-                item(L("Reopen visit"), icon = "rotate-ccw") { move("reopen", success = L("Back with the vet.")) }
+                item(L("Reopen visit"), icon = "rotate-ccw") {
+                    quickAction.value = QuickConfirmation(L("Reopen visit"), visit.pet?.name, "undo-2") { move("reopen", success = L("Back with the vet.")) }
+                }
             }
             if (actions != null) {
                 val late = visit.laneValue == HomeLane.upcoming && permissions.checkIn && (visit.lateMinutes ?: 0) > 0
@@ -656,12 +661,12 @@ private val homeGroomRowOrder: Map<String, Int> = mapOf("ready" to 0, "styling" 
  * are agenda rows already); under Estética, every groom not handed over yet, with its next step.
  */
 @Composable
-fun HomeGroomingSection(data: HomeGroomingToday?, full: Boolean, modifier: Modifier = Modifier) {
+fun HomeGroomingSection(data: HomeGroomingToday?, full: Boolean, itemsOverride: List<HomeGroomItem>? = null, modifier: Modifier = Modifier) {
     val actions = LocalHomeActions.current
 
     val simple = actions?.simpleStages ?: false
 
-    val items = (data?.items ?: emptyList()).filter { SvcGroomStage.all.contains(it.groomStage ?: "") }
+    val items = (itemsOverride ?: data?.items.orEmpty()).filter { SvcGroomStage.all.contains(it.groomStage ?: "") }
 
     val open = items.filter { it.groomStage != "done" }.sortedWith(
         compareBy<HomeGroomItem>({ homeGroomRowOrder[it.groomStage ?: ""] ?: 9 }, { it.startsAt ?: "" })
@@ -707,7 +712,7 @@ fun HomeGroomingSection(data: HomeGroomingToday?, full: Boolean, modifier: Modif
                     }
                 }
             }
-            if (full) {
+            if (full || open.isNotEmpty()) {
                 RowDivider()
                 if (open.isEmpty()) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

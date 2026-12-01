@@ -232,7 +232,7 @@ fun SchedRequestFacts(target: SchedAnswerTarget, modifier: Modifier = Modifier) 
                 val capsule = RoundedCornerShape(50)
                 Row(
                     Modifier
-                        .border(1.dp, Theme.borderSoft, capsule)
+                        .border(Theme.borderWidth, Theme.borderSoft, capsule)
                         .padding(vertical = 4.dp)
                         .padding(start = 4.dp, end = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -322,7 +322,7 @@ fun SchedFactBox(icon: String, label: String, modifier: Modifier = Modifier, con
     Row(
         modifier
             .fillMaxWidth()
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
@@ -468,7 +468,7 @@ fun SchedRequestAnswer(target: SchedAnswerTarget, modifier: Modifier = Modifier,
             modifier
                 .fillMaxWidth()
                 .background(Theme.wash(Theme.blue, 5.0), shape)
-                .border(1.dp, Theme.borderSoft, shape)
+                .border(Theme.borderWidth, Theme.borderSoft, shape)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -586,7 +586,7 @@ fun SchedFreeTimePicker(
             Modifier
                 .fillMaxWidth()
                 .background(Theme.surface, shape)
-                .border(1.dp, if (invalid) Theme.coral else Theme.borderSoft, shape)
+                .border(Theme.borderWidth, if (invalid) Theme.coral else Theme.borderSoft, shape)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -683,7 +683,7 @@ fun SchedRequestCard(request: SchedOnlineRequest, modifier: Modifier = Modifier,
             .fillMaxWidth()
             .cardShadow(shape)
             .background(Theme.surface, shape)
-            .dashedBorder(2.dp, Theme.mix(ProviderState.waiting.color, 70.0, Theme.borderSoft), cornerRadius = Theme.cardRadius, on = 6.dp, off = 4.dp)
+            .dashedBorder(Theme.borderWidth, Theme.mix(ProviderState.waiting.color, 70.0, Theme.borderSoft), cornerRadius = Theme.cardRadius, on = 6.dp, off = 4.dp)
             .plainButton { onOpen() }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -750,7 +750,7 @@ fun SchedRequestPanel(target: SchedAnswerTarget, modifier: Modifier = Modifier) 
         modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .dashedBorder(2.dp, Theme.mix(ProviderState.waiting.color, 70.0, Theme.borderSoft), cornerRadius = Theme.cardRadius, on = 6.dp, off = 4.dp)
+            .dashedBorder(Theme.borderWidth, Theme.mix(ProviderState.waiting.color, 70.0, Theme.borderSoft), cornerRadius = Theme.cardRadius, on = 6.dp, off = 4.dp)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {

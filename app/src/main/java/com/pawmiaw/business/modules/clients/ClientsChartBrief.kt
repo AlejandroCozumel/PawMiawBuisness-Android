@@ -666,7 +666,7 @@ private fun FactChip(icon: String, label: String, value: String?, detail: String
         Modifier
             .heightIn(min = 32.dp)
             .then(
-                if (value == null) Modifier.dashedBorder(1.dp, Theme.borderSoft, cornerRadius = null, on = 4.dp, off = 3.dp)
+                if (value == null) Modifier.dashedBorder(Theme.borderWidth, Theme.borderSoft, cornerRadius = null, on = 4.dp, off = 3.dp)
                 else Modifier.background(Theme.wash(Theme.blue, 9.0), CircleShape)
             )
             .padding(horizontal = 12.dp)
@@ -829,7 +829,7 @@ private fun BriefTechnical(d: ClientsBriefDiagnostics, techOpen: Boolean, toggle
                         style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp), color = Theme.inkStrong,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.chipRadius))
+                            .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.chipRadius))
                             .padding(10.dp),
                     )
                 }
@@ -1167,7 +1167,7 @@ private fun SourcesRow(list: List<ClientsBriefSource>, open: (ClientsBriefSource
                     Modifier
                         .heightIn(min = 32.dp)
                         .background(Theme.surface, CircleShape)
-                        .border(1.dp, Theme.borderSoft, CircleShape)
+                        .border(Theme.borderWidth, Theme.borderSoft, CircleShape)
                         .plainButton(label = LF("Source %1\$d: %2\$@", index + 1, ClientsBriefWords.sourceTitle(item))) {
                             open(ClientsBriefSourceTarget(sources = list, index = index))
                         }

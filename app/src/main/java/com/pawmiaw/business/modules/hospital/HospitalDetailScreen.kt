@@ -267,7 +267,17 @@ fun HospDetailPage(id: String, signFirst: String? = null, admitAfterSigning: Boo
             if (seesBill) add(ToneTabs.Tab(HospDetailTab.bill, L("Bill"), icon = "receipt"))
         }
         PageScroll(maxWidth = 1100.dp, refresh = { model.load() }) {
-            HospDetailHeader(detail = detail, canOpenChart = workspace.can(Permission.clientsView)) { headerActions(detail) }
+            val sheetDay = detail.sheet
+            val today = sheetDay?.today
+            val stayDays = sheetDay?.days.orEmpty()
+            val week = if (tab.value == HospDetailTab.sheet && detail.status != "cancelled" && today != null && stayDays.isNotEmpty()) {
+                rememberHeaderWeek(
+                    day = model.day ?: sheetDay?.day ?: today,
+                    today = today, first = stayDays.first(), last = stayDays.last(),
+                    endsToday = true,
+                ) { day -> model.day = if (day == today) null else day }
+            } else null
+            HospDetailHeader(detail = detail, canOpenChart = workspace.can(Permission.clientsView), week = week) { headerActions(detail) }
             if (detail.isPending) {
                 HospGatePanel(
                     model = model, detail = detail, canManage = canManage, canOverride = canOverride,
@@ -349,7 +359,7 @@ fun HospDetailPage(id: String, signFirst: String? = null, admitAfterSigning: Boo
  * the reason, the family, the allergies and the way to its history in the footer.
  */
 @Composable
-private fun HospDetailHeader(detail: HospDetail, canOpenChart: Boolean, actions: @Composable RowScope.() -> Unit) {
+private fun HospDetailHeader(detail: HospDetail, canOpenChart: Boolean, week: HeaderWeek?, actions: @Composable RowScope.() -> Unit) {
     val nav = LocalNavigator.current
     val open = rememberOpenURL()
     val regular = LocalSizeClass.current == SizeClass.regular
@@ -400,6 +410,7 @@ private fun HospDetailHeader(detail: HospDetail, canOpenChart: Boolean, actions:
             )
         },
         stats = stats,
+        tool = week?.button, drawer = week?.strip,
         storageKey = "hospital-patient",
         actions = actions,
     ) {
@@ -552,7 +563,7 @@ private fun HospGatePanel(
             .fillMaxWidth()
             .cardShadow(shape)
             .background(Theme.wash(Theme.mango, 8.0), shape)
-            .dashedBorder(2.dp, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), Theme.cardRadius, on = 7.dp, off = 5.dp)
+            .dashedBorder(Theme.borderWidth, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), Theme.cardRadius, on = 7.dp, off = 5.dp)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -695,7 +706,7 @@ private fun HospGateCard(ok: Boolean, icon: String, title: String, line: String,
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(1.5.dp, Theme.mix(tone, if (ok) 45.0 else 60.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, Theme.mix(tone, if (ok) 45.0 else 60.0, Theme.borderSoft), shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -711,7 +722,7 @@ private fun HospGateCard(ok: Boolean, icon: String, title: String, line: String,
                             .offset(x = 2.dp, y = 2.dp)
                             .size(16.dp)
                             .background(ProviderState.done.color, CircleShape)
-                            .border(2.dp, Theme.surface, CircleShape),
+                            .border(Theme.borderWidth, Theme.surface, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Glyph("check", 10.dp, tint = Color.White)

@@ -143,7 +143,7 @@ fun HospOnCallPanel(canManage: Boolean, modifier: Modifier = Modifier) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .dashedBorder(1.5.dp, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
+                                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
                                     .padding(16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -163,7 +163,7 @@ fun HospOnCallPanel(canManage: Boolean, modifier: Modifier = Modifier) {
                                     Modifier
                                         .fillMaxWidth()
                                         .background(Theme.wash(Theme.lime, 16.0), shape)
-                                        .border(1.5.dp, Theme.mix(Theme.lime, 70.0, Theme.borderSoft), shape)
+                                        .border(Theme.borderWidth, Theme.mix(Theme.lime, 70.0, Theme.borderSoft), shape)
                                         .padding(16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -218,7 +218,7 @@ fun HospOnCallPanel(canManage: Boolean, modifier: Modifier = Modifier) {
                             )
                         } else {
                             val shape = RoundedCornerShape(Theme.boxRadius)
-                            Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, Theme.borderSoft, shape)) {
+                            Column(Modifier.fillMaxWidth().clip(shape).border(Theme.borderWidth, Theme.borderSoft, shape)) {
                                 shifts.forEachIndexed { index, shift ->
                                     if (index > 0) RowDivider()
                                     HospShiftRow(

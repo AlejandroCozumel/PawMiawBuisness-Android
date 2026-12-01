@@ -294,26 +294,24 @@ private fun HomeChecklistRow(item: HomeChecklistItem, busy: Boolean, dismiss: ()
         Modifier
             .fillMaxWidth()
             .background(if (done) Theme.wash(Theme.blue, 7.0) else Color.Transparent, shape)
-            .border(1.dp, if (done) Color.Transparent else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (done) Color.Transparent else Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            if (done) {
-                HomeDisc(icon = "check", fill = Theme.blueFixed, ink = Color.White)
-            } else {
-                HomeDisc(icon = HomeChecklistMeta.icon(item.id))
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (done) HomeDisc(icon = "check", fill = Theme.blueFixed, ink = Color.White)
+            else HomeDisc(icon = HomeChecklistMeta.icon(item.id))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(HomeChecklistMeta.title(item.id), style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong)
-                Text(HomeChecklistMeta.why(item), style = Theme.text(14), color = Theme.inkSoft)
-                if (done && extraLink != null) {
-                    Text(
-                        extraLink, style = Theme.text(14, FontWeight.SemiBold), color = Theme.blue,
-                        modifier = Modifier.padding(top = 4.dp).plainButton { nav.push(ProviderRoute.section(ProviderSection.staff)) },
-                    )
-                }
+                if (done) Text(HomeChecklistMeta.why(item), style = Theme.text(14), color = Theme.inkSoft)
             }
+        }
+        if (!done) Text(HomeChecklistMeta.why(item), style = Theme.text(14), color = Theme.inkSoft)
+        if (done && extraLink != null) {
+            Text(
+                extraLink, style = Theme.text(14, FontWeight.SemiBold), color = Theme.blue,
+                modifier = Modifier.plainButton { nav.push(ProviderRoute.section(ProviderSection.staff)) },
+            )
         }
         if (!done) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

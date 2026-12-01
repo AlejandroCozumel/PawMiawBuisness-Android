@@ -426,7 +426,7 @@ private fun TeamAvailabilityPage() {
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.surface, card)
-                    .border(1.dp, Theme.borderSoft, card)
+                    .border(Theme.borderWidth, Theme.borderSoft, card)
                     .padding(horizontal = 24.dp, vertical = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -592,7 +592,7 @@ private fun OpeningHours(
                                 Modifier
                                     .height(36.dp)
                                     .background(Theme.surface, CapsuleShape)
-                                    .border(1.dp, Theme.borderSoft, CapsuleShape)
+                                    .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
                                     .padding(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -684,7 +684,7 @@ private fun BookingRules(
                 Modifier
                     .fillMaxWidth()
                     .background(if (rules.allowOnline) Color.Transparent else Theme.wash(Theme.surfaceMuted, 45.0), box)
-                    .border(1.dp, Theme.borderSoft, box)
+                    .border(Theme.borderWidth, Theme.borderSoft, box)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -743,7 +743,7 @@ private fun BookingRules(
                     Modifier
                         .fillMaxWidth()
                         .background(Theme.wash(Theme.surfaceMuted, 45.0), box)
-                        .border(1.dp, Theme.borderSoft, box)
+                        .border(Theme.borderWidth, Theme.borderSoft, box)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -974,7 +974,7 @@ fun TeamWeekPreviewCard(
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.wash(Theme.mango, 12.0), box)
-                    .border(1.dp, Theme.mix(Theme.mango, 55.0, Theme.borderSoft), box)
+                    .border(Theme.borderWidth, Theme.mix(Theme.mango, 55.0, Theme.borderSoft), box)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 style = Theme.text(14, FontWeight.SemiBold),
                 color = Theme.inkStrong,
@@ -983,7 +983,7 @@ fun TeamWeekPreviewCard(
         Column(
             Modifier
                 .fillMaxWidth()
-                .border(1.dp, Theme.borderSoft, box)
+                .border(Theme.borderWidth, Theme.borderSoft, box)
                 .alpha(if (online) 1f else 0.8f),
         ) {
             days.forEachIndexed { index, day ->

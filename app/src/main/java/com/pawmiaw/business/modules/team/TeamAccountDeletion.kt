@@ -458,7 +458,7 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxWidth()
                 .background(Theme.surface, chip)
-                .border(2.dp, Theme.coral, chip)
+                .border(Theme.borderWidth, Theme.coral, chip)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -555,7 +555,7 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
                     "${impact.gracePeriodHours ?: 0} ${L("hours to cancel")}",
                     Modifier
                         .background(Theme.surface, CapsuleShape)
-                        .border(1.dp, Theme.borderSoft, CapsuleShape)
+                        .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     style = Theme.text(14, FontWeight.SemiBold),
                     color = Theme.inkStrong,
@@ -579,7 +579,7 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.surface, chip)
-                    .border(1.dp, Theme.borderSoft, chip)
+                    .border(Theme.borderWidth, Theme.borderSoft, chip)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -593,7 +593,7 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
                     Modifier
                         .fillMaxWidth()
                         .background(Theme.surface, chip)
-                        .border(2.dp, Theme.borderSoft, chip)
+                        .border(Theme.borderWidth, Theme.borderSoft, chip)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -628,7 +628,7 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
             subtitle = TeamDeletionWords.scheduledSummary(status?.scheduledFor, executing = isExecuting),
             systemImage = "clock-3",
             tint = Theme.coral,
-            modifier = modifier.border(2.dp, Theme.coral, cardShape),
+            modifier = modifier.border(Theme.borderWidth, Theme.coral, cardShape),
         ) {
             if (!isExecuting) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -644,7 +644,7 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
             subtitle = TeamDeletionWords.summary(graceHours),
             systemImage = "trash-2",
             tint = Theme.coral,
-            modifier = modifier.border(2.dp, Theme.mix(Theme.coral, 58.0, Theme.borderSoft), cardShape),
+            modifier = modifier.border(Theme.borderWidth, Theme.mix(Theme.coral, 58.0, Theme.borderSoft), cardShape),
         ) {
             if (expanded) {
                 Text(

@@ -179,6 +179,8 @@ private fun HospBoardView(board: HospBoard, zone: ZoneId, canManage: Boolean, ca
     val nav = LocalNavigator.current
     val patients = board.patients ?: emptyList()
     val rooms = board.rooms ?: emptyList()
+    val pendingFolded = remember { mutableStateOf(false) }
+    val recentFolded = remember { mutableStateOf(false) }
     val pending = patients.filter { it.status == "pending" }
     val admitted = patients.filter { it.status == "admitted" }
     val unplaced = admitted.filter { patient -> patient.room == null || rooms.none { it.id == patient.room.id } }
@@ -202,9 +204,8 @@ private fun HospBoardView(board: HospBoard, zone: ZoneId, canManage: Boolean, ca
         }
 
         if (pending.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                HospGroupTitle(title = L("Waiting for admission"), systemImage = "circle-dashed", count = pending.size, tone = Theme.mango)
-                HospGrid(pending, minimum = 300.dp, spacing = 12.dp) { patient ->
+            BoardSectionCard(L("Waiting for admission"), count = pending.size, tone = Theme.mango, folded = pendingFolded) {
+                HospGrid(pending, minimum = 300.dp, spacing = 12.dp, modifier = Modifier.padding(10.dp)) { patient ->
                     HospPendingCard(patient, Modifier.plainButton { nav.push(ProviderRoute.hospitalization(patient.id)) })
                 }
             }
@@ -241,9 +242,7 @@ private fun HospBoardView(board: HospBoard, zone: ZoneId, canManage: Boolean, ca
 
         val recent = board.recent
         if (!recent.isNullOrEmpty()) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                HospGroupTitle(title = L("Recently left"), systemImage = "circle-check", count = recent.size, tone = ProviderState.done.color)
-                Card(padding = 0.dp, spacing = 0.dp) {
+            BoardSectionCard(L("Recently left"), count = recent.size, tone = ProviderState.done.color, folded = recentFolded) {
                     recent.forEachIndexed { index, patient ->
                         if (index > 0) RowDivider()
                         Row(
@@ -272,7 +271,6 @@ private fun HospBoardView(board: HospBoard, zone: ZoneId, canManage: Boolean, ca
                             Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
                         }
                     }
-                }
             }
         }
     }
@@ -331,7 +329,7 @@ private fun HospWardGroup(room: HospWardRoom?, patients: List<HospSummary>, zone
                     Modifier
                         .fillMaxWidth()
                         .background(Theme.surface, shape)
-                        .dashedBorder(1.5.dp, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
+                        .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -363,7 +361,7 @@ private fun Modifier.hospBoardBox(edge: Color, waiting: Boolean = false): Modifi
         .softShadow(shape, Theme.navy.copy(alpha = 0.08f), radius = 1.5.dp, y = 1.dp)
         .clip(shape)
         .background(fill, shape)
-        .then(if (waiting) Modifier.dashedBorder(1.5.dp, dashed, Theme.boxRadius, on = 6.dp, off = 4.dp) else Modifier.border(1.5.dp, line, shape))
+        .then(if (waiting) Modifier.dashedBorder(Theme.borderWidth, dashed, Theme.boxRadius, on = 6.dp, off = 4.dp) else Modifier.border(Theme.borderWidth, line, shape))
         .drawWithContent {
             drawContent()
             drawRect(edge, size = Size(4.dp.toPx(), size.height))

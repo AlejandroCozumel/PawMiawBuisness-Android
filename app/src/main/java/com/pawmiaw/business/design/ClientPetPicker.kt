@@ -341,7 +341,7 @@ private fun ClientList(
         Modifier
             .fillMaxWidth()
             .formScrollTarget(key, form)
-            .then(if (clientError != null) Modifier.border(1.dp, Theme.destructive.copy(alpha = 0.7f), box).padding(12.dp) else Modifier),
+            .then(if (clientError != null) Modifier.border(Theme.borderWidth, Theme.destructive.copy(alpha = 0.7f), box).padding(12.dp) else Modifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -454,7 +454,7 @@ private fun PetChoice(
         Modifier
             .fillMaxWidth()
             .formScrollTarget(petKey, form)
-            .then(if (petError != null) Modifier.border(1.dp, Theme.destructive.copy(alpha = 0.7f), box).padding(12.dp) else Modifier),
+            .then(if (petError != null) Modifier.border(Theme.borderWidth, Theme.destructive.copy(alpha = 0.7f), box).padding(12.dp) else Modifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -508,7 +508,7 @@ private fun ClientTile(client: PickedClient, chosen: Boolean, pinned: Boolean, h
             .plainButton(onClick = action)
             .semantics { selected = chosen }
             .background(if (chosen) Theme.wash(Theme.lime, 16.0) else Theme.surface, box)
-            .border(2.dp, if (chosen) Theme.blue else Theme.borderSoft, box)
+            .border(Theme.borderWidth, if (chosen) Theme.blue else Theme.borderSoft, box)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -518,7 +518,7 @@ private fun ClientTile(client: PickedClient, chosen: Boolean, pinned: Boolean, h
                 .size(48.dp)
                 .clip(CircleShape)
                 .background(Theme.wash(Theme.mango, 35.0))
-                .border(2.dp, Theme.blue, CircleShape),
+                .border(Theme.borderWidth, Theme.blue, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(NameText.firstLetters(client.name), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
@@ -571,12 +571,12 @@ private fun PetTile(pet: PickedPet, chosen: Boolean, several: Boolean, note: Pai
             .semantics { selected = chosen }
             .alpha(if (isEnabled) 1f else 0.5f)
             .background(if (chosen) Theme.wash(Theme.aqua, 18.0) else Theme.surface, box)
-            .border(2.dp, if (chosen) Theme.blue else Theme.borderSoft, box)
+            .border(Theme.borderWidth, if (chosen) Theme.blue else Theme.borderSoft, box)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PetAvatar(name = pet.name, species = pet.petSpecies, photoURL = pet.photoUrl, size = 48.dp, modifier = Modifier.border(2.dp, Theme.blue, CircleShape))
+        PetAvatar(name = pet.name, species = pet.petSpecies, photoURL = pet.photoUrl, size = 48.dp, modifier = Modifier.border(Theme.borderWidth, Theme.blue, CircleShape))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(pet.name, style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -612,7 +612,7 @@ private fun PickerEmpty(text: String) {
         text,
         Modifier
             .fillMaxWidth()
-            .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
             .padding(horizontal = 16.dp, vertical = 20.dp),
         style = Theme.text(14),
         color = Theme.inkSoft,

@@ -67,7 +67,7 @@ fun WalkRouteView(route: JSONValue, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .clip(panel)
-            .border(1.dp, Theme.borderSoft, panel),
+            .border(Theme.borderWidth, Theme.borderSoft, panel),
     ) {
         Canvas(
             Modifier

@@ -131,6 +131,7 @@ private fun StaysStayDetailView(
     val workspace = Workspace.shared
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
+    val quickAction = rememberQuickConfirmation()
     var sheet by remember { mutableStateOf<StaysDetailSheet?>(null) }
     var working by remember { mutableStateOf(false) }
     /** Counts presses of "Record an incident" in the action row; the incidents card opens its sheet. */
@@ -147,7 +148,7 @@ private fun StaysStayDetailView(
     val hasActions = (stay.isOpen && canManage) || (stay.status == "checked_in" && canCare) || (started && canCare) ||
         (stay.invoiceId != null && workspace.moneyLevel >= MoneyLevel.charging)
 
-    fun confirm() {
+    fun confirmStay() {
         working = true
         scope.launch {
             try {
@@ -162,6 +163,10 @@ private fun StaysStayDetailView(
                 working = false
             }
         }
+    }
+
+    fun confirm() {
+        quickAction.value = QuickConfirmation(L("Confirm stay"), stay.petNames, "calendar-check") { confirmStay() }
     }
 
     // MARK: Header
@@ -322,53 +327,33 @@ private fun StaysStayDetailView(
         }
 
         // MARK: Family and times
-        Card(spacing = 0.dp) {
-            StaysGrid(
-                items = listOf<@Composable () -> Unit>(
-                    {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(L("Owner"), style = brandHeading(16.8), color = Theme.inkStrong)
-                            val clientId = stay.providerClientId
-                            if (clientId != null && Workspace.shared.linksToClients) {
-                                Row(
-                                    Modifier.plainButton { navigator.push(ProviderRoute.client(clientId)) },
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(stay.clientName ?: "", style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong)
-                                    Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
-                                }
-                            } else {
-                                Text(stay.clientName ?: "", style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong)
-                            }
-                            stay.clientPhone.nonEmpty?.let { PhoneLink(phone = it) }
-                            val contact = stay.emergencyContact
-                            val name = contact?.name.nonEmpty
-                            if (contact != null && name != null) {
-                                Text("${L("Emergency")}: $name · ${contact.phone ?: ""}", style = Theme.text(14), color = Theme.inkSoft)
-                            }
-                        }
-                    },
-                    {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(L("Times"), style = brandHeading(16.8), color = Theme.inkStrong)
-                            // When they really came and went, once they did; the booked times until then.
-                            Text(
-                                if (stay.checkedInAt != null) "${L("Arrived")} ${DateText.dayTime(stay.checkedInAt)}"
-                                else "${L("Arrives")} ${StaysDay.short(stay.checkInDay)} · ${StaysDay.clock(stay.checkInTime)}",
-                                style = Theme.text(14), color = Theme.inkStrong,
-                            )
-                            Text(
-                                if (stay.checkedOutAt != null) "${L("Left")} ${DateText.dayTime(stay.checkedOutAt)}"
-                                else "${L("Leaves")} ${StaysDay.short(stay.checkOutDay)} · ${StaysDay.clock(stay.checkOutTime)}",
-                                style = Theme.text(14), color = Theme.inkStrong,
-                            )
-                        }
-                    },
-                ),
-                minimum = 240.dp,
-                spacing = 16.dp,
-            ) { it() }
+        SectionCard(L("Owner")) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DetailContact(
+                    name = stay.clientName.orEmpty(),
+                    phone = stay.clientPhone,
+                    route = stay.providerClientId?.takeIf { workspace.linksToClients }?.let(ProviderRoute::client),
+                )
+                val contact = stay.emergencyContact
+                contact?.name.nonEmpty?.let { name ->
+                    Text("${L("Emergency")}: $name · ${contact?.phone.orEmpty()}", style = Theme.text(14), color = Theme.inkSoft)
+                }
+            }
+        }
+
+        SectionCard(L("Times")) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (stay.checkedInAt != null) "${L("Arrived")} ${DateText.dayTime(stay.checkedInAt)}"
+                    else "${L("Arrives")} ${StaysDay.short(stay.checkInDay)} · ${StaysDay.clock(stay.checkInTime)}",
+                    style = Theme.text(14), color = Theme.inkStrong,
+                )
+                Text(
+                    if (stay.checkedOutAt != null) "${L("Left")} ${DateText.dayTime(stay.checkedOutAt)}"
+                    else "${L("Leaves")} ${StaysDay.short(stay.checkOutDay)} · ${StaysDay.clock(stay.checkOutTime)}",
+                    style = Theme.text(14), color = Theme.inkStrong,
+                )
+            }
         }
 
         // Notes
@@ -390,12 +375,10 @@ private fun StaysStayDetailView(
         // MARK: Report cards
         // Incidents have their own list above; an old report card marked "incident" shows there too.
         val cards = (stay.updates ?: emptyList()).filter { it.kind != "incident" }
-        SectionCard(
-            L("Report cards"),
-            subtitle = if (cards.isEmpty()) L("Nothing yet. Report cards sent during the stay show up here and in the family’s app.") else null,
-            icon = null,
-        ) {
-            if (cards.isNotEmpty()) {
+        SectionCard(L("Report cards")) {
+            if (cards.isEmpty()) {
+                Text(L("Nothing yet. Report cards sent during the stay show up here and in the family’s app."), Modifier.padding(16.dp), style = Theme.text(14), color = Theme.inkSoft)
+            } else {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (update in cards) {
                         val about = stay.petList.firstOrNull { it.id == update.stayPetId }
@@ -526,7 +509,7 @@ fun StaysReportCardView(
             .fillMaxWidth()
             .clip(shape)
             .background(Theme.surface, shape)
-            .border(2.dp, if (incident) Theme.pink else Theme.borderSoft, shape),
+            .border(Theme.borderWidth, if (incident) Theme.pink else Theme.borderSoft, shape),
     ) {
         APIConfig.assetURL(update.photoUrl)?.let { url ->
             Box(Modifier.fillMaxWidth().height(220.dp).background(Theme.surfaceMuted)) {

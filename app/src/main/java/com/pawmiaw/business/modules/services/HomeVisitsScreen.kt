@@ -524,11 +524,16 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
         val inProgress = shown.count { it.phase == "in_progress" }
         val late = shown.count { SvcHomeRules.late(it, now = now, lateAfter = model.lateAfter, isToday = model.isToday).first }
         val next = shown.filter { it.phase == "upcoming" || it.phase == "on_my_way" }.minByOrNull { it.startsAt }
+        val today = day?.let(SvcHomeRules::todayKey)
+        val week = if (today != null && model.tab.value == SvcHomeTab.today) rememberHeaderWeek(
+            day = model.askedDay, today = today, first = SvcTime.shift(today, by = -7), last = SvcTime.shift(today, by = 30),
+        ) { next -> model.dayKey = next.takeUnless { it == today } } else null
         ModuleHeader(
             icon = "house",
             title = L("Home visits"),
             subtitle = day?.let { svcCapitalized(SvcTime.dayLong(it.date)) } ?: L("The day’s visits to families’ homes, in order"),
             accent = Theme.aqua,
+            tool = week?.button, drawer = week?.strip,
             stats = listOf(
                 ModuleStat("visits", label = L("Visits"), value = if (day == null) "—" else "$done/${shown.size}", hint = if (inProgress > 0) LF("%d in progress", inProgress) else null, icon = "list-checks", accent = Theme.aqua),
                 ModuleStat("next", label = L("Next"), value = next?.let { SvcTime.clock(it.startsAt, day?.timeZone) } ?: "—", hint = next?.petNames, icon = "clock-3", accent = Theme.blue),
@@ -554,7 +559,7 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
                             Modifier
                                 .size(48.dp)
                                 .background(Theme.surface, CircleShape)
-                                .border(2.dp, Theme.borderSoft, CircleShape),
+                                .border(Theme.borderWidth, Theme.borderSoft, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) { Glyph("ellipsis", 20.dp, tint = Theme.inkStrong) }
                     },
@@ -600,11 +605,9 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
             if (day != null) {
                 val today = SvcHomeRules.todayKey(day)
                 val shown = model.items
-                // The server lists a week back and 30 days ahead. No dots: they count every visit, not only these.
-                WeekCard(
-                    day = model.askedDay, today = today,
-                    first = SvcTime.shift(today, by = -7), last = SvcTime.shift(today, by = 30),
-                ) { next -> model.dayKey = if (next == today) null else next }
+                if (model.askedDay != today) {
+                    PMButton(L("Today"), systemImage = "calendar-days", variant = ButtonVariant.outline, size = ButtonSize.compact) { model.dayKey = null }
+                }
                 val people = if (model.seesAll) (day.people ?: emptyList()) else emptyList()
                 if (people.isNotEmpty() || model.member != null) PersonChips(day, people)
                 if ((day.settings?.locationStamps == true || day.settings?.walkRoutes == true) && day.viewer?.canAct == true && !model.noticeSeen) {
@@ -1061,7 +1064,7 @@ private fun SvcNextVisitBar(
             .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
             .softShadow(shape, Theme.navy.copy(alpha = 0.14f), radius = 24.dp, y = 24.dp)
             .background(Theme.surface, shape)
-            .border(2.dp, if (over) Theme.mango else Theme.blue, shape)
+            .border(Theme.borderWidth, if (over) Theme.mango else Theme.blue, shape)
             .padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

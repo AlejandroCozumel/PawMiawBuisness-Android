@@ -482,7 +482,7 @@ private fun HospOrderEventRow(event: HospOrderEvent, detail: HospDetail) {
     Column(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

@@ -213,7 +213,7 @@ fun TeamAccessSheet(
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.wash(Theme.destructive, 6.0), box)
-                    .border(1.dp, Theme.mix(Theme.destructive, 40.0, Theme.borderSoft), box)
+                    .border(Theme.borderWidth, Theme.mix(Theme.destructive, 40.0, Theme.borderSoft), box)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 style = Theme.text(14, FontWeight.SemiBold),
                 color = Theme.destructive,
@@ -271,7 +271,7 @@ private fun Permissions(
             LF("No permission matches “%@”.", query.value.trim()),
             Modifier
                 .fillMaxWidth()
-                .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                 .padding(horizontal = 16.dp, vertical = 24.dp),
             style = Theme.text(14),
             color = Theme.inkSoft,
@@ -288,7 +288,7 @@ private fun Permissions(
                 .fillMaxWidth()
                 .background(Theme.surface, box)
                 .clip(box)
-                .border(1.dp, Theme.borderSoft, box),
+                .border(Theme.borderWidth, Theme.borderSoft, box),
         ) {
             Row(
                 Modifier

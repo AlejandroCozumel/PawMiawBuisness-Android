@@ -293,7 +293,7 @@ fun StockPrescriptionScreen(prescriptionId: String, modifier: Modifier = Modifie
             Modifier
                 .fillMaxWidth()
                 .background(Theme.surface, box)
-                .border(2.dp, Theme.borderSoft, box)
+                .border(Theme.borderWidth, Theme.borderSoft, box)
                 .padding(16.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
@@ -345,7 +345,7 @@ fun StockPrescriptionScreen(prescriptionId: String, modifier: Modifier = Modifie
                     Modifier
                         .padding(top = 12.dp)
                         .fillMaxWidth()
-                        .border(1.dp, Theme.borderSoft, chip)
+                        .border(Theme.borderWidth, Theme.borderSoft, chip)
                         .semantics { contentDescription = handedLabel },
                 ) {
                     dispenses.forEachIndexed { index, entry ->
@@ -406,7 +406,7 @@ fun StockPrescriptionScreen(prescriptionId: String, modifier: Modifier = Modifie
                     if (made != null) {
                         val box = RoundedCornerShape(Theme.boxRadius)
                         Row(
-                            Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, box).padding(12.dp),
+                            Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, box).padding(12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -524,7 +524,7 @@ fun StockPrescriptionScreen(prescriptionId: String, modifier: Modifier = Modifie
                                 Column(
                                     Modifier
                                         .fillMaxWidth()
-                                        .border(1.dp, Theme.borderSoft, chip)
+                                        .border(Theme.borderWidth, Theme.borderSoft, chip)
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
@@ -562,7 +562,7 @@ fun StockPrescriptionScreen(prescriptionId: String, modifier: Modifier = Modifie
                             modifier = Modifier
                                 .padding(16.dp)
                                 .clip(box)
-                                .border(1.dp, Theme.borderSoft, box),
+                                .border(Theme.borderWidth, Theme.borderSoft, box),
                         )
                     }
                 }

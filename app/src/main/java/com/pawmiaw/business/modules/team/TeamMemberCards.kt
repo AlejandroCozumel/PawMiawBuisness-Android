@@ -262,7 +262,7 @@ fun TeamMemberAccessCard(
                     Modifier
                         .fillMaxWidth()
                         .background(Theme.wash(Theme.mango, 9.0), box)
-                        .border(1.dp, Theme.mix(Theme.mango, 50.0, Theme.borderSoft), box)
+                        .border(Theme.borderWidth, Theme.mix(Theme.mango, 50.0, Theme.borderSoft), box)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -278,7 +278,7 @@ fun TeamMemberAccessCard(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .border(1.dp, Theme.borderSoft, box)
+                        .border(Theme.borderWidth, Theme.borderSoft, box)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -338,7 +338,7 @@ private fun EveryPermission(
 ) {
     val box = RoundedCornerShape(Theme.boxRadius)
     val turn by animateFloatAsState(if (everyOpen) 0f else -90f, tween(200, easing = EaseOut), label = "every")
-    Column(Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, box)) {
+    Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, box)) {
         Row(
             Modifier
                 .fillMaxWidth()

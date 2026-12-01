@@ -191,7 +191,7 @@ fun SvcGroomDifferenceBox(
         modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.mango, 12.0), shape)
-            .border(2.dp, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -274,7 +274,7 @@ fun SvcUsualStyleOffer(
             spacing = 8.dp,
             modifier = modifier
                 .fillMaxWidth()
-                .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Text(

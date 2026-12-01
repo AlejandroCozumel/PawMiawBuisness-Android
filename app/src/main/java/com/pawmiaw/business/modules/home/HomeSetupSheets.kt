@@ -828,7 +828,7 @@ private fun HomeTeamSetupSheet(members: List<HomeChecklistMember>, open: (String
                             .fillMaxWidth()
                             .plainButton { open(member.memberId) }
                             .background(Theme.surface, box)
-                            .border(1.dp, Theme.borderSoft, box)
+                            .border(Theme.borderWidth, Theme.borderSoft, box)
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,

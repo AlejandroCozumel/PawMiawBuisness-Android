@@ -197,7 +197,7 @@ fun StaysRoomsView(canManage: Boolean, modifier: Modifier = Modifier) {
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 144.dp)
-                                .dashedBorder(2.dp, Theme.blue.copy(alpha = 0.35f), Theme.cardRadius, on = 6.dp, off = 4.dp)
+                                .dashedBorder(Theme.borderWidth, Theme.blue.copy(alpha = 0.35f), Theme.cardRadius, on = 6.dp, off = 4.dp)
                                 .plainButton { editing = StaysRoomEditing(unit = null) },
                             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -235,7 +235,7 @@ fun StaysRoomsView(canManage: Boolean, modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxWidth()
                 .background(Theme.wash(tint, 10.0), shape)
-                .border(1.5.dp, Theme.mix(tint, 55.0, Theme.borderSoft), shape)
+                .border(Theme.borderWidth, Theme.mix(tint, 55.0, Theme.borderSoft), shape)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -259,7 +259,7 @@ fun StaysRoomsView(canManage: Boolean, modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxWidth()
                 .background(if (on) Theme.wash(Theme.aqua, 16.0) else Theme.surface, shape)
-                .border(1.5.dp, if (on) Theme.blue else Theme.borderSoft, shape)
+                .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, shape)
                 .plainButton(enabled = canManage) {
                     val list = (draft?.requiredVaccines ?: emptyList()).toMutableList()
                     if (on) list.removeAll { it == key } else list.add(key)

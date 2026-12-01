@@ -236,7 +236,7 @@ fun TeamOlfatoSummarySection(canEdit: Boolean, modifier: Modifier = Modifier) {
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.surface, box)
-                    .border(1.dp, Theme.borderSoft, box)
+                    .border(Theme.borderWidth, Theme.borderSoft, box)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -284,7 +284,7 @@ fun TeamOlfatoSummarySection(canEdit: Boolean, modifier: Modifier = Modifier) {
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.surfaceMuted, box)
-                    .border(1.dp, Theme.borderSoft, box)
+                    .border(Theme.borderWidth, Theme.borderSoft, box)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
@@ -459,7 +459,7 @@ fun TeamOlfatoTeamUseSection(modifier: Modifier = Modifier) {
                             .plainButton(label = L("Show every pet")) { model.petId = null; model.petName = null; reload() }
                             .heightIn(min = 36.dp)
                             .background(Theme.surface, CapsuleShape)
-                            .border(1.dp, Theme.borderSoft, CapsuleShape)
+                            .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
                             .padding(start = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -515,7 +515,7 @@ private fun WeeklyCounts(weekly: TeamOlfatoWeekly, model: TeamOlfatoTeamUseModel
             Modifier
                 .fillMaxWidth()
                 .clip(box)
-                .border(1.dp, Theme.borderSoft, box),
+                .border(Theme.borderWidth, Theme.borderSoft, box),
         ) {
             members.forEach { member ->
                 androidx.compose.runtime.key(member.key) {
@@ -617,7 +617,7 @@ private fun TeamOlfatoTeamList(
         Column(
             Modifier
                 .fillMaxWidth()
-                .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                 .padding(horizontal = 16.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

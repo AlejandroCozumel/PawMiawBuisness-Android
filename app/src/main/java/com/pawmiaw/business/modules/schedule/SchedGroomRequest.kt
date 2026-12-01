@@ -279,7 +279,7 @@ fun SchedGroomRequestFields(
                         Modifier
                             .size(76.dp)
                             .background(Theme.surfaceMuted, shape)
-                            .dashedBorder(1.5.dp, Theme.borderSoft, Theme.chipRadius, on = 5.dp, off = 4.dp)
+                            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.chipRadius, on = 5.dp, off = 4.dp)
                             .plainButton(enabled = !uploading) {
                                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
@@ -307,7 +307,7 @@ fun SchedGroomRequestFields(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+                    .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

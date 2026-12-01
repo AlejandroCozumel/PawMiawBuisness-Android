@@ -206,7 +206,7 @@ private fun HospitalRow(stay: HospSummary) {
             .clip(shape)
             .background(if (active) Theme.wash(Theme.pink, 8.0) else Theme.surface)
             .clientsLeadingEdge(edge, 4.dp)
-            .border(1.5.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .plainButton { nav.push(ProviderRoute.hospitalization(stay.id)) }
             .padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

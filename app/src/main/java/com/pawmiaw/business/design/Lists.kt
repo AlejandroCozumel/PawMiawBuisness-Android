@@ -58,10 +58,10 @@ fun Modifier.listCard(style: ListCardStyle = ListCardStyle.card): Modifier = com
     val shape = RoundedCornerShape(if (style == ListCardStyle.box) Theme.boxRadius else Theme.cardRadius)
     this
         .fillMaxWidth()
-        .then(if (style == ListCardStyle.card) Modifier.cardShadow(shape) else Modifier)
+        .then(if (style != ListCardStyle.box) Modifier.cardShadow(shape) else Modifier)
         .background(if (style == ListCardStyle.box) Color.Transparent else Theme.surface, shape)
         .clip(shape)
-        .border(if (style == ListCardStyle.card) 1.dp else 2.dp, Theme.borderSoft, shape)
+        .border(Theme.borderWidth, if (style == ListCardStyle.box) Theme.borderSoft else Theme.cardBorder, shape)
 }
 
 /** A card's toolbar strip (web: a card's toolbar row, padding 16/12, a hairline under it). */

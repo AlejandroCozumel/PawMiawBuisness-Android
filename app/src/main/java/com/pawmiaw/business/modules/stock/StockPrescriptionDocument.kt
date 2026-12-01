@@ -292,7 +292,7 @@ private fun DocPage(
             .fillMaxWidth()
             .background(Theme.surface, shape)
             .clip(shape)
-            .border(1.dp, Theme.borderSoft, shape),
+            .border(Theme.borderWidth, Theme.borderSoft, shape),
     ) {
         CompositionLocalProvider(LocalContentColor provides Theme.inkStrong) {
             Column(Modifier.fillMaxWidth()) {
@@ -486,7 +486,7 @@ private fun DocItemCard(item: StockDocItem, index: Int, mx: Boolean, language: S
     }
     val shape = RoundedCornerShape(Theme.chipRadius)
     Column(
-        Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, shape).padding(12.dp),
+        Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, shape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val soft = Theme.inkSoft

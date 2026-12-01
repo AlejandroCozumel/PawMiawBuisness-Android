@@ -151,6 +151,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
     val nav = LocalNavigator.current
     val open = rememberOpenURL()
     val scope = rememberCoroutineScope()
+    val quickAction = rememberQuickConfirmation()
     val regular = LocalSizeClass.current == SizeClass.regular
 
     var appointment by remember { mutableStateOf<SchedAppointment?>(null) }
@@ -271,7 +272,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
         sheet = if (f.dayWhen == "today") SchedVisitSheet.checkIn else SchedVisitSheet.otherDay
     }
 
-    fun startVisit(a: SchedAppointment) {
+    fun startConfirmedVisit(a: SchedAppointment) {
         busy = true
         scope.launch {
             try {
@@ -281,6 +282,10 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                 busy = false
             }
         }
+    }
+
+    fun startVisit(a: SchedAppointment) {
+        quickAction.value = QuickConfirmation(L("Start"), a.petName, "play") { startConfirmedVisit(a) }
     }
 
     var askToSign by remember { mutableStateOf<SignatureAsk?>(null) }
@@ -351,7 +356,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
         }
     }
 
-    fun move(a: SchedAppointment, path: String, success: String) {
+    fun moveConfirmed(a: SchedAppointment, path: String, success: String) {
         scope.launch {
             try {
                 SchedAPI.send<SchedMoveResponse>("POST", "/provider-appointments/${a.id}/$path", emptyMap())
@@ -363,6 +368,11 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                 schedToast(e)
             }
         }
+    }
+
+    fun move(a: SchedAppointment, path: String, success: String) {
+        val title = if (path == "reopen") L("Reopen visit") else L("Undo arrival")
+        quickAction.value = QuickConfirmation(title, a.petName, "undo-2") { moveConfirmed(a, path, success) }
     }
 
     /** Hospitalize the visit's patient, with what the triage said (docs/hospitalization.md). */

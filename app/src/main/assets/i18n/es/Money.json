@@ -1855,5 +1855,10 @@
  "the terminal shows %@ more": "la terminal marca %@ más",
  "today": "hoy",
  "yesterday": "ayer",
- "…and %d more": "…y %d más"
+ "…and %d more": "…y %d más",
+  "Close previous register first?": "¿Cerrar primero la caja anterior?",
+  "Open %@ for today?": "¿Abrir %@ para hoy?",
+  "We recommend closing the earlier day’s register before starting today’s charges.": "Recomendamos cerrar la caja del día anterior antes de empezar a cobrar hoy.",
+  "Open today’s register before charging so cash, card and transfer sales land in today’s close.": "Abre la caja de hoy antes de cobrar para que efectivo, tarjeta y transferencia entren en el corte de hoy.",
+  "Skip (card/transfer)": "Omitir (tarjeta/transferencia)"
 }

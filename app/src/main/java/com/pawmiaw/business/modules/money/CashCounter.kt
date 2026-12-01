@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +30,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -213,7 +218,7 @@ private class CashCounterModel {
     var done by mutableStateOf<CashChargeDone?>(null)
     /** The receipt waits for the payment sheet to leave before it shows. */
     var pendingDone: CashChargeDone? = null
-    var scrollToSale by mutableIntStateOf(0)
+    var reviewing by mutableStateOf(false)
     var resets by mutableIntStateOf(0)
     var prefillApplied = false
     /** Bills sent here to charge: said so when one was paid meanwhile. */
@@ -535,7 +540,7 @@ private class CashCounterModel {
                     "ticketDiscount" to (if (discount > 0) ticketDiscount.value else null),
                     "discountReason" to saleReason,
                     "payments" to payments,
-                    "registerSessionId" to device.sessionId,
+                    "registerSessionId" to device.sessionId.takeUnless { device.stale },
                     "note" to null,
                 )
                 body.putAll(delivery)
@@ -547,7 +552,7 @@ private class CashCounterModel {
             } else {
                 val body = linkedMapOf<String, Any?>(
                     "clientRequestId" to requestId,
-                    "registerSessionId" to device.sessionId,
+                    "registerSessionId" to device.sessionId.takeUnless { device.stale },
                     "providerClientId" to buyer?.id,
                     "providerClientPetId" to petId,
                     "customerName" to (if (buyer == null) walkInName.value.nonEmpty else null),
@@ -601,6 +606,19 @@ private class CashCounterModel {
     }
 }
 
+private val LocalCashCartDock = compositionLocalOf<MutableState<(@Composable () -> Unit)?>?> { null }
+
+@Composable
+fun CashCartDock(content: @Composable () -> Unit) {
+    val dock = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+    CompositionLocalProvider(LocalCashCartDock provides dock) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) { content() }
+            dock.value?.invoke()
+        }
+    }
+}
+
 @Composable
 fun CashCounter(
     settings: CashStoreSettings,
@@ -620,6 +638,17 @@ fun CashCounter(
     val nav = LocalNavigator.current
     val regular = LocalSizeClass.current == SizeClass.regular
     val saleRequester = remember { BringIntoViewRequester() }
+    val dock = LocalCashCartDock.current
+    DisposableEffect(dock, regular, m) {
+        if (!regular && dock != null) {
+            dock.value = {
+                Box(Modifier.fillMaxWidth().background(Theme.canvas).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    JumpBar(m)
+                }
+            }
+        }
+        onDispose { if (!regular) dock?.value = null }
+    }
 
     Box(modifier) {
         if (regular) {
@@ -630,14 +659,12 @@ fun CashCounter(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 // On a phone the sale is under the list: once it has something, the way down to it is at the top.
-                if (m.cart.isNotEmpty() || m.selectedBills.isNotEmpty()) JumpBar(m)
+                if (dock == null) JumpBar(m)
                 ProductsColumn(m)
-                SaleColumn(m, openRegister, saleRequester)
             }
         }
     }
 
-    LaunchedEffect(m.scrollToSale) { if (m.scrollToSale > 0) saleRequester.bringIntoView() }
     // `.onAppear`: the list kind this business last used here.
     LaunchedEffect(Unit) { m.type = AppContext.defaults.getString(m.typeKey, null) ?: "product" }
     LaunchedEffect(m.query.value, m.type) {
@@ -690,11 +717,22 @@ fun CashCounter(
             }
         }
     }
+    if (!regular && m.reviewing && !m.paying) {
+        AppSheet(onDismissRequest = { m.reviewing = false }) {
+            ProviderModal(
+                title = L("Sale"), systemImage = "shopping-cart", accent = ModalAccent.blue,
+                cancelTitle = L("Back"),
+            ) {
+                SaleColumn(m, { m.reviewing = false; openRegister() }, saleRequester)
+            }
+        }
+    }
     if (m.paying) {
         AppSheet(onDismissRequest = {
             m.paying = false
             m.pendingDone?.let { pending ->
                 m.pendingDone = null
+                m.reviewing = false
                 m.done = pending
             }
         }) {
@@ -839,8 +877,8 @@ private fun JumpBar(m: CashCounterModel) {
             .heightIn(min = 48.dp)
             .cardShadow(CapsuleShape)
             .background(Theme.surface, CapsuleShape)
-            .border(2.dp, Theme.blue, CapsuleShape)
-            .plainButton(label = L("See the sale")) { m.scrollToSale += 1 }
+            .border(Theme.borderWidth, Theme.blue, CapsuleShape)
+            .plainButton(label = L("See the sale")) { m.reviewing = true }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -875,7 +913,7 @@ private fun SaleColumn(m: CashCounterModel, openRegister: () -> Unit, requester:
                 .cardShadow(shape)
                 .clip(shape)
                 .background(Theme.surface)
-                .border(2.dp, Theme.borderSoft, shape),
+                .border(Theme.borderWidth, Theme.borderSoft, shape),
         ) {
             Box(Modifier.padding(16.dp)) { CustomerSection(m) }
             if (m.openBills.isNotEmpty()) {
@@ -960,7 +998,7 @@ private fun CustomerSection(m: CashCounterModel) {
                     .fillMaxWidth()
                     .height(48.dp)
                     .background(Theme.inputFill, CapsuleShape)
-                    .border(1.dp, Theme.borderSoft, CapsuleShape)
+                    .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -977,7 +1015,7 @@ private fun PetPill(m: CashCounterModel, pet: PickedPet) {
         Modifier
             .heightIn(min = 44.dp)
             .background(if (on) Theme.wash(Theme.aqua, 22.0) else Color.Transparent, CapsuleShape)
-            .border(2.dp, if (on) Theme.blue else Theme.borderSoft, CapsuleShape)
+            .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, CapsuleShape)
             .clip(CapsuleShape)
             .plainButton { m.petId = if (on) null else pet.id }
             .semantics { selected = on }
@@ -1002,7 +1040,7 @@ private fun BillRow(m: CashCounterModel, bill: CashAccount.Open) {
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .background(if (on) Theme.wash(Theme.blue, 8.0) else Theme.surface, shape)
-            .border(2.dp, if (on) Theme.blue else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, shape)
             .plainButton { m.billIds = if (on) m.billIds - bill.id else m.billIds + bill.id }
             .semantics { selected = on }
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1048,7 +1086,7 @@ private fun CartRow(m: CashCounterModel, index: Int, line: CashCartLine) {
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1200,7 +1238,7 @@ fun CashQuantityStepper(
     CompositionLocalProvider(LocalContentColor provides Theme.inkStrong) {
         Row(
             modifier
-                .border(2.dp, Theme.borderSoft, CapsuleShape)
+                .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
                 .semantics(mergeDescendants = false) { contentDescription = L("Quantity") },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1275,7 +1313,7 @@ fun CashProductCard(
                 .heightIn(min = 76.dp)
                 .alpha(if (stockOut) 0.6f else 1f)
                 .background(Theme.surface, box)
-                .border(1.5.dp, if (inCart > 0) Theme.blue else Theme.borderSoft, box)
+                .border(Theme.borderWidth, if (inCart > 0) Theme.blue else Theme.borderSoft, box)
                 .clip(box)
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !stockOut,
@@ -1413,14 +1451,35 @@ fun CashCounterPaySheet(
 ) {
     val dismiss = LocalDismiss.current
     val scope = rememberCoroutineScope()
+    val registerOpen = device.sessionId != null && !device.stale
+    val register = device.register
+    var askRegister by remember { mutableStateOf(!registerOpen && register != null && cashCanRunShift(Workspace.shared)) }
+    LaunchedEffect(registerOpen) {
+        if (registerOpen) askRegister = false
+    }
+    if (askRegister && !registerOpen && register != null) {
+        ProviderModal(
+            title = if (device.stale) L("Close previous register first?") else LF("Open %@ for today?", register.name),
+            subtitle = if (device.stale) L("We recommend closing the earlier day’s register before starting today’s charges.")
+                else L("Open today’s register before charging so cash, card and transfer sales land in today’s close."),
+            systemImage = if (device.stale) "triangle-alert" else "lock-open",
+            accent = if (device.stale) ModalAccent.mango else ModalAccent.aqua,
+            primaryTitle = L("Skip (card/transfer)"),
+            primaryVariant = ButtonVariant.outline,
+            cancelTitle = L("Back"),
+            onPrimary = { askRegister = false },
+        ) {
+            CashRegisterGate(device = device, wantsCash = true)
+        }
+        return
+    }
     val tenders = remember {
-        CashTenders().also { it.start(total = total, credit = credit, registerOpen = device.sessionId != null, allowBalance = client != null, currency = null) }
+        CashTenders().also { it.start(total = total, credit = credit, registerOpen = registerOpen, allowBalance = client != null, currency = null) }
     }
     val form = remember { FormState() }
     var working by remember { mutableStateOf(false) }
     val email = remember { mutableStateOf("") }
     val sendReceipt = remember { mutableStateOf(false) }
-    val registerOpen = device.sessionId != null && !device.stale
 
     fun submit() {
         tenders.problem(registerOpen)?.let { problem ->
@@ -1586,7 +1645,7 @@ fun CashReceiptReady(
         modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(1.5.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1625,7 +1684,7 @@ fun CashReceiptReady(
                         .weight(1f)
                         .height(48.dp)
                         .background(Theme.inputFill, CapsuleShape)
-                        .border(1.dp, if (address.value.isNotEmpty() && !valid) Theme.coral else Theme.borderSoft, CapsuleShape)
+                        .border(Theme.borderWidth, if (address.value.isNotEmpty() && !valid) Theme.coral else Theme.borderSoft, CapsuleShape)
                         .padding(horizontal = 16.dp)
                         .semantics { contentDescription = label },
                     contentAlignment = Alignment.CenterStart,

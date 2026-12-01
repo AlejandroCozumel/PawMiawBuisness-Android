@@ -273,6 +273,7 @@ fun SvcSessionRoster(
 ) {
     val workspace = Workspace.shared
     val scope = rememberCoroutineScope()
+    val quickAction = rememberQuickConfirmation()
     var missed by remember { mutableStateOf<SvcMissedTarget?>(null) }
     var onMyWay by remember { mutableStateOf<SvcOnMyWayTarget?>(null) }
     var working by remember { mutableStateOf<String?>(null) }
@@ -347,7 +348,7 @@ fun SvcSessionRoster(
     Column(
         modifier
             .fillMaxWidth()
-            .then(if (boxed) Modifier.background(Theme.surface, shape).border(1.dp, Theme.borderSoft, shape) else Modifier),
+            .then(if (boxed) Modifier.background(Theme.surface, shape).border(Theme.borderWidth, Theme.borderSoft, shape) else Modifier),
     ) {
         val first = rows.firstOrNull()?.id
         for (row in rows) {
@@ -378,7 +379,7 @@ fun SvcSessionRoster(
                                         .offset(x = 4.dp, y = 4.dp)
                                         .size(20.dp)
                                         .background(Theme.blueFixed, CircleShape)
-                                        .border(2.dp, Theme.surface, CircleShape)
+                                        .border(Theme.borderWidth, Theme.surface, CircleShape)
                                         .semantics { contentDescription = stopLabel },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -493,7 +494,9 @@ fun SvcSessionRoster(
                                 size = ButtonSize.compact,
                                 isWorking = working == row.id,
                                 enabled = working == null,
-                            ) { arrived(row) }
+                            ) {
+                                quickAction.value = QuickConfirmation(if (session.isPickup) L("Picked up") else L("Arrived"), row.name, "door-open") { arrived(row) }
+                            }
                             if (started) {
                                 PMButton(L("Didn’t come"), systemImage = "circle-slash", variant = ButtonVariant.outline, size = ButtonSize.compact) {
                                     missed = SvcMissedTarget(
@@ -1329,7 +1332,7 @@ private fun SvcDogReportCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, if (missing.isEmpty()) Theme.borderSoft else Theme.mix(Theme.mango, 55.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, if (missing.isEmpty()) Theme.borderSoft else Theme.mix(Theme.mango, 55.0, Theme.borderSoft), shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

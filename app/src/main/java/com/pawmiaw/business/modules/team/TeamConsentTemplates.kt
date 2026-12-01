@@ -263,7 +263,7 @@ fun TeamConsentTemplatesSection(model: TeamSettingsModel, modifier: Modifier = M
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                             .padding(horizontal = 16.dp, vertical = 32.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -316,7 +316,7 @@ private fun TemplateRow(template: TeamConsentTemplate, required: String?, onOpen
             .fillMaxWidth()
             .plainButton(onClick = onOpen)
             .background(Theme.surface, box)
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
@@ -587,7 +587,7 @@ private fun TeamConsentTemplateEditor(
                     error,
                     Modifier
                         .fillMaxWidth()
-                        .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+                        .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
                         .padding(horizontal = 16.dp, vertical = 24.dp),
                     style = Theme.text(14),
                     color = Theme.inkSoft,
@@ -638,7 +638,7 @@ private fun StartPicker(
             Modifier
                 .fillMaxWidth()
                 .plainButton { onStart(null) }
-                .dashedBorder(2.dp, Theme.borderSoft, Theme.boxRadius, 6.dp, 5.dp)
+                .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 6.dp, 5.dp)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -672,7 +672,7 @@ private fun StartPicker(
                 L("The starting texts could not be loaded. Start from a blank one, or try again later."),
                 Modifier
                     .fillMaxWidth()
-                    .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                     .padding(horizontal = 16.dp, vertical = 24.dp),
                 style = Theme.text(14),
                 color = Theme.inkSoft,
@@ -684,7 +684,7 @@ private fun StartPicker(
                     Modifier
                         .fillMaxWidth()
                         .plainButton { onStart(entry) }
-                        .border(1.dp, Theme.borderSoft, box)
+                        .border(Theme.borderWidth, Theme.borderSoft, box)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -788,7 +788,7 @@ private fun Editor(
                                     .plainButton(label = LF("Put in %@", TeamConsentRules.placeholderLabel(key))) { onInsert(key) }
                                     .height(32.dp)
                                     .background(Theme.wash(Theme.blue, 8.0), CapsuleShape)
-                                    .border(1.dp, Theme.mix(Theme.blue, 40.0, Theme.borderSoft), CapsuleShape)
+                                    .border(Theme.borderWidth, Theme.mix(Theme.blue, 40.0, Theme.borderSoft), CapsuleShape)
                                     .padding(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -918,7 +918,7 @@ private fun PreviewCard(draft: TeamConsentDraft, businessName: String?) {
         Modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.aqua, 6.0), box)
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -939,7 +939,7 @@ private fun PreviewCard(draft: TeamConsentDraft, businessName: String?) {
 private fun VersionRow(version: TeamConsentVersion, inUse: Boolean, expanded: Boolean, onToggle: () -> Unit) {
     val box = RoundedCornerShape(Theme.boxRadius)
     val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "version")
-    Column(Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, box)) {
+    Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, box)) {
         Row(
             Modifier
                 .fillMaxWidth()

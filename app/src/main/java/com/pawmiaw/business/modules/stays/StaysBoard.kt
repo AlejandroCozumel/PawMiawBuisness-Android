@@ -311,8 +311,8 @@ private fun StaysBar(stay: StaysStay, modifier: Modifier = Modifier) {
             .clip(CapsuleShape)
             .background(Theme.wash(state.color, if (stay.status == "checked_in") 48.0 else 30.0))
             .then(
-                if (stay.status == "requested") Modifier.dashedBorder(2.dp, edge, null, on = 5.dp, off = 3.dp)
-                else Modifier.border(2.dp, edge, CapsuleShape),
+                if (stay.status == "requested") Modifier.dashedBorder(Theme.borderWidth, edge, null, on = 5.dp, off = 3.dp)
+                else Modifier.border(Theme.borderWidth, edge, CapsuleShape),
             )
             .semantics(mergeDescendants = true) { contentDescription = "${stay.petNames} · ${stay.clientName ?: ""}" }
             .padding(horizontal = 6.dp)

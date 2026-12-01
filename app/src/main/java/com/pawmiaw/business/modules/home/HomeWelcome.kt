@@ -552,7 +552,7 @@ private fun HomeWelcomeDone(state: HomeWelcomeState, onClose: () -> Unit) {
                         Modifier
                             .fillMaxWidth()
                             .background(Theme.surface, box)
-                            .border(1.dp, Theme.borderSoft, box)
+                            .border(Theme.borderWidth, Theme.borderSoft, box)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -560,7 +560,7 @@ private fun HomeWelcomeDone(state: HomeWelcomeState, onClose: () -> Unit) {
                         if (entry.done == true) {
                             HomeDisc(icon = "check", size = 28.dp, iconSize = 16.dp, fill = Theme.blueFixed, ink = Color.White)
                         } else {
-                            Box(Modifier.size(28.dp).dashedBorder(2.dp, Theme.borderSoft, on = 4.dp, off = 3.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(28.dp).dashedBorder(Theme.borderWidth, Theme.borderSoft, on = 4.dp, off = 3.dp), contentAlignment = Alignment.Center) {
                                 Glyph("clock", 14.dp, tint = Theme.inkSoft)
                             }
                         }
@@ -594,7 +594,7 @@ fun HomeBusinessMark(name: String, logoURL: String?, size: Dp = 48.dp, modifier:
             .cardShadow(shape)
             .clip(shape)
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape),
+            .border(Theme.borderWidth, Theme.borderSoft, shape),
         contentAlignment = Alignment.Center,
     ) {
         if (url != null) {
@@ -628,7 +628,7 @@ private fun HomeWelcomeProgress(state: HomeWelcomeState, step: String) {
                         Modifier
                             .size(28.dp)
                             .background(fill, CircleShape)
-                            .then(if (entry.skipped == true && !done && !current) Modifier.dashedBorder(2.dp, Theme.borderSoft, on = 4.dp, off = 3.dp) else Modifier),
+                            .then(if (entry.skipped == true && !done && !current) Modifier.dashedBorder(Theme.borderWidth, Theme.borderSoft, on = 4.dp, off = 3.dp) else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (done) {
@@ -859,7 +859,7 @@ private fun HomeWelcomeProfileStep(
                         .fillMaxWidth()
                         .semantics(mergeDescendants = true) { contentDescription = L("How your name prints") }
                         .background(Theme.surface, card)
-                        .border(1.dp, Theme.borderSoft, card)
+                        .border(Theme.borderWidth, Theme.borderSoft, card)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -1012,7 +1012,7 @@ private fun HomeWelcomePreferencesStep(
         Row(
             Modifier
                 .fillMaxWidth()
-                .dashedBorder(1.5.dp, Theme.borderSoft, Theme.cardRadius, on = 5.dp, off = 5.dp)
+                .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.cardRadius, on = 5.dp, off = 5.dp)
                 .padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top,

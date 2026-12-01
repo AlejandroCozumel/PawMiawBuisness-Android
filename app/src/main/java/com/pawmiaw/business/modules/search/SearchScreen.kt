@@ -91,6 +91,7 @@ fun SearchScreen(
     var response by remember { mutableStateOf<SearchResponse?>(null) }
     // Whose answer it is: another business's never shows.
     var responseClinic by remember { mutableStateOf<String?>(null) }
+    var responseQuery by remember { mutableStateOf<String?>(null) }
     var fetching by remember { mutableStateOf(false) }
     // The words whose search failed (after one retry).
     var failedQuery by remember { mutableStateOf<String?>(null) }
@@ -110,10 +111,10 @@ fun SearchScreen(
     val debouncedQuery = SearchText.searchable(debounced)
     val fetchKey = "${clinicId ?: ""}|${debouncedQuery ?: ""}|$retries"
 
-    // An answer for other words (kept while the next one loads) still shows; one for no words doesn't.
-    val results: SearchResponse? = if (SearchText.searchable(text) != null && canSearch && responseClinic == clinicId) response else null
+    val currentQuery = SearchText.searchable(text)
+    val results = response.takeIf { currentQuery != null && currentQuery == responseQuery && canSearch && responseClinic == clinicId }
     val waiting = SearchText.searchable(text) != null && canSearch && (typed != debounced.trim() || fetching)
-    val isError = failedQuery != null && failedQuery == debouncedQuery
+    val isError = failedQuery != null && failedQuery == currentQuery
 
     val visible = SearchRecents(items = recents.items.filter { allowed.contains(it.kind.group) }, queries = recents.queries)
     val groups = SearchRules.groups(
@@ -182,6 +183,7 @@ fun SearchScreen(
                 val answer: SearchResponse = API.get("/provider-search", mapOf("q" to query, "limit" to SearchText.limit.toString()))
                 response = answer
                 responseClinic = clinicId
+                responseQuery = query
                 fetching = false
                 return
             } catch (e: CancellationException) {

@@ -150,7 +150,7 @@ fun HospSheetTab(
                     Row(
                         Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .dashedBorder(2.dp, Theme.borderSoft, Theme.chipRadius, on = 5.dp, off = 4.dp)
+                            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.chipRadius, on = 5.dp, off = 4.dp)
                             .plainButton { ticking = HospTicking(order, null) }
                             .padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -165,32 +165,6 @@ fun HospSheetTab(
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            (detail.sheet?.days ?: emptyList()).forEachIndexed { index, entry ->
-                val on = entry == day
-                val shape = RoundedCornerShape(Theme.chipRadius)
-                Column(
-                    Modifier
-                        .defaultMinSize(minWidth = 72.dp)
-                        .background(if (on) Theme.blue else Theme.surface, shape)
-                        .border(2.dp, if (on) Theme.blue else Theme.borderSoft, shape)
-                        .plainButton { model.day = if (entry == detail.sheet?.today) null else entry }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        (if (entry == detail.sheet?.today) L("Today") else LF("Day %d", index + 1)).uppercase(),
-                        style = brandText(9.9, FontWeight.ExtraBold).tracking(0.99),
-                        color = if (on) Theme.onBlue.copy(alpha = 0.9f) else Theme.inkSoft,
-                    )
-                    Text(HospFmt.day(entry, style = HospFmt.DayStyle.compact, zone = zone), style = Theme.text(14, FontWeight.Bold), color = if (on) Theme.onBlue else Theme.inkStrong)
-                }
-            }
-        }
         PMButton(L("Day’s sheet PDF"), systemImage = "printer", variant = ButtonVariant.outline, size = ButtonSize.compact) { onPrint() }
 
         if (rows.isEmpty()) {
@@ -404,7 +378,7 @@ private fun HospTickSheet(model: HospDetailModel, detail: HospDetail, order: Hos
         }
         // Web: a box that opens on "Add vitals ⌄", the fields under a hairline.
         val turn by animateFloatAsState(if (withVitals) 180f else 0f, tween(180, easing = EaseOut), label = "vitals")
-        Column(Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))) {
+        Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -499,7 +473,7 @@ private fun HospExtraCell(time: String, word: String, action: () -> Unit) {
         Modifier
             .defaultMinSize(minWidth = 68.dp, minHeight = 48.dp)
             .background(Theme.wash(Theme.blue, 16.0), shape)
-            .dashedBorder(2.dp, Theme.blue, Theme.chipRadius, on = 4.dp, off = 3.dp)
+            .dashedBorder(Theme.borderWidth, Theme.blue, Theme.chipRadius, on = 4.dp, off = 3.dp)
             .plainButton(onClick = action)
             .padding(horizontal = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),

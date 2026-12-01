@@ -299,7 +299,7 @@ fun Modifier.fieldChrome(invalid: Boolean = false, multiline: Boolean = false): 
             }
         }
         .background(Theme.inputFill, shape)
-        .border(1.dp, edge, shape)
+        .border(Theme.borderWidth, edge, shape)
         .padding(horizontal = 16.dp, vertical = if (multiline) 12.dp else 0.dp)
 }
 
@@ -569,7 +569,7 @@ fun ToggleRow(
         isOn = isOn,
         modifier = modifier
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(12.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -606,7 +606,7 @@ fun <Value> ChoiceCards(
                 Modifier
                     .fillMaxWidth()
                     .background(if (chosen) Theme.wash(Theme.aqua, 18.0) else Theme.surface, shape)
-                    .border(1.5.dp, if (chosen) Theme.aqua.copy(alpha = 0.7f) else Theme.borderSoft, shape)
+                    .border(Theme.borderWidth, if (chosen) Theme.aqua.copy(alpha = 0.7f) else Theme.borderSoft, shape)
                     .selectable(selected = chosen, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.RadioButton) { selection.value = value }
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -642,7 +642,7 @@ fun <Value> ChoiceCards(
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .background(if (chosen) Theme.wash(Theme.lime, 24.0) else Theme.surface, shape)
-                    .border(2.dp, if (chosen) Theme.blue else Theme.borderSoft, shape)
+                    .border(Theme.borderWidth, if (chosen) Theme.blue else Theme.borderSoft, shape)
                     .selectable(selected = chosen, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.RadioButton) { selection.value = tile.value }
                     .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),

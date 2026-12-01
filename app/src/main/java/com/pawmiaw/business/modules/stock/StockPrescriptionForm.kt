@@ -416,7 +416,7 @@ fun StockMedicineForm(
                     Modifier
                         .fillMaxWidth()
                         .background(Theme.surface, box)
-                        .border(2.dp, Theme.borderSoft, box)
+                        .border(Theme.borderWidth, Theme.borderSoft, box)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

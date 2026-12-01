@@ -367,7 +367,7 @@ fun TeamWeekEditor(
             .fillMaxWidth()
             .clip(box)
             .background(Theme.surface)
-            .border(1.dp, Theme.borderSoft, box),
+            .border(Theme.borderWidth, Theme.borderSoft, box),
     ) {
         week.forEach { day ->
             androidx.compose.runtime.key(day.day) {
@@ -456,7 +456,7 @@ private fun TeamCopyPanel(
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, box)
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -589,7 +589,7 @@ fun TeamTimeMenu(
                     .fillMaxWidth()
                     .heightIn(min = 40.dp)
                     .background(Theme.inputFill, shape)
-                    .border(1.dp, if (invalid) Theme.coral else Theme.borderSoft, shape)
+                    .border(Theme.borderWidth, if (invalid) Theme.coral else Theme.borderSoft, shape)
                     .padding(start = 12.dp, end = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,

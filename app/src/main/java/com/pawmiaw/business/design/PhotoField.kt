@@ -150,7 +150,7 @@ private fun Picture(shape: PhotoField.Shape, currentURL: String?, draft: PhotoDr
             .size(side)
             .clip(outline)
             .background(Theme.surfaceMuted)
-            .border(1.dp, Theme.borderSoft, outline),
+            .border(Theme.borderWidth, Theme.borderSoft, outline),
         contentAlignment = Alignment.Center,
     ) {
         val preview = draft.preview

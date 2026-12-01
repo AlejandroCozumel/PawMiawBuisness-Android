@@ -180,7 +180,13 @@ class HomeActions(private val scope: CoroutineScope) {
     }
 
     /** "Empezar": a missing consent or deposit asks for its reason here. */
+    var quickAction by mutableStateOf<QuickConfirmation?>(null)
+
     fun start(id: String, petName: String) {
+        quickAction = QuickConfirmation(L("Start@visit"), petName, "play") { startConfirmed(id, petName) }
+    }
+
+    private fun startConfirmed(id: String, petName: String) {
         if (!begin(id)) return
         scope.launch {
             try {
@@ -334,6 +340,10 @@ class HomeActions(private val scope: CoroutineScope) {
 
     /** "Ya llegaron" on a family's "voy en camino": the warning leaves Home and the walk-in opens with what is known. */
     fun arrived(arrival: HomeArrival) {
+        quickAction = QuickConfirmation(L("They’ve arrived"), arrival.pet?.name, "door-open") { arrivedConfirmed(arrival) }
+    }
+
+    private fun arrivedConfirmed(arrival: HomeArrival) {
         if (!begin(arrival.id)) return
         scope.launch {
             try {
@@ -374,6 +384,10 @@ class HomeActions(private val scope: CoroutineScope) {
 
     /** A session's start with whoever arrived, or its finish for everyone with them. */
     fun moveSession(id: String, action: String) {
+        quickAction = QuickConfirmation(if (action == "start") L("Start@visit") else L("Finish for everyone"), icon = "play") { moveSessionConfirmed(id, action) }
+    }
+
+    private fun moveSessionConfirmed(id: String, action: String) {
         if (!begin(id)) return
         scope.launch {
             try {
@@ -398,6 +412,10 @@ class HomeActions(private val scope: CoroutineScope) {
 
     /** A groom to its next stage. Out of the waiting room it starts the visit: a missing consent or deposit asks here. */
     fun moveGroom(id: String, petName: String, to: String) {
+        quickAction = QuickConfirmation(SvcGroomStage.label(to, simpleStages), petName, "scissors") { moveGroomConfirmed(id, petName, to) }
+    }
+
+    private fun moveGroomConfirmed(id: String, petName: String, to: String) {
         val stage = to
         if (!begin(id)) return
         scope.launch {
@@ -431,6 +449,10 @@ class HomeActions(private val scope: CoroutineScope) {
 
     /** "Ready" told to the family once per Ready: in PawMiaw, or WhatsApp opened with the message. */
     fun tellReady(id: String, petName: String, clientName: String?, channel: String) {
+        quickAction = QuickConfirmation(L("Notify"), listOfNotNull(petName, clientName, if (channel == "whatsapp") "WhatsApp" else "PawMiaw").joinToString(" · "), "smartphone") { tellReadyConfirmed(id, petName, clientName, channel) }
+    }
+
+    private fun tellReadyConfirmed(id: String, petName: String, clientName: String?, channel: String) {
         if (!begin(id)) return
         scope.launch {
             try {
@@ -458,6 +480,10 @@ class HomeActions(private val scope: CoroutineScope) {
 
     /** "Llegué": the home visit's start, from the door, with the time it was pressed. */
     fun arriveHome(item: SvcHomeVisitItem) {
+        quickAction = QuickConfirmation(L("I’ve arrived"), item.petNames, "door-open") { arriveHomeConfirmed(item) }
+    }
+
+    private fun arriveHomeConfirmed(item: SvcHomeVisitItem) {
         val at = DateText.iso(Instant.now())
         val path: String = if (item.isStay) {
             val stay = item.stayId ?: return
@@ -651,6 +677,7 @@ fun HomeActionsHost(actions: HomeActions, content: @Composable () -> Unit) {
     val navigator = LocalNavigator.current
     CompositionLocalProvider(LocalHomeActions provides actions) {
         content()
+        QuickConfirmationSheet(actions.quickAction) { actions.quickAction = null }
         actions.sheet?.let { sheet ->
             key(sheet.id) {
                 AppSheet(onDismissRequest = { if (actions.sheet?.id == sheet.id) actions.sheet = null }) {

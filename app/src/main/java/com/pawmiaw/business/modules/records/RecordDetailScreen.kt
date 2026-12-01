@@ -675,7 +675,7 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+                            .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
                             .padding(horizontal = 12.dp, vertical = 2.dp),
                     ) {
                         if (chip != null) RecordsLabelledRow(label = L("Microchip"), value = chip)
@@ -867,7 +867,7 @@ fun RecordsNoteBlock(title: String, audience: String, systemImage: String, tone:
         modifier
             .fillMaxWidth()
             .background(Theme.wash(tone, 7.0), shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

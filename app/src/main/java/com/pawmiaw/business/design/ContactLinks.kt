@@ -80,3 +80,21 @@ fun PhoneLink(phone: String, modifier: Modifier = Modifier) {
         Text(phone, style = Theme.text(14), color = Theme.inkStrong, modifier = modifier)
     }
 }
+
+@androidx.compose.runtime.Composable
+fun DetailContact(name: String, phone: String? = null, route: ProviderRoute? = null) {
+    val navigator = LocalNavigator.current
+    androidx.compose.foundation.layout.Column(
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        androidx.compose.foundation.layout.Row(
+            if (route != null) Modifier.plainButton { navigator.push(route) } else Modifier,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Text(name, style = Theme.text(16, androidx.compose.ui.text.font.FontWeight.SemiBold), color = Theme.inkStrong)
+            if (route != null) Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
+        }
+        phone.nonEmpty?.let { PhoneLink(phone = it) }
+    }
+}

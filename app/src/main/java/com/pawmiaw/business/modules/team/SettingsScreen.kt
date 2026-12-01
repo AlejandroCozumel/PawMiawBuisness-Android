@@ -307,7 +307,7 @@ private fun TeamReadOnlyBanner() {
         Modifier
             .fillMaxWidth()
             .background(Theme.surfaceMuted, card)
-            .border(1.dp, Theme.borderSoft, card)
+            .border(Theme.borderWidth, Theme.borderSoft, card)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
@@ -337,7 +337,7 @@ private fun TeamSettingsNavCard(label: String, rows: @Composable ColumnScope.() 
             .fillMaxWidth()
             .cardShadow(card)
             .background(Theme.surface, card)
-            .border(1.dp, Theme.borderSoft, card),
+            .border(Theme.borderWidth, Theme.borderSoft, card),
     ) {
         Text(
             label.uppercase(appLocale),
@@ -760,7 +760,7 @@ private fun ProfilePreview(current: ProviderWorkspace?, name: String, logo: Phot
         Modifier
             .fillMaxWidth()
             .background(Theme.surfaceMuted, box)
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -772,10 +772,10 @@ private fun ProfilePreview(current: ProviderWorkspace?, name: String, logo: Phot
                     bitmap = preview,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(44.dp).clip(CircleShape).border(1.dp, Theme.borderSoft, CircleShape),
+                    modifier = Modifier.size(44.dp).clip(CircleShape).border(Theme.borderWidth, Theme.borderSoft, CircleShape),
                 )
             } else if (!logo.removed && current?.logoUrl != null) {
-                Avatar(name = current.name, imageURL = current.logoUrl, size = 44.dp, modifier = Modifier.border(1.dp, Theme.borderSoft, CircleShape))
+                Avatar(name = current.name, imageURL = current.logoUrl, size = 44.dp, modifier = Modifier.border(Theme.borderWidth, Theme.borderSoft, CircleShape))
             } else {
                 IconBadge(icon = "building-2", accent = Theme.blue, size = 44.dp, iconSize = 20.dp)
             }

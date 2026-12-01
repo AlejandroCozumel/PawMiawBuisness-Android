@@ -90,39 +90,41 @@ private fun CashCheckoutPage(prefill: StorePrefill) {
     } else {
         CashKeepsRegister(device)
         LaunchedEffect(Unit) { load() }
-        PageScroll(maxWidth = 1180.dp) {
-            // The Store's own header, on the Sell tab: the register at this device at the top.
-            ModuleHeader(icon = "shopping-cart", title = L("Store"), subtitle = what, storageKey = "store-checkout") {
-                val register = device.register
-                if (register != null) {
-                    if (device.registers.size > 1) {
-                        AppMenu(label = { FilterMenuLabel(title = register.name) }, accessibilityLabel = L("Register at this device")) {
-                            device.registers.forEach { entry ->
-                                item(entry.name, checked = entry.id == register.id) { device.choose(entry.id) }
+        CashCartDock {
+            PageScroll(maxWidth = 1180.dp) {
+                // The Store's own header, on the Sell tab: the register at this device at the top.
+                ModuleHeader(icon = "shopping-cart", title = L("Store"), subtitle = what, storageKey = "store-checkout") {
+                    val register = device.register
+                    if (register != null) {
+                        if (device.registers.size > 1) {
+                            AppMenu(label = { FilterMenuLabel(title = register.name) }, accessibilityLabel = L("Register at this device")) {
+                                device.registers.forEach { entry ->
+                                    item(entry.name, checked = entry.id == register.id) { device.choose(entry.id) }
+                                }
                             }
                         }
+                        val open = register.openSessionId != null
+                        Chip(
+                            text = if (open) LF("%@ open", register.name) else LF("%@ closed", register.name),
+                            tone = if (open) Chip.Tone.custom(ProviderState.done.color) else Chip.Tone.muted,
+                            icon = if (open) "lock-open" else "lock", percent = 16.0,
+                            ink = if (open) Theme.inkStrong else Theme.inkSoft, border = 60.0, size = Chip.Size.header,
+                            modifier = Modifier.plainButton { showRegister() },
+                        )
                     }
-                    val open = register.openSessionId != null
-                    Chip(
-                        text = if (open) LF("%@ open", register.name) else LF("%@ closed", register.name),
-                        tone = if (open) Chip.Tone.custom(ProviderState.done.color) else Chip.Tone.muted,
-                        icon = if (open) "lock-open" else "lock", percent = 16.0,
-                        ink = if (open) Theme.inkStrong else Theme.inkSoft, border = 60.0, size = Chip.Size.header,
-                        modifier = Modifier.plainButton { showRegister() },
-                    )
                 }
-            }
-            val loaded = settings
-            val error = settingsError
-            if (loaded != null) {
-                CashCounter(settings = loaded, device = device, openRegister = { showRegister() }, prefill = prefill, onCharged = {
-                    announceDataChanged()
-                    dismiss()
-                })
-            } else if (error != null) {
-                ErrorState(message = error) { load() }
-            } else {
-                LoadingState()
+                val loaded = settings
+                val error = settingsError
+                if (loaded != null) {
+                    CashCounter(settings = loaded, device = device, openRegister = { showRegister() }, prefill = prefill, onCharged = {
+                        announceDataChanged()
+                        dismiss()
+                    })
+                } else if (error != null) {
+                    ErrorState(message = error) { load() }
+                } else {
+                    LoadingState()
+                }
             }
         }
     }
@@ -198,7 +200,7 @@ fun CashAmbiguousCodeSheet(found: CashAmbiguousCode, onChoose: (CashProduct) -> 
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
                         .background(Theme.surface, shape)
-                        .border(1.5.dp, Theme.borderSoft, shape)
+                        .border(Theme.borderWidth, Theme.borderSoft, shape)
                         .plainButton(label = product.name) {
                             dismiss()
                             onChoose(product)

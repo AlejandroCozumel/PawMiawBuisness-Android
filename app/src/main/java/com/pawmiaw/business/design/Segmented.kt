@@ -104,7 +104,7 @@ fun <Value> Segmented(
         modifier
             .then(if (stretches) Modifier.fillMaxWidth() else Modifier)
             .background(Theme.surfaceMuted, Capsule)
-            .border(1.dp, Theme.borderSoft, Capsule)
+            .border(Theme.borderWidth, Theme.borderSoft, Capsule)
             .padding(4.dp)
             .semantics {
                 isTraversalGroup = true
@@ -250,7 +250,7 @@ fun <Value> ToneTabs(
             Modifier
                 .padding(1.dp)
                 .background(Theme.surface, Capsule)
-                .border(2.dp, Theme.borderSoft, Capsule)
+                .border(Theme.borderWidth, Theme.borderSoft, Capsule)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(if (look == ToneTabs.Look.toned) 2.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -339,7 +339,7 @@ fun PillField(
         modifier
             .height(height)
             .background(Theme.surface, Capsule)
-            .border(1.dp, Theme.borderSoft, Capsule)
+            .border(Theme.borderWidth, Theme.borderSoft, Capsule)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

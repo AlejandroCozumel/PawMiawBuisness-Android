@@ -80,6 +80,7 @@ private val emailPattern = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 fun InvoiceDetailScreen(invoiceId: String, modifier: Modifier = Modifier) {
     val workspace = Workspace.shared
     val scope = rememberCoroutineScope()
+    val quickAction = rememberQuickConfirmation()
     val loader = remember(invoiceId) { Loader { API.get<CashInvoice>("/provider-invoices/$invoiceId") } }
     var clientEmail by remember { mutableStateOf<String?>(null) }
     var paying by remember { mutableStateOf(false) }
@@ -130,7 +131,9 @@ fun InvoiceDetailScreen(invoiceId: String, modifier: Modifier = Modifier) {
                         bill,
                         sending = sending,
                         edit = { editing = true },
-                        send = { sendToDesk(bill) },
+                        send = {
+                            quickAction.value = QuickConfirmation(L("Send to the desk"), bill.invoiceNumber, "send") { sendToDesk(bill) }
+                        },
                         pay = { paying = true },
                         billAgain = { again = true },
                         refund = { refunding = true },
@@ -304,7 +307,7 @@ private fun InvoiceSummary(bill: CashInvoice, billAgain: () -> Unit, refund: () 
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.chipRadius))
+                    .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.chipRadius))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -544,7 +547,7 @@ private fun NoteBlock(label: String, text: String) {
     Column(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+            .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -596,7 +599,7 @@ fun CashMoneyCells(cells: List<CashMoneyCells.Cell>, stacksOnPhone: Boolean = fa
         .fillMaxWidth()
         .clip(shape)
         .background(Theme.borderSoft)
-        .border(1.dp, Theme.borderSoft, shape)
+        .border(Theme.borderWidth, Theme.borderSoft, shape)
     if (stacked) {
         Column(frame, verticalArrangement = Arrangement.spacedBy(1.dp)) {
             cells.forEach { MoneyCell(it, row = true, Modifier.fillMaxWidth()) }
@@ -653,7 +656,7 @@ private fun CashLineFlag(text: String, tone: androidx.compose.ui.graphics.Color,
         Modifier
             .height(20.dp)
             .background(Theme.wash(tone, 12.0), CapsuleShape)
-            .border(1.dp, Theme.mix(tone, 45.0, Theme.borderSoft), CapsuleShape)
+            .border(Theme.borderWidth, Theme.mix(tone, 45.0, Theme.borderSoft), CapsuleShape)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -669,7 +672,7 @@ private fun CashLinkChip(title: String, icon: String, danger: Boolean = false, m
         modifier
             .height(36.dp)
             .background(Theme.surface, CapsuleShape)
-            .border(1.dp, Theme.borderSoft, CapsuleShape)
+            .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -810,7 +813,7 @@ fun CashForgiveBillSheet(invoiceId: String, listed: CashInvoice? = null, modifie
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+                    .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

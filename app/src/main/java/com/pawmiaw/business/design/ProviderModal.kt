@@ -205,7 +205,7 @@ private fun ModalStep(model: ModalSteps, index: Int) {
             .animateContentSize(tween(420, easing = stepEasing))
             .height(33.6.dp)
             .background(if (isCurrent) Theme.surface else Color.Transparent, CapsuleShape)
-            .then(if (isCurrent) Modifier.border(1.5.dp, Theme.inkStrong.copy(alpha = 0.1f), CapsuleShape) else Modifier)
+            .then(if (isCurrent) Modifier.border(Theme.borderWidth, Theme.inkStrong.copy(alpha = 0.1f), CapsuleShape) else Modifier)
             .padding(start = 3.2.dp, end = if (isCurrent) 13.6.dp else 3.2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -214,7 +214,7 @@ private fun ModalStep(model: ModalSteps, index: Int) {
             Modifier
                 .size(27.2.dp)
                 .background(fill, CircleShape)
-                .then(if (!lit) Modifier.border(1.5.dp, Theme.inkStrong.copy(alpha = 0.14f), CircleShape) else Modifier),
+                .then(if (!lit) Modifier.border(Theme.borderWidth, Theme.inkStrong.copy(alpha = 0.14f), CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             val icon = model.icons?.getOrNull(index)
@@ -848,4 +848,36 @@ private fun StepSlide(step: Int, content: @Composable () -> Unit) {
             translate(left = 20.dp.toPx() * stage.direction * (1f - p)) { drawLayer(live) }
         }
     ) { content() }
+}
+
+data class QuickConfirmation(
+    val title: String,
+    val message: String? = null,
+    val icon: String = "circle-check",
+    val action: () -> Unit,
+)
+
+@Composable
+fun QuickConfirmationSheet(pending: QuickConfirmation?, clear: () -> Unit) {
+    val request = pending ?: return
+    AppSheet(onDismissRequest = clear) {
+        val dispatch = remember(request) { booleanArrayOf(false) }
+        ConfirmSheet(
+            title = request.title, message = request.message, confirmTitle = L("Confirm"),
+            accent = ModalAccent.blue, icon = request.icon,
+        ) {
+            if (!dispatch[0]) {
+                dispatch[0] = true
+                clear()
+                request.action()
+            }
+        }
+    }
+}
+
+@Composable
+fun rememberQuickConfirmation(): androidx.compose.runtime.MutableState<QuickConfirmation?> {
+    val pending = remember { mutableStateOf<QuickConfirmation?>(null) }
+    QuickConfirmationSheet(pending.value) { pending.value = null }
+    return pending
 }

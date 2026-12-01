@@ -462,7 +462,7 @@ fun AuditHistoryCard(
                                 .padding(16.dp)
                                 .fillMaxWidth()
                                 .background(Theme.surfaceMuted, shape)
-                                .border(1.dp, Theme.borderSoft, shape)
+                                .border(Theme.borderWidth, Theme.borderSoft, shape)
                                 .padding(horizontal = 12.dp, vertical = 12.dp),
                         )
                     }

@@ -217,7 +217,7 @@ private fun ToastCard(item: ToastCenter.Item, onTap: () -> Unit) {
             .fillMaxWidth()
             .softShadow(shape, Theme.navy.copy(alpha = 0.14f), radius = 24.dp, y = 12.dp)
             .background(Theme.wash(tone, 14.0), shape)
-            .border(1.dp, tone.copy(alpha = 0.45f), shape)
+            .border(Theme.borderWidth, tone.copy(alpha = 0.45f), shape)
             .plainButton(role = null, onClick = onTap)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 16.dp, vertical = 14.dp),

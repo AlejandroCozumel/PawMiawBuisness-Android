@@ -75,6 +75,7 @@ class Pager<Item>(
         generation += 1
         val mine = generation
         isLoading = true
+        isLoadingMore = false
         error = null
         try {
             val page = fetch(0, pageSize)
@@ -104,7 +105,7 @@ class Pager<Item>(
     }
 
     suspend fun loadMore() {
-        if (reachedEnd || isLoadingMore) return
+        if (reachedEnd || isLoadingMore || isLoading) return
         val mine = generation
         isLoadingMore = true
         try {
@@ -117,9 +118,9 @@ class Pager<Item>(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
-            error = errorText(failure)
+            if (mine == generation) error = errorText(failure)
         } finally {
-            isLoadingMore = false
+            if (mine == generation) isLoadingMore = false
         }
     }
 

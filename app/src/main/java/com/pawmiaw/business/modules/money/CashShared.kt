@@ -572,7 +572,7 @@ fun CashTendersView(state: CashTenders, registerOpen: Boolean, modifier: Modifie
             key(tender.id) {
                 val id = tender.id
                 Column(
-                    Modifier.fillMaxWidth().background(Theme.surface, box).border(2.dp, Theme.borderSoft, box).padding(16.dp),
+                    Modifier.fillMaxWidth().background(Theme.surface, box).border(Theme.borderWidth, Theme.borderSoft, box).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -687,7 +687,7 @@ fun CashMethodPill(title: String, isOn: Boolean, modifier: Modifier = Modifier, 
         modifier
             .heightIn(min = 44.dp)
             .background(if (isOn) Theme.blue else Color.Transparent, CapsuleShape)
-            .border(2.dp, if (isOn) Theme.blue else Theme.borderSoft, CapsuleShape)
+            .border(Theme.borderWidth, if (isOn) Theme.blue else Theme.borderSoft, CapsuleShape)
             .clip(CapsuleShape)
             .semantics { selected = isOn }
             .plainButton(onClick = action)
@@ -764,7 +764,7 @@ fun CashPrescriptionPicker(
                         .fillMaxWidth()
                         .height(40.dp)
                         .background(Theme.inputFill, shape)
-                        .border(1.dp, Theme.borderSoft, shape)
+                        .border(Theme.borderWidth, Theme.borderSoft, shape)
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

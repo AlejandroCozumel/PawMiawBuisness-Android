@@ -303,7 +303,7 @@ private fun SwitcherFace(text: String, chevron: Boolean, modifier: Modifier = Mo
         modifier
             .height(36.dp)
             .background(Theme.surface, capsule)
-            .border(1.dp, Theme.borderSoft, capsule)
+            .border(Theme.borderWidth, Theme.borderSoft, capsule)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

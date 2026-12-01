@@ -200,7 +200,7 @@ private fun PlanCard(
             .alpha(if (canChoose) 1f else 0.7f)
             .cardShadow(shape)
             .background(Theme.wash(accent, if (featured) 30.0 else 16.0), shape)
-            .border(2.dp, if (featured) Theme.blue else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (featured) Theme.blue else Theme.borderSoft, shape)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -237,7 +237,7 @@ private fun PlanPrice(plan: PlanCatalogEntry, cycle: PlanCycle, offersTrial: Boo
         Modifier
             .fillMaxWidth()
             .background(Theme.surface.copy(alpha = 0.7f), box)
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -273,7 +273,7 @@ private fun PlanPrice(plan: PlanCatalogEntry, cycle: PlanCycle, offersTrial: Boo
             color = Theme.blue,
             modifier = Modifier
                 .background(Theme.wash(Theme.lime, 30.0), pill)
-                .border(1.dp, Theme.lime, pill)
+                .border(Theme.borderWidth, Theme.lime, pill)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }

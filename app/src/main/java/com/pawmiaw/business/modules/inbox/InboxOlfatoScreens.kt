@@ -891,7 +891,7 @@ fun InboxOlfatoNoticeGate(canConfirm: Boolean, modifier: Modifier = Modifier, co
                     .fillMaxWidth()
                     .then(if (problem != null) Modifier.inboxOuterRing(Theme.coral.copy(alpha = 0.2f), Theme.fieldRadius) else Modifier)
                     .background(Theme.surface, shape)
-                    .border(1.dp, if (problem != null) Theme.coral else Theme.borderSoft, shape)
+                    .border(Theme.borderWidth, if (problem != null) Theme.coral else Theme.borderSoft, shape)
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

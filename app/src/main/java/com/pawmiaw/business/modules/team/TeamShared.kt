@@ -237,7 +237,7 @@ private fun TeamCardHeaderLead(title: String, subtitle: String?, systemImage: St
         }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            val ring = Modifier.border(1.dp, Theme.blue, CircleShape)
+            val ring = Modifier.border(Theme.borderWidth, Theme.blue, CircleShape)
             if (systemImage == "olfato") {
                 // Olfato AI wears its corgi in a vet coat, on its colour.
                 Box(Modifier.size(40.dp).background(tint, CircleShape).then(ring), contentAlignment = Alignment.Center) {
@@ -648,7 +648,7 @@ fun TeamPersonLine(name: String, image: String? = null, detail: String, modifier
     Row(
         modifier
             .fillMaxWidth()
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -692,7 +692,7 @@ private fun TeamLocationChoiceRow(on: Boolean, title: String, subtitle: String?,
             .fillMaxWidth()
             .plainButton(onClick = action)
             .background(if (on) Theme.wash(Theme.blue, 10.0) else Theme.surface, shape)
-            .border(2.dp, if (on) Theme.blue else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, shape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -717,7 +717,7 @@ fun TeamCountStepper(
     // The web's stepper: one bordered capsule, two 36 round buttons, the number in Fredoka 24.
     Row(
         modifier
-            .border(1.dp, Theme.borderSoft, CapsuleShape)
+            .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,

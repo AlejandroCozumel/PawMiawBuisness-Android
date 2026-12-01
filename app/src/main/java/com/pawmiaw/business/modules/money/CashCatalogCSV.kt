@@ -704,7 +704,7 @@ private fun CashImportChoose(fileError: String?, choose: () -> Unit, downloadTem
             .fillMaxWidth()
             .clip(box)
             .background(Theme.mix(Theme.surfaceMuted, 40.0, Theme.surface), box)
-            .dashedBorder(2.dp, Theme.borderStrong, Theme.boxRadius, on = 6.dp, off = 5.dp)
+            .dashedBorder(Theme.borderWidth, Theme.borderStrong, Theme.boxRadius, on = 6.dp, off = 5.dp)
             .plainButton(label = L("Choose a CSV file"), onClick = choose)
             .padding(horizontal = 20.dp, vertical = 36.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -720,7 +720,7 @@ private fun CashImportChoose(fileError: String?, choose: () -> Unit, downloadTem
     Column(
         Modifier
             .fillMaxWidth()
-            .border(1.5.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -783,7 +783,7 @@ private fun CashImportCheck(
         )
     }
     val box = RoundedCornerShape(Theme.boxRadius)
-    Column(Modifier.fillMaxWidth().clip(box).border(1.5.dp, Theme.borderSoft, box)) {
+    Column(Modifier.fillMaxWidth().clip(box).border(Theme.borderWidth, Theme.borderSoft, box)) {
         if (shown.isEmpty()) {
             Text(L("No rows here."), style = Theme.text(14), color = Theme.inkSoft, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
         }

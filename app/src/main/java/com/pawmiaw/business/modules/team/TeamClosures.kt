@@ -240,7 +240,7 @@ fun TeamClosuresCard(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .border(1.dp, Theme.borderSoft, box)
+                        .border(Theme.borderWidth, Theme.borderSoft, box)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
                     Text(label, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong)
@@ -430,7 +430,7 @@ private fun TeamClosureSheet(
                 TeamRangesEditor(
                     ranges = ranges,
                     modifier = Modifier
-                        .border(1.dp, Theme.borderSoft, box)
+                        .border(Theme.borderWidth, Theme.borderSoft, box)
                         .padding(12.dp),
                 )
                 Box(Modifier.formScrollTarget("ranges", form))
@@ -447,7 +447,7 @@ private fun TeamClosureSheet(
                             .fillMaxWidth()
                             .plainButton { alsoAt = if (on) alsoAt.filter { it != location.id } else alsoAt + location.id }
                             .background(Theme.surface, box)
-                            .border(1.dp, Theme.borderSoft, box)
+                            .border(Theme.borderWidth, Theme.borderSoft, box)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,

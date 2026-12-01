@@ -252,7 +252,7 @@ fun StaysReportCardSheet(
         Row(
             Modifier
                 .fillMaxWidth()
-                .dashedBorder(2.dp, Theme.mix(Theme.pink, 55.0, Theme.borderSoft), Theme.boxRadius, on = 6.dp, off = 4.dp)
+                .dashedBorder(Theme.borderWidth, Theme.mix(Theme.pink, 55.0, Theme.borderSoft), Theme.boxRadius, on = 6.dp, off = 4.dp)
                 .plainButton { recordingIncident = true }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -283,7 +283,7 @@ fun StaysReportCardSheet(
                         Modifier
                             .weight(1f)
                             .background(if (chosen) Theme.wash(Theme.lime, 30.0) else Theme.surface, shape)
-                            .border(2.dp, if (chosen) Theme.blue else Theme.borderSoft, shape)
+                            .border(Theme.borderWidth, if (chosen) Theme.blue else Theme.borderSoft, shape)
                             .plainButton { mood = if (chosen) null else option.value }
                             .semantics { selected = chosen }
                             .padding(vertical = 12.dp),
@@ -445,7 +445,7 @@ fun StaysCarePlanEditor(
                 key(entry.key) {
                     val shape = RoundedCornerShape(Theme.boxRadius)
                     Column(
-                        Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, shape).padding(8.dp),
+                        Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, shape).padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -455,7 +455,7 @@ fun StaysCarePlanEditor(
                                         Modifier
                                             .size(36.dp)
                                             .background(Theme.surface, CircleShape)
-                                            .border(1.dp, Theme.borderSoft, CircleShape),
+                                            .border(Theme.borderWidth, Theme.borderSoft, CircleShape),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Glyph(StaysWords.taskIcon(entry.kind), 16.dp, tint = Theme.blue)

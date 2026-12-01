@@ -750,7 +750,7 @@ private fun ReadOnlyNote() {
         Modifier
             .fillMaxWidth()
             .background(Theme.surfaceMuted, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1313,7 +1313,7 @@ fun CashCatalogRow(
                     Modifier
                         .height(if (wide) 32.dp else 36.dp)
                         .background(Theme.wash(Theme.mango, 14.0), CapsuleShape)
-                        .border(1.dp, Theme.mix(Theme.mango, 55.0, Theme.borderSoft), CapsuleShape)
+                        .border(Theme.borderWidth, Theme.mix(Theme.mango, 55.0, Theme.borderSoft), CapsuleShape)
                         .clip(CapsuleShape)
                         .plainButton(label = LF("Set the price of %@", item.name), onClick = onPrice)
                         .padding(horizontal = 12.dp),
@@ -1508,7 +1508,7 @@ fun CashCatalogFlag(text: String, tone: Color = Theme.inkSoft, modifier: Modifie
         modifier
             .height(20.dp)
             .background(Theme.wash(tone, 10.0), CapsuleShape)
-            .border(1.dp, Theme.mix(tone, 45.0, Theme.borderSoft), CapsuleShape)
+            .border(Theme.borderWidth, Theme.mix(tone, 45.0, Theme.borderSoft), CapsuleShape)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1668,7 +1668,7 @@ private fun CategoryRow(
         Modifier
             .fillMaxWidth()
             .background(if (active) Theme.wash(Theme.blue, 10.0) else Color.Transparent, shape)
-            .border(1.dp, if (active) Theme.blue else Color.Transparent, shape)
+            .border(Theme.borderWidth, if (active) Theme.blue else Color.Transparent, shape)
             .clip(shape)
             .plainButton(label = name, onClick = action)
             .semantics { selected = active }
@@ -1688,7 +1688,7 @@ private fun CategoryRow(
         if (archived) {
             Text(
                 L("Inactive"), style = brandText(10.6, FontWeight.ExtraBold), color = Theme.inkSoft,
-                modifier = Modifier.border(1.dp, Theme.borderSoft, CapsuleShape).padding(horizontal = 8.dp),
+                modifier = Modifier.border(Theme.borderWidth, Theme.borderSoft, CapsuleShape).padding(horizontal = 8.dp),
             )
         }
         Box(

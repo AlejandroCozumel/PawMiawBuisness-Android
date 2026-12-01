@@ -109,7 +109,7 @@ fun RecordsSignSheet(record: RecordsRecord, onSigned: (() -> Unit)? = null, modi
         ContextPills(client = record.clientText, linked = record.onPawMiaw, pets = listOf(record.petText))
         val box = RoundedCornerShape(Theme.boxRadius)
         Row(
-            Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, box).padding(12.dp),
+            Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, box).padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

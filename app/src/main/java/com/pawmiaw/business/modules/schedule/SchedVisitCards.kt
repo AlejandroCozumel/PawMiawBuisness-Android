@@ -707,7 +707,7 @@ fun SchedVisitUpdatesCard(appointment: SchedAppointment, canSend: Boolean, modif
                 updates.forEach { update ->
                     val shape = RoundedCornerShape(Theme.boxRadius)
                     Row(
-                        Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, shape).padding(10.dp),
+                        Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, shape).padding(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
@@ -782,7 +782,7 @@ private fun SchedVisitUpdateSheet(appointmentId: String, petName: String) {
                         Modifier
                             .weight(1f)
                             .background(if (chosen) Theme.wash(Theme.lime, 30.0) else Theme.surface, shape)
-                            .border(2.dp, if (chosen) Theme.blue else Theme.borderSoft, shape)
+                            .border(Theme.borderWidth, if (chosen) Theme.blue else Theme.borderSoft, shape)
                             .semantics { selected = chosen }
                             .plainButton { mood = if (chosen) null else option.value }
                             .padding(vertical = 12.dp),

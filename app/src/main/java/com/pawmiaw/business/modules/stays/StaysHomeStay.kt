@@ -165,7 +165,7 @@ fun StaysHomeStayView(
                 .fillMaxWidth()
                 .alpha(if (visit.status == "cancelled") 0.6f else 1f)
                 .background(Theme.surface, shape)
-                .border(1.dp, Theme.borderSoft, shape)
+                .border(Theme.borderWidth, Theme.borderSoft, shape)
                 .plainButton { sheet = StaysHomeSheet.visit(visit.id) }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -645,7 +645,7 @@ private fun StaysHomeConfirmSheet(stay: StaysStay, home: StaysHomeDetail) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+                    .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

@@ -1278,7 +1278,7 @@ fun StaysTickRow(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .then(if (muted) Modifier.background(Theme.surfaceMuted, shape) else Modifier.border(1.dp, Theme.borderSoft, shape))
+            .then(if (muted) Modifier.background(Theme.surfaceMuted, shape) else Modifier.border(Theme.borderWidth, Theme.borderSoft, shape))
             .clickable(role = Role.Button) { isOn.value = !isOn.value }
             .semantics { selected = isOn.value }
             .padding(horizontal = 16.dp, vertical = if (muted) 12.dp else 10.dp),
@@ -1306,7 +1306,7 @@ fun StaysSummaryTile(
         modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -1386,7 +1386,7 @@ fun StaysNoteBlock(label: String, text: String, tint: Color? = null, modifier: M
             modifier
                 .fillMaxWidth()
                 .background(Theme.surface, shape)
-                .border(1.dp, Theme.borderSoft, shape)
+                .border(Theme.borderWidth, Theme.borderSoft, shape)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

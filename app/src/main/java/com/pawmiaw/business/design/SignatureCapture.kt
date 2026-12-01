@@ -562,7 +562,7 @@ fun SignatureMarkView(
             .fillMaxWidth()
             .height(height)
             .background(Color.White, shape)
-            .border(if (highlighted) 2.dp else 1.dp, if (highlighted) Theme.blue else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (highlighted) Theme.blue else Theme.borderSoft, shape)
             .clearAndSetSemantics { contentDescription = description }
             .padding(8.dp),
         contentAlignment = Alignment.Center,

@@ -247,7 +247,7 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxWidth()
                 .background(Theme.wash(Theme.mango, 12.0), box)
-                .border(1.dp, Theme.mix(Theme.mango, 55.0, Theme.borderSoft), box)
+                .border(Theme.borderWidth, Theme.mix(Theme.mango, 55.0, Theme.borderSoft), box)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -629,7 +629,7 @@ private fun SuspendedNotice(
         Modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.destructive, 6.0), shape)
-            .border(2.dp, Theme.mix(Theme.destructive, 40.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, Theme.mix(Theme.destructive, 40.0, Theme.borderSoft), shape)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -670,7 +670,7 @@ private fun MakeOwnerCard(name: String, onMakeOwner: () -> Unit) {
             .cardShadow(shape)
             .background(Theme.surface, shape)
             .clip(shape)
-            .border(1.dp, Theme.borderSoft, shape),
+            .border(Theme.borderWidth, Theme.borderSoft, shape),
     ) {
         TeamAction(LF("Make %@ the owner", name), L("For when someone else takes over the business. You become an admin; they get the plan and the billing, and you are both told.")) {
             PMButton(L("Make owner"), systemImage = "crown", variant = ButtonVariant.outline, size = ButtonSize.compact, action = onMakeOwner)
@@ -688,7 +688,7 @@ private fun OnTheTeam(suspended: Boolean, onSuspend: () -> Unit, onRemove: () ->
             .cardShadow(shape)
             .background(Theme.surface, shape)
             .clip(shape)
-            .border(1.dp, Theme.mix(Theme.destructive, 30.0, Theme.borderSoft), shape),
+            .border(Theme.borderWidth, Theme.mix(Theme.destructive, 30.0, Theme.borderSoft), shape),
     ) {
         Text(
             L("On the team"),

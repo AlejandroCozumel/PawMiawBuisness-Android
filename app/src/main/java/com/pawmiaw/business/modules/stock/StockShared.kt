@@ -360,7 +360,7 @@ fun StockProductCard(
         modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(2.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

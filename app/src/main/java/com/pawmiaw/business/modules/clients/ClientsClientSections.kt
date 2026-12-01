@@ -742,7 +742,7 @@ private fun ClientsAddressTile(
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -856,8 +856,8 @@ private fun ClientsHomeTile(
             .fillMaxWidth()
             .background(Theme.surface, shape)
             .then(
-                if (empty) Modifier.dashedBorder(1.dp, Theme.mix(Theme.blue, 30.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
-                else Modifier.border(1.dp, Theme.borderSoft, shape)
+                if (empty) Modifier.dashedBorder(Theme.borderWidth, Theme.mix(Theme.blue, 30.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
+                else Modifier.border(Theme.borderWidth, Theme.borderSoft, shape)
             )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

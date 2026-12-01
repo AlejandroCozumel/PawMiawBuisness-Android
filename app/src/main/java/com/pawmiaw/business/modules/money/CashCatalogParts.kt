@@ -186,7 +186,7 @@ fun CashCatalogChoicePill(
         modifier
             .heightIn(min = 40.dp)
             .background(if (isOn) Theme.wash(tone, 18.0) else Theme.surface, shape)
-            .border(2.dp, if (isOn) Theme.mix(tone, 60.0, Theme.inkStrong) else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (isOn) Theme.mix(tone, 60.0, Theme.inkStrong) else Theme.borderSoft, shape)
             .clip(shape)
             .plainButton(label = title, onClick = action)
             .semantics { selected = isOn }
@@ -255,7 +255,7 @@ fun CashPackField(
                         .padding(vertical = 4.dp)
                         .heightIn(min = 40.dp)
                         .background(Theme.wash(Theme.blue, 8.0), CapsuleShape)
-                        .border(2.dp, Theme.mix(Theme.blue, 55.0, Theme.borderSoft), CapsuleShape)
+                        .border(Theme.borderWidth, Theme.mix(Theme.blue, 55.0, Theme.borderSoft), CapsuleShape)
                         .padding(start = 14.dp, end = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -279,7 +279,7 @@ fun CashPackField(
                     .fillMaxWidth()
                     .formScrollTarget(key, form)
                     .background(Theme.surface, RoundedCornerShape(Theme.boxRadius))
-                    .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+                    .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

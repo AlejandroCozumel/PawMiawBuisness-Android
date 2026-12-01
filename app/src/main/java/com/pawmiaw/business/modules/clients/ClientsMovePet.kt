@@ -67,7 +67,7 @@ fun ClientsStamp(signed: Boolean, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .dashedBorder(2.dp, Theme.mix(Theme.inkSoft, 45.0, Theme.borderSoft), Theme.boxRadius, 6.dp, 5.dp)
+            .dashedBorder(Theme.borderWidth, Theme.mix(Theme.inkSoft, 45.0, Theme.borderSoft), Theme.boxRadius, 6.dp, 5.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -276,7 +276,7 @@ private fun ClientsMoveClientPicker(
             Modifier
                 .fillMaxWidth()
                 .background(Theme.wash(Theme.blue, 8.0), shape)
-                .border(2.dp, Theme.blue, shape)
+                .border(Theme.borderWidth, Theme.blue, shape)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -320,7 +320,7 @@ private fun ClientsMoveClientPicker(
                             .fillMaxWidth()
                             .heightIn(max = 320.dp)
                             .clip(shape)
-                            .border(1.dp, Theme.borderSoft, shape)
+                            .border(Theme.borderWidth, Theme.borderSoft, shape)
                             .verticalScroll(rememberScrollState()),
                     ) {
                         results.forEachIndexed { index, client ->

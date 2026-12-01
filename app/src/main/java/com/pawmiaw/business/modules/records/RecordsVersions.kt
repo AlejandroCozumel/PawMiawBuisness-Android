@@ -199,7 +199,7 @@ fun RecordsVersionSheet(record: RecordsRecord, number: Int, latest: Int, modifie
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+                        .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
                         .padding(horizontal = 14.dp, vertical = 2.dp),
                 ) {
                     RecordsLabelledRow(label = L("Title"), value = doc.title.nonEmpty ?: asSigned.kind.label)

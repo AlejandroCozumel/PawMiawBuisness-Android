@@ -153,41 +153,43 @@ private fun CashStorePage(initialTab: CashStoreTab? = null) {
     } else {
         CashKeepsRegister(device)
         ReloadsOnScope { load() }
-        PageScroll(maxWidth = 1180.dp, refresh = { load() }) {
-            StoreHeader(
-                device = device, settings = settings, todaysSales = todaysSales, current = current, owingOnly = owingOnly.value,
-                openTab = { next, owing ->
-                    owingOnly.value = owing
-                    tab = next
-                },
-                openOwing = {
-                    salesView += 1
-                    owingOnly.value = true
-                    tab = CashStoreTab.sales
-                },
-            )
-            ToneTabs(
-                tabs = tabs.map { ToneTabs.Tab(it, storeTabTitle(it), icon = storeTabIcon(it)) },
-                selection = stateOf({ current }, { next ->
-                    // The "Balance due" filter belongs to the Sales tab: leaving it takes it off.
-                    if (next != CashStoreTab.sales) owingOnly.value = false
-                    tab = next
-                }),
-                label = L("Store"),
-            )
-            val loaded = settings
-            val error = settingsError
-            if (loaded != null) {
-                when (current) {
-                    CashStoreTab.sell -> CashCounter(settings = loaded, device = device, openRegister = { tab = CashStoreTab.register })
-                    CashStoreTab.sales -> key(salesView) { CashSalesTab(owingOnly = owingOnly) }
-                    CashStoreTab.register -> CashRegisterTab(device = device)
-                    CashStoreTab.settings -> CashStoreSettingsTab(settings = loaded, onSaved = { settings = it })
+        CashCartDock {
+            PageScroll(maxWidth = 1180.dp, refresh = { load() }) {
+                StoreHeader(
+                    device = device, settings = settings, todaysSales = todaysSales, current = current, owingOnly = owingOnly.value,
+                    openTab = { next, owing ->
+                        owingOnly.value = owing
+                        tab = next
+                    },
+                    openOwing = {
+                        salesView += 1
+                        owingOnly.value = true
+                        tab = CashStoreTab.sales
+                    },
+                )
+                ToneTabs(
+                    tabs = tabs.map { ToneTabs.Tab(it, storeTabTitle(it), icon = storeTabIcon(it)) },
+                    selection = stateOf({ current }, { next ->
+                        // The "Balance due" filter belongs to the Sales tab: leaving it takes it off.
+                        if (next != CashStoreTab.sales) owingOnly.value = false
+                        tab = next
+                    }),
+                    label = L("Store"),
+                )
+                val loaded = settings
+                val error = settingsError
+                if (loaded != null) {
+                    when (current) {
+                        CashStoreTab.sell -> CashCounter(settings = loaded, device = device, openRegister = { tab = CashStoreTab.register })
+                        CashStoreTab.sales -> key(salesView) { CashSalesTab(owingOnly = owingOnly) }
+                        CashStoreTab.register -> CashRegisterTab(device = device)
+                        CashStoreTab.settings -> CashStoreSettingsTab(settings = loaded, onSaved = { settings = it })
+                    }
+                } else if (error != null) {
+                    ErrorState(message = error) { load() }
+                } else {
+                    LoadingState()
                 }
-            } else if (error != null) {
-                ErrorState(message = error) { load() }
-            } else {
-                LoadingState()
             }
         }
     }

@@ -215,14 +215,15 @@ fun PMButtonStyle(
         ButtonSize.small -> 10.dp
         else -> 16.dp
     }
+    val inHeader = LocalHeaderButtons.current
     val foreground = when (variant) {
-        ButtonVariant.primary -> Theme.onBlue
+        ButtonVariant.primary -> if (inHeader) Theme.navy else Theme.onBlue
         ButtonVariant.outline, ButtonVariant.link -> Theme.blue
         ButtonVariant.destructive -> Theme.coral
         ButtonVariant.ghost -> Theme.inkStrong
     }
     val background = when (variant) {
-        ButtonVariant.primary -> Theme.blue
+        ButtonVariant.primary -> if (inHeader) Color(0xFFFFB000) else Theme.blue
         ButtonVariant.outline -> Theme.surface
         ButtonVariant.destructive -> Theme.coral.copy(alpha = 0.1f)
         ButtonVariant.ghost, ButtonVariant.link -> Color.Transparent
@@ -242,7 +243,7 @@ fun PMButtonStyle(
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
             .height(height)
             .background(background, shape)
-            .then(if (edge != null) Modifier.border(2.dp, edge, shape) else Modifier)
+            .then(if (edge != null) Modifier.border(Theme.borderWidth, edge, shape) else Modifier)
             .then(
                 if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = null, enabled = isEnabled, role = Role.Button, onClick = onClick)
                 else Modifier
@@ -297,7 +298,7 @@ fun PMButtonContent(
     modifier: Modifier = Modifier,
 ) {
     val spinnerTint = when (variant) {
-        ButtonVariant.primary -> Theme.onBlue
+        ButtonVariant.primary -> if (LocalHeaderButtons.current) Theme.navy else Theme.onBlue
         ButtonVariant.outline, ButtonVariant.link -> Theme.blue
         ButtonVariant.destructive -> Theme.coral
         ButtonVariant.ghost -> tint ?: Theme.inkStrong
@@ -335,7 +336,7 @@ fun IconCircleLabel(
     Box(
         modifier
             .size(size)
-            .then(if (bordered) Modifier.background(Theme.surface, CircleShape).border(1.dp, Theme.borderSoft, CircleShape) else Modifier),
+            .then(if (bordered) Modifier.background(Theme.surface, CircleShape).border(Theme.borderWidth, Theme.borderSoft, CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Glyph(systemImage, 16.dp, tint = tint)

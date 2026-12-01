@@ -81,7 +81,8 @@ private fun StaysPageView() {
 
     val tab = remember { mutableStateOf(StaysTab.board) }
     /** The first day chosen: it becomes the board's together with its stays, never before them. */
-    var askedFrom by remember { mutableStateOf(StaysDay.add(StaysDay.today(), -1)) }
+    var askedFrom by remember { mutableStateOf(StaysDay.today()) }
+    val careDay = remember { mutableStateOf<String?>(null) }
     val boardAnswers = remember { LatestAnswer<StaysBoardKey>() }
     val pageAnswers = remember { LatestAnswer<String?>() }
     var page by remember { mutableStateOf<StaysPage?>(null) }
@@ -258,11 +259,28 @@ private fun StaysPageView() {
         ToneTabs(tabs = tabs, selection = tab, look = ToneTabs.Look.solid, label = L("Stays"))
     }
 
+    val boardTab = tab.value == StaysTab.board
+    val careTab = tab.value == StaysTab.today
+    val activeDay = when {
+        boardTab -> askedFrom
+        careTab -> careDay.value ?: today
+        else -> today
+    }
+    val week = rememberHeaderWeek(
+        day = activeDay, today = today, dots = if (boardTab) staysWeekDots else emptySet(),
+        turnsDay = boardTab, resetKey = tab.value,
+    ) { next ->
+        if (boardTab) askedFrom = next
+        else careDay.value = next.takeUnless { it == today }
+    }.takeIf { boardTab || careTab }
+
     PageScroll(maxWidth = 1180.dp, refresh = { load() }) {
         ModuleHeader(
             icon = "bed-double",
             title = L("Stays"),
-            subtitle = StaysDay.long(today).staysCapitalizedFirst,
+            subtitle = StaysDay.long(activeDay).staysCapitalizedFirst,
+            tool = week?.button,
+            drawer = week?.strip,
             stats = headerStats,
             storageKey = "stays",
         ) {
@@ -271,18 +289,11 @@ private fun StaysPageView() {
                     PMButton(L("New stay"), systemImage = "plus") { booking = StaysBookingPreset(unitId = null, day = today) }
                 }
                 if (offersSitting) {
-                    PMButton(L("New home stay"), systemImage = "house") { booking = StaysBookingPreset(unitId = null, day = today, home = true) }
+                    PMButton(L("New home stay"), systemImage = "house", variant = if (offersRooms) ButtonVariant.outline else ButtonVariant.primary) { booking = StaysBookingPreset(unitId = null, day = today, home = true) }
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TabBar()
-            // The board starts the day before the chosen one, so what it was left with is still in
-            // sight; the arrows move the board with the week.
-            if (tab.value == StaysTab.board) {
-                WeekCard(day = StaysDay.add(askedFrom, 1), today = today, dots = staysWeekDots, turnsDay = true) { askedFrom = StaysDay.add(it, -1) }
-            }
-        }
+        TabBar()
         when (tab.value) {
             StaysTab.board -> {
                 val shown = page
@@ -303,7 +314,7 @@ private fun StaysPageView() {
                     LoadingState()
                 }
             }
-            StaysTab.today -> StaysCareTodayView(canCare = workspace.can(Permission.staysCare))
+            StaysTab.today -> StaysCareTodayView(canCare = workspace.can(Permission.staysCare), selection = careDay)
             StaysTab.rooms -> StaysRoomsView(canManage = canManage)
             StaysTab.requests -> StaysRequestsView(held = held)
         }
@@ -342,10 +353,10 @@ private fun StaysTodayMovements(stays: List<StaysStay>, today: String) {
 
     @Composable
     fun Group(title: String, list: List<StaysStay>, departure: Boolean) {
-        Card(spacing = 8.dp) {
-            StaysEyebrow(text = title, modifier = Modifier.padding(bottom = 4.dp))
-            if (list.isEmpty()) Text(L("No one"), style = Theme.text(14), color = Theme.inkSoft)
-            for (stay in list) {
+        BoardSectionCard(title = title, count = list.size, tone = if (departure) Theme.mango else Theme.aqua) {
+            if (list.isEmpty()) Text(L("No one"), Modifier.padding(16.dp), style = Theme.text(14), color = Theme.inkSoft)
+            list.forEachIndexed { index, stay ->
+                if (index > 0) RowDivider()
                 StaysTintedRow(
                     tint = if (stay.late != null) ProviderState.problem.color else (if (departure) Theme.mango else Theme.aqua),
                     edge = if (stay.late != null) ProviderState.problem.color else null,
@@ -370,16 +381,14 @@ private fun StaysTodayMovements(stays: List<StaysStay>, today: String) {
         }
     }
 
-    if (arrivals.isNotEmpty() || departures.isNotEmpty()) {
-        StaysGrid(
-            items = listOf<@Composable () -> Unit>(
-                { Group(L("Arriving today"), arrivals, departure = false) },
-                { Group(L("Leaving today"), departures, departure = true) },
-            ),
-            minimum = 320.dp,
-            spacing = 16.dp,
-        ) { it() }
-    }
+    StaysGrid(
+        items = listOf<@Composable () -> Unit>(
+            { Group(L("Arriving today"), arrivals, departure = false) },
+            { Group(L("Leaving today"), departures, departure = true) },
+        ),
+        minimum = 320.dp,
+        spacing = 16.dp,
+    ) { it() }
 }
 
 /** "Jueves 1 de octubre" from "jueves 1 de octubre". */

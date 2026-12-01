@@ -213,7 +213,7 @@ private fun CollectionsBucketTile(bucket: String, summary: CashCollections.Summa
             .semantics { selected = active }
             .plainButton(enabled = amount != null, onClick = onTap)
             .background(Theme.surface, box)
-            .border(2.dp, if (active) Theme.inkStrong else Theme.borderSoft, box)
+            .border(Theme.borderWidth, if (active) Theme.inkStrong else Theme.borderSoft, box)
             .padding(12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -710,7 +710,7 @@ private fun AccountReminderButton(channel: String, title: String, hint: String, 
             .clip(box)
             .plainButton(enabled = available && reminding == null) { onSend(channel) }
             .background(Theme.surface, box)
-            .border(2.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

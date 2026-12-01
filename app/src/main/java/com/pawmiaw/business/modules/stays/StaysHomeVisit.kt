@@ -345,7 +345,7 @@ private fun StaysHomeVisitSheetBody(
                     .size(32.dp)
                     .clip(CircleShape)
                     .background(if (done) Theme.blue else Color.Transparent, CircleShape)
-                    .border(2.dp, if (done) Theme.blue else Theme.borderStrong, CircleShape)
+                    .border(Theme.borderWidth, if (done) Theme.blue else Theme.borderStrong, CircleShape)
                     .plainButton(
                         enabled = enabled,
                         label = if (done) LF("Mark %@ as not done", task.label ?: "") else LF("Mark %@ as done", task.label ?: ""),
@@ -498,7 +498,7 @@ private fun StaysHomeVisitSheetBody(
                                 Modifier
                                     .fillMaxWidth()
                                     .clip(shape)
-                                    .border(1.dp, Theme.borderSoft, shape),
+                                    .border(Theme.borderWidth, Theme.borderSoft, shape),
                             ) {
                                 APIConfig.assetURL(report.photoUrl)?.let { url ->
                                     Box(Modifier.fillMaxWidth().height(180.dp).background(Theme.surfaceMuted)) {

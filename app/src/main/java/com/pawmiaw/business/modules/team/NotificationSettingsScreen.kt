@@ -281,7 +281,7 @@ fun TeamNotificationsSection(modifier: Modifier = Modifier) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                        .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                         .padding(horizontal = 16.dp, vertical = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -353,7 +353,7 @@ private fun CountPill(text: String, icon: String, accent: Color) {
         Modifier
             .height(32.dp)
             .background(accent, CapsuleShape)
-            .border(1.dp, Theme.blue, CapsuleShape)
+            .border(Theme.borderWidth, Theme.blue, CapsuleShape)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -374,7 +374,7 @@ private fun TimezoneField(timezone: String) {
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .background(Theme.surfaceMuted, shape)
-                .border(1.dp, Theme.borderSoft, shape)
+                .border(Theme.borderWidth, Theme.borderSoft, shape)
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -399,7 +399,7 @@ private fun CategoryRow(item: MutableState<TeamNotificationChoice>, saving: Bool
                     size = 40.dp,
                     iconSize = 16.dp,
                     ink = IconBadge.Ink.strong,
-                    modifier = Modifier.border(1.dp, Theme.blue, CircleShape),
+                    modifier = Modifier.border(Theme.borderWidth, Theme.blue, CircleShape),
                 )
                 Text(TeamNotificationCopy.label(category), style = Theme.heading(20), color = Theme.inkStrong)
             }
@@ -411,7 +411,7 @@ private fun CategoryRow(item: MutableState<TeamNotificationChoice>, saving: Bool
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.surfaceMuted, box)
-                    .border(1.dp, Theme.borderSoft, box)
+                    .border(Theme.borderWidth, Theme.borderSoft, box)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -437,7 +437,7 @@ private fun CategoryRow(item: MutableState<TeamNotificationChoice>, saving: Bool
                                 .semantics { selected = on }
                                 .heightIn(min = 36.dp)
                                 .background(if (on) Theme.wash(Theme.lime, 42.0) else Theme.surface, CapsuleShape)
-                                .border(1.dp, if (on) Theme.blue else Theme.borderSoft, CapsuleShape)
+                                .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, CapsuleShape)
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -452,7 +452,7 @@ private fun CategoryRow(item: MutableState<TeamNotificationChoice>, saving: Bool
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.surfaceMuted, box)
-                    .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -483,7 +483,7 @@ private fun ChannelToggle(title: String, icon: String, accent: Color, saving: Bo
             .alpha(if (saving) 0.6f else 1f)
             .heightIn(min = 40.dp)
             .background(if (isOn.value) Theme.wash(accent, 34.0) else Theme.surfaceMuted, CapsuleShape)
-            .border(2.dp, if (isOn.value) Theme.blue else Theme.borderSoft, CapsuleShape)
+            .border(Theme.borderWidth, if (isOn.value) Theme.blue else Theme.borderSoft, CapsuleShape)
             .padding(horizontal = 12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

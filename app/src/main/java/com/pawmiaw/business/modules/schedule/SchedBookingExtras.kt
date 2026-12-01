@@ -288,7 +288,7 @@ private fun SchedStepper(value: Int, range: IntRange, onChange: (Int) -> Unit, l
             Modifier
                 .height(32.dp)
                 .background(Theme.surfaceMuted, pill)
-                .border(1.dp, Theme.borderSoft, pill),
+                .border(Theme.borderWidth, Theme.borderSoft, pill),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val canLower = value > range.first
@@ -426,7 +426,7 @@ private fun SchedAddressOption(address: ClientsAddress, active: Boolean, onPick:
         Modifier
             .fillMaxWidth()
             .background(if (active) Theme.wash(Theme.aqua, 18.0) else Theme.surface, shape)
-            .border(1.5.dp, if (active) Theme.aqua.copy(alpha = 0.7f) else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (active) Theme.aqua.copy(alpha = 0.7f) else Theme.borderSoft, shape)
             .plainButton(role = Role.RadioButton) { onPick() }
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

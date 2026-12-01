@@ -79,7 +79,7 @@ fun SignaturePad(
                 // The ink stays in the box, as it does in the image that is saved.
                 .clip(shape)
                 .background(Color.White, shape)
-                .border(1.5.dp, Theme.borderStrong, shape)
+                .border(Theme.borderWidth, Theme.borderStrong, shape)
                 .semantics { contentDescription = L("Your signature") }
                 .pointerInput(Unit) {
                     // DragGesture(minimumDistance: 0): a touch starts a stroke, a move adds to it.

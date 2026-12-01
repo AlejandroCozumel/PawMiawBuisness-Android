@@ -117,7 +117,7 @@ fun SvcReassignSheet(item: SvcHomeVisitItem, members: List<SvcMember>, modifier:
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
+                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
                     .padding(horizontal = 16.dp, vertical = 24.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -169,7 +169,7 @@ fun SvcVisitCheckSheet(item: SvcHomeVisitItem, timeZone: String?, locationOn: Bo
         Column(
             Modifier
                 .fillMaxWidth()
-                .border(1.5.dp, Theme.borderSoft, shape)
+                .border(Theme.borderWidth, Theme.borderSoft, shape)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -247,7 +247,7 @@ fun SvcVisitCheckSheet(item: SvcHomeVisitItem, timeZone: String?, locationOn: Bo
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
+                        .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.Top,

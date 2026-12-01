@@ -540,6 +540,7 @@ data class HomeGroomingToday(
 data class HomeGroomItem(
     val appointmentId: String,
     val groomStage: String? = null,
+    val billing: String? = null,
     val startsAt: String? = null,
     val serviceLabel: String? = null,
     val pet: HomePetRef? = null,

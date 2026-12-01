@@ -76,16 +76,8 @@ fun HomeStrip(
             if (value) AppContext.defaults.edit().putBoolean(key, true).apply() else AppContext.defaults.edit().remove(key).apply()
         }
     }
-    Column(modifier.fillMaxWidth()) {
-        val hint = if (folded.value) LF("Show %@", title) else LF("Hide %@", title)
-        BoardStrip(
-            title = title, count = count, dot = dot, linkTitle = linkTitle, link = link, folded = folded,
-            modifier = Modifier.semantics { onClick(label = hint) { folded.value = !folded.value; true } },
-        )
-        if (!folded.value) {
-            content()
-        }
-        RowDivider()
+    BoardSectionCard(title, count, dot, linkTitle, link, folded, modifier) {
+        content()
     }
 }
 

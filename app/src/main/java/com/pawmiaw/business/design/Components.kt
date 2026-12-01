@@ -228,7 +228,7 @@ fun Card(
             .fillMaxWidth()
             .cardShadowUnlessFlat(flat, shape)
             .background(tint?.let { Theme.wash(it, 14.0) } ?: Theme.surface, shape)
-            .border(if (tint == null) 1.dp else 2.dp, tint?.copy(alpha = 0.75f) ?: Theme.borderSoft, shape)
+            .border(Theme.borderWidth, tint?.copy(alpha = 0.75f) ?: if (flat) Theme.borderSoft else Theme.cardBorder, shape)
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(spacing),
         content = content,
@@ -347,9 +347,9 @@ private fun StatusChipBody(text: String, state: ProviderState, outlined: Boolean
     val fill = brand ?: if (outlined) state.wash else state.color
     val ink = if (brand != null) Theme.inkOnBright else if (outlined) Theme.inkStrong else state.ink
     val edge = when {
-        brand != null -> Modifier.border(2.dp, if (brand == Theme.blue) Theme.lime else Theme.blueFixed, CapsuleShape)
-        outlined -> Modifier.dashedBorder(2.dp, state.color, null, 4.dp, 3.dp)
-        else -> Modifier.border(2.dp, state.color, CapsuleShape)
+        brand != null -> Modifier.border(Theme.borderWidth, if (brand == Theme.blue) Theme.lime else Theme.blueFixed, CapsuleShape)
+        outlined -> Modifier.dashedBorder(Theme.borderWidth, state.color, null, 4.dp, 3.dp)
+        else -> Modifier.border(Theme.borderWidth, state.color, CapsuleShape)
     }
     Text(
         text.uppercase(),
@@ -466,9 +466,9 @@ fun Chip(
         else -> Theme.inkStrong
     }
     val edge = when {
-        pending -> Modifier.dashedBorder(1.5.dp, ProviderState.waiting.color, null, 4.dp, 3.dp)
-        outlined -> Modifier.border(1.dp, Theme.borderSoft, CapsuleShape)
-        ring -> Modifier.border(1.dp, color, CapsuleShape)
+        pending -> Modifier.dashedBorder(Theme.borderWidth, ProviderState.waiting.color, null, 4.dp, 3.dp)
+        outlined -> Modifier.border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
+        ring -> Modifier.border(Theme.borderWidth, color, CapsuleShape)
         border != null -> Modifier.border(
             if (size == Chip.Size.large || size == Chip.Size.header) 1.5.dp else 1.dp,
             Theme.mix(color, border, Theme.borderSoft),
@@ -581,7 +581,7 @@ fun TagChip(
         modifier
             .then(if (size == TagChip.Size.header) Modifier.heightIn(min = 32.dp) else Modifier)
             .background(fill, CapsuleShape)
-            .border(1.dp, edge, CapsuleShape)
+            .border(Theme.borderWidth, edge, CapsuleShape)
             .padding(
                 horizontal = when (size) {
                     TagChip.Size.xs -> 8.dp
@@ -638,22 +638,23 @@ fun FilterChip(
     modifier: Modifier = Modifier,
     action: () -> Unit,
 ) {
-    val ink = if (solid) (if (isSelected) Theme.onBlue else Theme.inkSoft) else (if (isSelected) Theme.inkStrong else Theme.inkSoft)
-    val fill = if (solid) (if (isSelected) Theme.blue else Theme.surface) else (if (isSelected) Theme.wash(tone, 26.0) else Theme.surface)
-    val edge = if (solid) (if (isSelected) Theme.blue else Theme.borderSoft) else (if (isSelected) Theme.mix(tone, 75.0, Theme.inkStrong) else Theme.borderSoft)
+    val ink = if (isSelected) Theme.onBlue else Theme.inkStrong
+    val selectedFill = if (solid) Theme.blue else Theme.mix(tone, 50.0, Theme.inkStrong)
+    val fill = if (isSelected) selectedFill else Theme.surface
+    val edge = if (isSelected) selectedFill else if (solid) Theme.borderSoft else tone
     Row(
         modifier
             .plainButton(onClick = action)
             .semantics { selected = isSelected }
             .height(36.dp)
             .background(fill, CapsuleShape)
-            .border(if (solid) 2.dp else 1.5.dp, edge, CapsuleShape)
+            .border(Theme.borderWidth, edge, CapsuleShape)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (dot != null) Box(Modifier.size(8.dp).background(dot, CircleShape))
-        if (icon != null) Glyph(icon, 14.dp, tint = if (solid) ink else Theme.mix(tone, 70.0, Theme.inkStrong))
+        if (dot != null) Box(Modifier.size(8.dp).background(if (isSelected) ink else dot, CircleShape))
+        if (icon != null) Glyph(icon, 14.dp, tint = ink)
         Text(title, style = brandText(14, FontWeight.Bold), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (count != null) {
             if (solid) {
@@ -665,8 +666,8 @@ fun FilterChip(
                     style = brandText(12, FontWeight.Bold).monospacedDigit(),
                     color = if (isSelected) Theme.onBlue else Theme.inkStrong,
                 )
-            } else if (count > 0) {
-                Text(if (count > 99) "99+" else "$count", style = brandText(12, FontWeight.ExtraBold).monospacedDigit(), color = Theme.inkSoft)
+            } else {
+                Text(if (count > 99) "99+" else "$count", style = brandText(12, FontWeight.ExtraBold).monospacedDigit(), color = ink)
             }
         }
     }
@@ -686,7 +687,7 @@ fun FilterChip(
         modifier
             .height(36.dp)
             .background(Theme.wash(tone, 26.0), CapsuleShape)
-            .border(1.5.dp, Theme.mix(tone, 75.0, Theme.inkStrong), CapsuleShape)
+            .border(Theme.borderWidth, Theme.mix(tone, 75.0, Theme.inkStrong), CapsuleShape)
             .padding(start = if (face == null) 12.dp else 4.dp, end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -777,7 +778,7 @@ fun ToneChip(
             .shadow(if (isOn) 1.5.dp else 0.dp, CapsuleShape, clip = false, ambientColor = Theme.navy.copy(alpha = 0.1f), spotColor = Theme.navy.copy(alpha = 0.1f))
             .height(40.dp)
             .background(if (isOn) tone.fill else Theme.surface, CapsuleShape)
-            .border(1.dp, if (isOn) tone.fill else Theme.borderSoft, CapsuleShape)
+            .border(Theme.borderWidth, if (isOn) tone.fill else Theme.borderSoft, CapsuleShape)
             .padding(start = if (shownIcon == null) 14.dp else 8.dp, end = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -812,7 +813,7 @@ fun ToneChip(
             .semantics { selected = isOn }
             .height(40.dp)
             .background(if (isOn) Theme.wash(plain, 12.0) else Theme.surface, CapsuleShape)
-            .border(1.dp, if (isOn) plain else Theme.borderSoft, CapsuleShape)
+            .border(Theme.borderWidth, if (isOn) plain else Theme.borderSoft, CapsuleShape)
             .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -839,7 +840,7 @@ fun ToneMenuLabel(title: String, icon: String? = null, tone: ChipTone = ChipTone
         modifier
             .height(40.dp)
             .background(if (isOn) tone.fill else Theme.surface, CapsuleShape)
-            .border(1.dp, if (isOn) tone.fill else Theme.borderSoft, CapsuleShape)
+            .border(Theme.borderWidth, if (isOn) tone.fill else Theme.borderSoft, CapsuleShape)
             .padding(start = if (icon == null) 14.dp else 8.dp, end = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -866,7 +867,7 @@ fun FilterMenuLabel(title: String, selected: Boolean = false, modifier: Modifier
         modifier
             .height(36.dp)
             .background(if (selected) Theme.wash(Theme.blue, 12.0) else Theme.surface, CapsuleShape)
-            .border(1.dp, if (selected) Theme.blue else Theme.borderSoft, CapsuleShape)
+            .border(Theme.borderWidth, if (selected) Theme.blue else Theme.borderSoft, CapsuleShape)
             .padding(start = 14.dp, end = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -881,27 +882,32 @@ fun FilterMenuLabel(title: String, selected: Boolean = false, modifier: Modifier
  * one filled navy (white in dark) with the surface's ink. Options are (value, title, count).
  */
 @Composable
-fun <Value> StatusTabs(options: List<Triple<Value, String, Int?>>, selection: MutableState<Value>, modifier: Modifier = Modifier) {
+fun <Value> StatusTabs(options: List<Triple<Value, String, Int?>>, selection: MutableState<Value>, modifier: Modifier = Modifier, tones: Map<Value, Color> = emptyMap()) {
     Row(
         modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         for ((value, title, count) in options) {
             val chosen = value == selection.value
+            val tone = tones[value]
+            val ink = if (chosen) Theme.surface else Theme.inkStrong
+            val fill = if (tone == null) Theme.inkStrong else Theme.mix(tone, 50.0, Theme.inkStrong)
             Row(
                 Modifier
                     .plainButton { selection.value = value }
                     .semantics { selected = chosen }
                     .height(32.dp)
-                    .background(if (chosen) Theme.inkStrong else Color.Transparent, CapsuleShape)
+                    .background(if (chosen) fill else Theme.surface, CapsuleShape)
+                    .border(Theme.borderWidth, if (chosen) fill else tone ?: Theme.borderStrong, CapsuleShape)
                     .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val style = brandText(12, FontWeight.Bold)
-                Text(title, style = style, color = if (chosen) Theme.surface else Theme.inkSoft)
+                if (tone != null) Box(Modifier.size(8.dp).background(if (chosen) ink else tone, CircleShape))
+                val style = brandText(13, FontWeight.Bold)
+                Text(title, style = style, color = ink)
                 if (count != null) {
-                    Text("$count", style = style.monospacedDigit(), color = if (chosen) Theme.surface.copy(alpha = 0.8f) else Theme.inkStrong)
+                    Text("$count", style = style.monospacedDigit(), color = ink)
                 }
             }
         }
@@ -972,7 +978,7 @@ fun EmptyState(
         modifier
             .fillMaxWidth()
             .then(
-                if (panel) Modifier.background(Theme.surface, shape).dashedBorder(2.dp, Theme.borderSoft, Theme.cardRadius, 6.dp, 5.dp)
+                if (panel) Modifier.background(Theme.surface, shape).dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.cardRadius, 6.dp, 5.dp)
                 else Modifier
             )
             .padding(horizontal = 16.dp, vertical = if (panel) 36.dp else 28.dp),

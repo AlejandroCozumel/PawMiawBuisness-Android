@@ -256,7 +256,7 @@ fun CashStoreSettingsTab(settings: CashStoreSettings, onSaved: (CashStoreSetting
         Column(
             Modifier
                 .fillMaxWidth()
-                .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+                .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -470,7 +470,7 @@ fun CashStoreSettingsTab(settings: CashStoreSettings, onSaved: (CashStoreSetting
                     Modifier
                         .fillMaxWidth()
                         .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
-                        .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+                        .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,

@@ -602,7 +602,7 @@ fun SvcOutboxRow(
         modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.destructive, 8.0), shape)
-            .border(1.5.dp, Theme.mix(Theme.destructive, 45.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, Theme.mix(Theme.destructive, 45.0, Theme.borderSoft), shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -642,7 +642,7 @@ fun SvcOfflineBanner(
             modifier
                 .fillMaxWidth()
                 .background(Theme.wash(Theme.mango, 22.0), shape)
-                .border(1.5.dp, Theme.mix(Theme.mango, 70.0, Theme.borderSoft), shape)
+                .border(Theme.borderWidth, Theme.mix(Theme.mango, 70.0, Theme.borderSoft), shape)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

@@ -383,7 +383,7 @@ private fun CredentialRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -686,7 +686,7 @@ fun TeamCredentialSheet(
                     .formScrollTarget("declare", form)
                     .semantics { stateDescription = if (declare) L("On") else L("Off") }
                     .plainButton { declare = !declare; form.clear("declare") }
-                    .border(1.dp, Theme.borderSoft, box)
+                    .border(Theme.borderWidth, Theme.borderSoft, box)
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,

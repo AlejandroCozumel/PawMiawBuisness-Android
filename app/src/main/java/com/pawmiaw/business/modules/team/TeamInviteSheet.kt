@@ -235,7 +235,7 @@ fun TeamInviteSheet(
                 }
                 InviteStep.review -> {
                     val box = RoundedCornerShape(Theme.boxRadius)
-                    Column(Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, box)) {
+                    Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, box)) {
                         ReviewRow(L("Who"), title = trimmedName, detail = trimmedEmail) { step = InviteStep.who }
                         RowDivider()
                         ReviewRow(L("Role"), title = TeamRole.label(role), detail = TeamRole.summary(role)) { step = InviteStep.role }
@@ -270,7 +270,7 @@ private fun DangerBox(text: String, ink: androidx.compose.ui.graphics.Color) {
         Modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.destructive, 6.0), box)
-            .border(1.dp, Theme.mix(Theme.destructive, 40.0, Theme.borderSoft), box)
+            .border(Theme.borderWidth, Theme.mix(Theme.destructive, 40.0, Theme.borderSoft), box)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         style = Theme.text(14, FontWeight.SemiBold),
         color = ink,
@@ -313,7 +313,7 @@ private fun SentView(sent: TeamInvitation, workspaceName: String, copied: Boolea
         Modifier
             .fillMaxWidth()
             .background(Theme.wash(done, 9.0), box)
-            .border(1.dp, Theme.mix(done, 45.0, Theme.borderSoft), box)
+            .border(Theme.borderWidth, Theme.mix(done, 45.0, Theme.borderSoft), box)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -330,7 +330,7 @@ private fun SentView(sent: TeamInvitation, workspaceName: String, copied: Boolea
                 message,
                 Modifier
                     .fillMaxWidth()
-                    .border(1.dp, Theme.borderSoft, box)
+                    .border(Theme.borderWidth, Theme.borderSoft, box)
                     .padding(12.dp),
                 style = Theme.text(14),
                 color = Theme.inkStrong,
@@ -359,7 +359,7 @@ fun TeamRoleAccessSummary(role: String, roles: List<TeamRolePermissions>?, modif
         modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.surfaceMuted, 45.0), box)
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -369,7 +369,7 @@ fun TeamRoleAccessSummary(role: String, roles: List<TeamRolePermissions>?, modif
                 Row(
                     Modifier
                         .background(Theme.surface, CapsuleShape)
-                        .border(1.dp, Theme.borderSoft, CapsuleShape)
+                        .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -414,7 +414,7 @@ fun TeamRoleChoice(
             .plainButton(onClick = onSelect)
             .semantics { this.selected = selected }
             .background(if (selected) Theme.wash(Theme.blue, 8.0) else Theme.surface, box)
-            .border(2.dp, if (selected) Theme.blue else Theme.borderSoft, box)
+            .border(Theme.borderWidth, if (selected) Theme.blue else Theme.borderSoft, box)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,

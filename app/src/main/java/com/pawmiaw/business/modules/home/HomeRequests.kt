@@ -346,7 +346,7 @@ fun HomeProgramRequestSheet(request: StaysRequest, modifier: Modifier = Modifier
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.wash(Theme.blue, 5.0), shape)
-                    .border(1.dp, Theme.borderSoft, shape)
+                    .border(Theme.borderWidth, Theme.borderSoft, shape)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {

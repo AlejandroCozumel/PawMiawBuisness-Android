@@ -1118,7 +1118,7 @@ fun CashInvoiceStatusChip(text: String, state: ProviderState, modifier: Modifier
             .wrapContentWidth()
             .height(24.dp)
             .background(Theme.wash(state.color, if (late) 10.0 else 18.0), CapsuleShape)
-            .border(1.dp, Theme.mix(state.color, 55.0, Theme.borderSoft), CapsuleShape)
+            .border(Theme.borderWidth, Theme.mix(state.color, 55.0, Theme.borderSoft), CapsuleShape)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -47,7 +47,7 @@ fun mixColors(a: Color, percent: Double, b: Color): Color {
 
 object Theme {
     // MARK: Surfaces and ink (web --canvas/--surface/--ink-*)
-    val canvasPair = scheme(Triple(245, 247, 251), Triple(18, 18, 20))          // --provider-canvas
+    val canvasPair = scheme(Triple(250, 250, 248), Triple(18, 18, 20))          // --provider-canvas
     val surfacePair = scheme(Triple(255, 255, 255), Triple(28, 28, 30))
     val surfaceMutedPair = scheme(Triple(245, 248, 251), Triple(36, 36, 40))
     val borderSoftPair = scheme(Triple(220, 228, 237), Triple(58, 58, 64))
@@ -144,6 +144,9 @@ object Theme {
     val sidebarControlBorder: Color @Composable @ReadOnlyComposable get() = sidebarControlBorderPair.resolve()
 
     // MARK: Shape (styles/radius.css; --organic is 0, so every corner is even)
+    val borderWidth = 2.dp
+    val cardBorder: Color @Composable @ReadOnlyComposable get() = blue.copy(alpha = 0.68f)
+    val heroFill: Color @Composable @ReadOnlyComposable get() = mix(blue, 45.0, surface)
     val cardRadius: Dp = 28.dp      // --radius-card: cards, panels, modals, the module header
     val boxRadius: Dp = 16.dp       // --radius-box: a bordered box or row inside a card, a menu
     val fieldRadius: Dp = 16.dp     // --radius-field: inputs, selects, switch cards
@@ -157,7 +160,7 @@ object Theme {
 fun Modifier.cardShadow(shape: Shape): Modifier {
     val dark = LocalIsDark.current
     val color = if (dark) Color.Black.copy(alpha = 0.32f) else Theme.navy.copy(alpha = 0.08f)
-    return this.shadow(elevation = 18.dp, shape = shape, clip = false, ambientColor = color, spotColor = color)
+    return this.shadow(elevation = 12.dp, shape = shape, clip = false, ambientColor = color, spotColor = color)
 }
 
 /**

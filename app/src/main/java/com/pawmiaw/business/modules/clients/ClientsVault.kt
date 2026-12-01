@@ -269,7 +269,7 @@ fun ClientsRevealedVaultView(
         modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.blue, 6.0), shape)
-            .border(2.dp, Theme.mix(Theme.blue, 45.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, Theme.mix(Theme.blue, 45.0, Theme.borderSoft), shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

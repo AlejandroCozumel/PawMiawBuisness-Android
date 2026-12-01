@@ -735,7 +735,7 @@ private fun RxContextPill(text: String, face: Boolean = false, mark: @Composable
             Modifier
                 .heightIn(min = 32.dp)
                 .background(Theme.surfaceMuted, shape)
-                .border(1.dp, Theme.borderSoft, shape)
+                .border(Theme.borderWidth, Theme.borderSoft, shape)
                 .padding(start = if (face) 6.dp else 12.dp, end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -858,7 +858,7 @@ private fun RxMedicineRow(model: RxSheetModel, item: StockItemDraft, index: Int)
         Modifier
             .fillMaxWidth()
             .background(if (on) Theme.wash(Theme.aqua, 14.0) else Theme.surface, box)
-            .border(2.dp, if (on) Theme.blue else Theme.borderSoft, box)
+            .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, box)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

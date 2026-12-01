@@ -14,11 +14,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -39,13 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -97,7 +90,7 @@ fun IconBadge(
             .size(size)
             .then(
                 if (washPercent != null) Modifier.background(Theme.wash(accent, washPercent), CircleShape)
-                else Modifier.background(accent, CircleShape).border(1.dp, accent, CircleShape)
+                else Modifier.background(accent, CircleShape).border(Theme.borderWidth, accent, CircleShape)
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -202,7 +195,7 @@ private fun ModuleHeaderBody(
     val wide = LocalSizeClass.current == SizeClass.regular
     val foldKey = storageKey?.let { "header-collapsed:$it" }
     // The fold chosen by a tap on this screen; null until then.
-    var tapped by remember { mutableStateOf<Boolean?>(null) }
+    var tapped by remember(foldKey) { mutableStateOf<Boolean?>(null) }
 
     // Folded or open (web provider-module-header.tsx): what the person chose for this page
     // (remembered once they fold or open it), else the screen's default — folded on a phone,
@@ -216,7 +209,8 @@ private fun ModuleHeaderBody(
         if (foldKey != null) AppContext.defaults.edit().putBoolean(foldKey, value).apply()
     }
 
-    val parts = HeaderParts(icon, title, subtitle, accent, media, titleAccessory, tool, drawer, stats, actionsOnRow, actions, wide, collapsed, setCollapsed)
+    val canFold = stats.isNotEmpty() || actions != null || !subtitle.isNullOrBlank()
+    val parts = HeaderParts(icon, title, subtitle, accent, media, titleAccessory, tool, drawer, stats, actionsOnRow, actions, wide, collapsed, canFold, setCollapsed)
     val shape = RoundedCornerShape(Theme.cardRadius)
     Column(
         modifier
@@ -224,7 +218,7 @@ private fun ModuleHeaderBody(
             .cardShadow(shape)
             .clip(shape)
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape),
+            .border(Theme.borderWidth, Theme.blue, shape),
     ) {
         AnimatedContent(
             targetState = collapsed,
@@ -255,76 +249,51 @@ private class HeaderParts(
     val actions: (@Composable RowScope.() -> Unit)?,
     val wide: Boolean,
     val collapsed: Boolean,
+    val canFold: Boolean,
     val setCollapsed: (Boolean) -> Unit,
 ) {
-    // MARK: Open
+    @Composable
+    fun Open() = Hero(showDetails = true)
 
     @Composable
-    fun Open() {
-        Column(Modifier.fillMaxWidth()) {
+    fun Folded() = Hero(showDetails = false)
+
+    @Composable
+    private fun Hero(showDetails: Boolean) {
+        Box(Modifier.fillMaxWidth().background(Theme.heroFill)) {
+            Glyph(
+                "pawprint", 88.dp, tint = Theme.blue.copy(alpha = 0.16f),
+                modifier = Modifier.align(Alignment.BottomEnd).rotate(-18f),
+            )
             Column(
-                Modifier
-                    .fillMaxWidth()
-                    .openWash(accent)
-                    .padding(horizontal = if (wide) 24.dp else 16.dp, vertical = if (wide) 16.dp else 12.dp),
+                Modifier.fillMaxWidth().padding(horizontal = if (wide) 20.dp else 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (wide) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        MovesWithDay(Modifier.weight(1f)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Lead(56.dp)
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(title, Modifier.weight(1f, fill = false), style = Theme.heading(24), color = Theme.inkStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        titleAccessory?.invoke()
-                                    }
-                                    subtitle.nonEmpty?.let { Text(it, style = brandText(14, FontWeight.Medium), color = Theme.inkSoft) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MovesWithDay(Modifier.weight(1f)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Lead(if (wide) 44.dp else 36.dp)
+                            Column {
+                                Text(title, style = Theme.heading(20), color = Theme.inkStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (showDetails) subtitle.nonEmpty?.let {
+                                    Text(it, style = Theme.text(13, FontWeight.Medium), color = Theme.inkStrong)
                                 }
                             }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        if (!actionsOnRow && actions != null) ActionRow(scrolls = false)
-                        Buttons()
                     }
-                    drawer?.invoke()
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        MovesWithDay(Modifier.weight(1f)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Lead(36.dp)
-                                Text(title, Modifier.weight(1f), style = Theme.heading(20), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Buttons()
-                    }
-                    PhoneDrawer()
-                    // iOS: 10 between the lines, less 4 for the accessory and the subtitle.
-                    if (titleAccessory != null) {
-                        Spacer(Modifier.height(6.dp))
-                        MovesWithDay { FlowLayout(spacing = 6.dp) { titleAccessory.invoke() } }
-                    }
-                    subtitle.nonEmpty?.let {
-                        Spacer(Modifier.height(6.dp))
-                        MovesWithDay {
-                            Text(it, style = brandText(13, FontWeight.Medium), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (!actionsOnRow && actions != null) {
-                        Spacer(Modifier.height(10.dp))
-                        ActionRow(scrolls = true, Modifier.bleed(16.dp))
+                    Buttons()
+                }
+                if (titleAccessory != null) MovesWithDay { FlowLayout(spacing = 6.dp) { titleAccessory.invoke() } }
+                if (wide) drawer?.invoke() else PhoneDrawer()
+                if (stats.isNotEmpty() && (showDetails || stats.any { it.action != null })) {
+                    MovesWithDay(Modifier.bleed(16.dp)) {
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) { stats.forEach { StatChip(it) } }
                     }
                 }
-            }
-
-            if (actionsOnRow && actions != null) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.borderSoft))
-                ActionRow(scrolls = true, Modifier.fillMaxWidth().background(Theme.surface).padding(vertical = 10.dp))
-            }
-
-            if (stats.isNotEmpty()) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.borderSoft))
-                MovesWithDay { StatGrid() }
+                if (actions != null && (showDetails || !actionsOnRow)) ActionRow(scrolls = true, Modifier.bleed(16.dp))
             }
         }
     }
@@ -340,6 +309,8 @@ private class HeaderParts(
             IconBadge(
                 icon = icon,
                 accent = accent,
+                washPercent = 0.0,
+                ink = IconBadge.Ink.accent,
                 size = size,
                 iconSize = if (size >= 56.dp) 24.dp else 18.dp,
                 modifier = Modifier.shadow(1.dp, CircleShape, clip = false, ambientColor = Theme.navy.copy(alpha = 0.08f), spotColor = Theme.navy.copy(alpha = 0.08f)),
@@ -366,7 +337,7 @@ private class HeaderParts(
     fun Buttons() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             tool?.invoke()
-            ToggleButton()
+            if (canFold) ToggleButton()
         }
     }
 
@@ -386,149 +357,13 @@ private class HeaderParts(
                 .semantics { contentDescription = label }
                 .size(36.dp)
                 .background(Theme.surface, CircleShape)
-                .border(1.dp, Theme.borderSoft, CircleShape),
+                .border(Theme.borderWidth, Theme.borderSoft, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Glyph("chevron-up", 16.dp, tint = Theme.inkSoft, modifier = Modifier.rotate(turn))
         }
     }
 
-    // MARK: Numbers
-
-    @Composable
-    fun StatGrid() {
-        val columns = if (wide) (if (stats.size >= 4) minOf(stats.size, 5) else stats.size) else (if (stats.size == 3) 3 else 2)
-        val rows = stats.chunked(columns.coerceAtLeast(1))
-        Column(Modifier.fillMaxWidth().background(Theme.borderSoft), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            for (row in rows) {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                    for (stat in row) {
-                        StatCell(stat = stat, dense = stats.size == 3 && !wide, wide = wide, modifier = Modifier.weight(1f).fillMaxHeight())
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: Folded
-
-    @Composable
-    fun Folded() {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawRect(
-                        Brush.linearGradient(
-                            0f to accent.copy(alpha = 0.10f),
-                            0.35f to accent.copy(alpha = 0f),
-                            start = Offset(0f, size.height * 0.37f),
-                            end = Offset(size.width, size.height * 0.63f),
-                        )
-                    )
-                }
-                .padding(horizontal = if (wide) 20.dp else 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Together: a drawer put away takes no space of its own.
-            Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        MovesWithDay {
-                            Row(
-                                Modifier.plainButton { setCollapsed(false) },
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Lead(if (wide) 40.dp else 36.dp)
-                                Text(title, style = Theme.heading(20), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    if (wide && actions != null) ActionRow(scrolls = false)
-                    Buttons()
-                }
-                if (wide) drawer?.invoke() else PhoneDrawer()
-            }
-            if (stats.isNotEmpty()) {
-                MovesWithDay(Modifier.bleed(16.dp)) {
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        for (stat in stats) StatChip(stat)
-                    }
-                }
-            }
-            if (!wide && actions != null) ActionRow(scrolls = true, Modifier.bleed(16.dp))
-        }
-    }
-}
-
-/** linear-gradient(105deg, accent 13% → accent 4% at 45% → surface at 80%). */
-private fun Modifier.openWash(accent: Color): Modifier = drawBehind {
-    drawRect(
-        Brush.linearGradient(
-            0f to accent.copy(alpha = 0.13f),
-            0.45f to accent.copy(alpha = 0.04f),
-            0.8f to accent.copy(alpha = 0f),
-            start = Offset(0f, size.height * 0.37f),
-            end = Offset(size.width, size.height * 0.63f),
-        )
-    )
-}
-
-/** A stat tile in the open header. */
-@Composable
-private fun StatCell(stat: ModuleStat, dense: Boolean, wide: Boolean, modifier: Modifier = Modifier) {
-    val tone = stat.tone
-    val action = stat.action
-    val muted = if (stat.muted) 0.55f else 1f
-    Column(
-        modifier
-            .then(if (action != null) Modifier.plainButton(onClick = action).semantics { selected = stat.active } else Modifier)
-            .background(if (stat.active) Theme.wash(Theme.surfaceMuted, 70.0) else Theme.surface)
-            .drawWithContent {
-                drawContent()
-                if (stat.active) {
-                    val bar = 3.dp.toPx()
-                    drawRect(tone, topLeft = Offset(0f, size.height - bar), size = Size(size.width, bar))
-                }
-            }
-            .padding(horizontal = if (wide) 16.dp else 12.dp, vertical = if (wide) 14.dp else 8.dp),
-    ) {
-        Row(Modifier.alpha(muted), horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 6.dp), verticalAlignment = Alignment.Top) {
-            if (!dense) {
-                IconBadge(icon = stat.icon, accent = tone, size = if (wide) 28.dp else 20.dp, iconSize = if (wide) 14.dp else 12.dp, ink = IconBadge.Ink.strong)
-            }
-            Text(
-                stat.label.uppercase(),
-                Modifier.padding(top = if (wide) 6.dp else 2.dp),
-                style = brandText(if (wide) 10.5 else 9.6, FontWeight.ExtraBold).tracking(if (wide) 1.05 else 0.4),
-                color = Theme.inkSoft,
-                maxLines = if (wide) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        FittedText(
-            stat.value,
-            modifier = Modifier.padding(top = if (wide) 8.dp else 4.dp).alpha(muted),
-            style = Theme.heading(if (wide) 24 else 18),
-            color = if (stat.attention) Theme.coral else Theme.inkStrong,
-            minimumScaleFactor = 0.6f,
-        )
-        stat.hint.nonEmpty?.let {
-            Text(
-                it,
-                Modifier.padding(top = 2.dp).alpha(muted),
-                style = brandText(if (wide) 12 else 11.2),
-                color = Theme.inkSoft,
-                maxLines = if (wide) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
 }
 
 /** A stat folded to one line: its dot, label and value. */
@@ -541,14 +376,18 @@ private fun StatChip(stat: ModuleStat) {
             .then(if (action != null) Modifier.plainButton(onClick = action) else Modifier)
             .alpha(if (stat.muted) 0.6f else 1f)
             .height(32.dp)
-            .background(if (stat.active) Theme.wash(Theme.blue, 10.0) else Theme.surface, CapsuleShape)
-            .border(1.dp, if (stat.active) Theme.blue else Theme.borderSoft, CapsuleShape)
+            .background(if (stat.active) Theme.surface else Theme.surface.copy(alpha = 0.64f), CapsuleShape)
+            .border(Theme.borderWidth, if (stat.active) Theme.blue else Theme.cardBorder, CapsuleShape)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(8.dp).background(tone, CircleShape))
         Text(stat.label, style = brandText(12, FontWeight.Bold), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(stat.value, style = Theme.heading(14), color = if (stat.attention) Theme.coral else Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            stat.value, style = Theme.heading(14), color = if (stat.attention) Color.White else Theme.inkStrong,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = if (stat.attention) Modifier.background(Theme.destructive, CapsuleShape).padding(horizontal = 6.dp) else Modifier,
+        )
     }
 }

@@ -125,8 +125,8 @@ fun HospUpdatesTab(model: HospDetailModel, detail: HospDetail, canCare: Boolean,
                     .fillMaxWidth()
                     .background(if (teamOnly) Theme.surface else Theme.wash(Theme.aqua, 8.0), shape)
                     .then(
-                        if (teamOnly) Modifier.dashedBorder(1.dp, Theme.borderSoft, Theme.cardRadius, on = 5.dp, off = 4.dp)
-                        else Modifier.border(1.dp, Theme.borderSoft, shape)
+                        if (teamOnly) Modifier.dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.cardRadius, on = 5.dp, off = 4.dp)
+                        else Modifier.border(Theme.borderWidth, Theme.borderSoft, shape)
                     )
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -349,7 +349,7 @@ fun HospBillTab(detail: HospDetail, canManage: Boolean, modifier: Modifier = Mod
                             },
                             Modifier
                                 .fillMaxWidth()
-                                .dashedBorder(1.dp, Theme.borderSoft, Theme.chipRadius, on = 4.dp, off = 3.dp)
+                                .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.chipRadius, on = 4.dp, off = 3.dp)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             style = Theme.text(12),
                         )

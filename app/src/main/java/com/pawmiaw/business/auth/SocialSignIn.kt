@@ -124,7 +124,7 @@ private fun SocialButton(title: String, ink: Color, fill: Color, edge: Color, wo
             .fillMaxWidth()
             .height(48.dp)
             .background(fill, shape)
-            .border(1.5.dp, edge, shape)
+            .border(Theme.borderWidth, edge, shape)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {

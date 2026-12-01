@@ -695,7 +695,7 @@ private fun StockRegisterMovements(
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.surface, shape)
-                    .border(2.dp, Theme.borderSoft, shape)
+                    .border(Theme.borderWidth, Theme.borderSoft, shape)
                     .padding(16.dp),
             ) {
                 FlowLayout(spacing = 8.dp) {
@@ -1283,7 +1283,7 @@ private fun ReportTile(label: String, value: String, hint: String?) {
             .fillMaxWidth()
             .fillMaxHeight()
             .background(Theme.surface, shape)
-            .border(2.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(14.dp),
     ) {
         Text(label, style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)

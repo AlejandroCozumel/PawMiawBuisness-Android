@@ -321,7 +321,7 @@ private fun ContextPill(text: String, icon: String) {
         Modifier
             .heightIn(min = 32.dp)
             .background(Theme.surfaceMuted, CapsuleShape)
-            .border(1.dp, Theme.borderSoft, CapsuleShape)
+            .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -379,7 +379,7 @@ private fun EntryShell(
                 Modifier
                     .size(28.dp)
                     .background(Theme.wash(tone, 25.0), CircleShape)
-                    .border(2.dp, Theme.surface, CircleShape),
+                    .border(Theme.borderWidth, Theme.surface, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Glyph(icon, 14.dp, tint = Theme.mix(tone, 70.0, Theme.inkStrong))
@@ -391,7 +391,7 @@ private fun EntryShell(
                 .padding(bottom = 8.dp)
                 .softShadow(shape, Theme.navy.copy(alpha = if (isOpen) 0.06f else 0f), 2.dp, y = 1.dp)
                 .background(Theme.surface, shape)
-                .border(1.dp, if (isOpen) Theme.blue else Theme.borderSoft, shape),
+                .border(Theme.borderWidth, if (isOpen) Theme.blue else Theme.borderSoft, shape),
         ) {
             Row(
                 Modifier
@@ -717,7 +717,7 @@ private fun TextBox(label: String, text: String, tone: androidx.compose.ui.graph
         Modifier
             .fillMaxWidth()
             .background(if (tone != null) Theme.wash(tone, 8.0) else Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -1047,7 +1047,7 @@ private fun FileTile(file: ClientsChartFile) {
             .fillMaxWidth()
             .clip(shape)
             .background(Theme.surface)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .then(if (url != null) Modifier.plainButton(label = LF("Open %@", name)) { openURL(url) } else Modifier),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(androidx.compose.ui.graphics.RectangleShape)) {

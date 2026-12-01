@@ -602,11 +602,17 @@ private fun SchedAgendaHeader(model: SchedAgendaModel) {
         "week" -> SchedDay.weekLabel(days.firstOrNull() ?: day, days.lastOrNull() ?: day)
         else -> SchedDay.longLabel(day)
     }
+    val week = rememberHeaderWeek(
+        day = model.askedDay, today = model.today, dots = schedWeekDots,
+        turnsDay = view == "week", wholeWeek = view == "week", resetKey = view,
+        choose = model::chooseDay,
+    ).takeIf { view != "list" }
     val place = if (workspace.multiLocation) workspace.selectedLocation?.name else null
     ModuleHeader(
         icon = "calendar-days",
         title = L("Schedule"),
         subtitle = listOf(dateText, place).mapNotNull { it.nonEmpty }.joinToString(" · "),
+        tool = week?.button, drawer = week?.strip,
         stats = schedAgendaStats(model),
         storageKey = "schedule",
     ) {
@@ -721,10 +727,6 @@ private fun SchedAgendaControls(model: SchedAgendaModel) {
             label = L("View"),
         )
         if (view != "list") {
-            WeekCard(
-                day = model.askedDay, today = model.today, dots = schedWeekDots,
-                turnsDay = view == "week", wholeWeek = view == "week",
-            ) { model.chooseDay(it) }
             Row(
                 Modifier
                     .horizontalScroll(rememberScrollState())
@@ -732,6 +734,9 @@ private fun SchedAgendaControls(model: SchedAgendaModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (view == "day" && model.askedDay != model.today) {
+                    PMButton(L("Today"), systemImage = "calendar-days", variant = ButtonVariant.outline, size = ButtonSize.compact) { model.chooseDay(model.today) }
+                }
                 val people = model.people
                 if (model.canAssignAnyone && people.size > 1) {
                     val person = model.person

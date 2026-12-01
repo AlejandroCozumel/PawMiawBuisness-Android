@@ -251,7 +251,7 @@ fun HospDischargeSheet(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .border(1.dp, Theme.borderSoft, shape)
+                            .border(Theme.borderWidth, Theme.borderSoft, shape)
                             .semantics { selected = prescribe }
                             .plainButton { prescribe = !prescribe }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -321,7 +321,7 @@ private fun HospTakeHomeRow(row: MutableState<HospTakeHomeDraft>, onRemove: () -
         Modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.aqua, 8.0), shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

@@ -65,6 +65,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
     val nav = LocalNavigator.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val quickAction = rememberQuickConfirmation()
 
     var members by remember { mutableStateOf<List<TeamMember>>(emptyList()) }
     var invitations by remember { mutableStateOf<List<TeamInvitation>>(emptyList()) }
@@ -121,6 +122,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
     val seatsUsed = members.size + waiting
     val seatsLeft = seatLimit?.let { maxOf(0, it - seatsUsed) }
     val roleCounts = members.groupingBy { it.roleKey }.eachCount()
+    val inviteRoleCounts = open.groupingBy { it.invitation.role.orEmpty() }.eachCount()
     val needle = query.value.trim().lowercase()
     val filtered = roleFilter != null || visitsOnly || suspendedOnly || needle.isNotEmpty()
     val collator = remember(appLocale) { Collator.getInstance(appLocale) }
@@ -285,7 +287,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                     Modifier
                         .height(24.dp)
                         .background(Theme.wash(tone, 18.0), CapsuleShape)
-                        .border(1.dp, Theme.mix(tone, 55.0, Theme.borderSoft), CapsuleShape)
+                        .border(Theme.borderWidth, Theme.mix(tone, 55.0, Theme.borderSoft), CapsuleShape)
                         .padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -306,7 +308,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (canInvite) {
-                    PMButton(L("Send again"), systemImage = "send", variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = busyId == invitation.id) { sendAgain(item) }
+                    PMButton(L("Send again"), systemImage = "send", variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = busyId == invitation.id) { quickAction.value = QuickConfirmation(L("Send again"), invitation.email, "send") { sendAgain(item) } }
                 }
                 AppMenu(label = { IconCircleLabel(bordered = false) }, accessibilityLabel = LF("More for %@", item.shownName)) {
                     item(L("Copy a message for them"), icon = "copy") { copyMessage(item) }
@@ -370,7 +372,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .border(1.dp, Theme.borderSoft, box)
+                .border(Theme.borderWidth, Theme.borderSoft, box)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -596,7 +598,9 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                 text = query,
             )
             if (view != StaffView.roles) {
-                val shownRoles = TeamRole.all.filter { (roleCounts[it] ?: 0) > 0 || roleFilter == it }
+                val counts = if (view == StaffView.invitations) inviteRoleCounts else roleCounts
+                val showsCounts = needle.isEmpty() && !visitsOnly && !suspendedOnly
+                val shownRoles = TeamRole.all.filter { (counts[it] ?: 0) > 0 || roleFilter == it }
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -608,7 +612,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                     shownRoles.forEach { role ->
                         FilterChip(
                             title = TeamRole.label(role),
-                            count = if (view == StaffView.people) roleCounts[role] ?: 0 else null,
+                            count = if (showsCounts) counts[role] ?: 0 else null,
                             isSelected = roleFilter == role,
                             tone = TeamRole.hue(role).color,
                             icon = TeamRole.icon(role),
@@ -616,9 +620,9 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                     }
                     if (view == StaffView.people) {
                         Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(Theme.borderSoft))
-                        FilterChip(title = L("Take visits"), count = takingVisits.size, isSelected = visitsOnly, tone = Hue.mint.color, icon = "calendar-check") { visitsOnly = !visitsOnly }
+                        FilterChip(title = L("Take visits"), count = takingVisits.size.takeIf { showsCounts && roleFilter == null }, isSelected = visitsOnly, tone = Hue.mint.color, icon = "calendar-check") { visitsOnly = !visitsOnly }
                         if (suspended.isNotEmpty() || suspendedOnly) {
-                            FilterChip(title = L("Suspended"), count = suspended.size, isSelected = suspendedOnly, tone = ProviderState.closed.color, icon = "circle-pause") { suspendedOnly = !suspendedOnly }
+                            FilterChip(title = L("Suspended"), count = suspended.size.takeIf { showsCounts && roleFilter == null }, isSelected = suspendedOnly, tone = ProviderState.closed.color, icon = "circle-pause") { suspendedOnly = !suspendedOnly }
                         }
                     }
                 }

@@ -273,10 +273,55 @@ fun WeekCard(
         day = day, today = today, marks = marks, shownWeek = shownWeek, dots = dots, first = first, last = last,
         endsToday = endsToday, turnsDay = turnsDay, wholeWeek = wholeWeek,
         modifier = if (!framed) modifier else modifier
+            .cardShadow(shape)
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.cardBorder, shape)
             .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 10.dp),
         choose = choose,
+    )
+}
+
+class HeaderWeek(
+    val button: @Composable () -> Unit,
+    val strip: @Composable () -> Unit,
+    val open: Boolean,
+)
+
+@Composable
+fun rememberHeaderWeek(
+    day: String,
+    today: String,
+    dots: Set<WeekDots> = emptySet(),
+    first: String? = null,
+    last: String? = null,
+    endsToday: Boolean = false,
+    turnsDay: Boolean = false,
+    wholeWeek: Boolean = false,
+    resetKey: Any? = null,
+    choose: (String) -> Unit,
+): HeaderWeek {
+    var open by remember { mutableStateOf(false) }
+    val marks = remember { DayMarks() }
+    val shown = remember(resetKey) { ShownWeek() }
+    return HeaderWeek(
+        button = {
+            WeekButton(open = open, away = today in WeekDays.limits(first, last, today) && !wholeWeek && day != today) {
+                open = !open
+                if (open) shown.reset()
+            }
+        },
+        strip = {
+            if (open) {
+                val shape = RoundedCornerShape(Theme.boxRadius)
+                WeekStrip(
+                    day = day, today = today, marks = marks, shownWeek = shown, dots = dots,
+                    first = first, last = last, endsToday = endsToday, turnsDay = turnsDay, wholeWeek = wholeWeek,
+                    modifier = Modifier.background(Theme.surface, shape).border(Theme.borderWidth, Theme.cardBorder, shape).padding(6.dp),
+                    choose = choose,
+                )
+            }
+        },
+        open = open,
     )
 }
 
@@ -292,7 +337,7 @@ fun WeekButton(open: Boolean, away: Boolean, modifier: Modifier = Modifier, togg
             .plainButton(label = if (open) L("Hide the week") else L("Choose another day"), onClick = toggle)
             .size(36.dp)
             .background(if (on) Theme.wash(Theme.blue, 10.0) else Theme.surface, CircleShape)
-            .border(1.dp, if (on) Theme.blue else Theme.borderSoft, CircleShape),
+            .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Glyph("calendar-days", 16.dp, tint = if (on) Theme.blue else Theme.inkSoft)
@@ -518,7 +563,7 @@ private fun WeekDayTile(
             .heightIn(min = 68.dp)
             .alpha(if (can) 1f else 0.35f)
             .background(fill, dayShape)
-            .border(1.5.dp, if (isToday && !chosen) Theme.blue else Color.Transparent, dayShape)
+            .border(Theme.borderWidth, if (isToday && !chosen) Theme.blue else Color.Transparent, dayShape)
             .semantics {
                 selected = chosen
                 contentDescription = spoken

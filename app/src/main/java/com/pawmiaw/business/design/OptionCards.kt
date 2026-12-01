@@ -124,7 +124,7 @@ private fun <Value> ChoosableCard(option: OptionCard<Value>, selection: MutableS
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .background(fill, shape)
-                .border(2.dp, edge, shape)
+                .border(Theme.borderWidth, edge, shape)
                 .padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -147,7 +147,7 @@ private fun <Value> ChoosableCard(option: OptionCard<Value>, selection: MutableS
                 Modifier
                     .size(24.dp)
                     .background(Theme.blue, CircleShape)
-                    .border(2.dp, Theme.surface, CircleShape),
+                    .border(Theme.borderWidth, Theme.surface, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Glyph("check", 14.dp, tint = Theme.onBlue)

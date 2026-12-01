@@ -434,7 +434,7 @@ fun SvcReportView(report: SvcReport, compact: Boolean = false, modifier: Modifie
                                 Modifier
                                     .weight(1f)
                                     .clip(shape)
-                                    .border(1.dp, Theme.borderSoft, shape),
+                                    .border(Theme.borderWidth, Theme.borderSoft, shape),
                             ) {
                                 Box(
                                     Modifier

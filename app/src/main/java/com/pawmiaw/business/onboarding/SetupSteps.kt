@@ -88,7 +88,7 @@ fun OnboardLocationStep(model: OnboardSetupModel, form: FormState, pickZone: () 
                         .fillMaxWidth()
                         .formScrollTarget("hours", form)
                         .background(Theme.wash(Theme.surfaceMuted, 40.0), box)
-                        .border(1.dp, if (hoursError != null) Theme.coral else Theme.borderSoft, box)
+                        .border(Theme.borderWidth, if (hoursError != null) Theme.coral else Theme.borderSoft, box)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -191,7 +191,7 @@ fun OnboardWorkStep(model: OnboardSetupModel, form: FormState) {
 private fun OnboardCapacityRow(model: OnboardSetupModel) {
     Disabled(model.saving) {
         Row(
-            Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius)).padding(12.dp),
+            Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius)).padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

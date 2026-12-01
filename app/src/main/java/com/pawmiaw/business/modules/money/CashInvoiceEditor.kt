@@ -746,7 +746,7 @@ private fun ItemSearch(m: CashInvoiceEditorModel) {
     Column(
         Modifier
             .fillMaxWidth()
-            .dashedBorder(1.5.dp, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
+            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -776,7 +776,7 @@ private fun ItemSearch(m: CashInvoiceEditorModel) {
                 val count = m.foundTotal ?: m.found.size
                 Eyebrow(if (count == 1) LF("%@ result", "1") else LF("%@ results", count.toString()))
                 val shown = m.found.take(m.shownFound)
-                Column(Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))) {
+                Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))) {
                     shown.forEachIndexed { index, item ->
                         key(item.id) {
                             if (index > 0) RowDivider()
@@ -833,7 +833,7 @@ private fun LineEditor(m: CashInvoiceEditorModel, key: String) {
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, box)
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

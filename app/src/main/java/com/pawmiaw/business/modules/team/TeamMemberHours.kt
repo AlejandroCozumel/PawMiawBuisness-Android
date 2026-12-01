@@ -255,7 +255,7 @@ fun TeamMemberTimeOffCard(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .border(1.dp, Theme.borderSoft, box)
+                        .border(Theme.borderWidth, Theme.borderSoft, box)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
                     Text(item.reason.nonEmpty ?: L("Day off"), style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong)
@@ -286,7 +286,7 @@ fun TeamDayTileRow(
         modifier
             .fillMaxWidth()
             .alpha(if (faded) 0.7f else 1f)
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -358,7 +358,7 @@ fun TeamBookedNotice(
                     Modifier
                         .fillMaxWidth()
                         .background(Theme.wash(Theme.mango, 12.0), box)
-                        .border(1.dp, Theme.mix(Theme.mango, 55.0, Theme.borderSoft), box)
+                        .border(Theme.borderWidth, Theme.mix(Theme.mango, 55.0, Theme.borderSoft), box)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {

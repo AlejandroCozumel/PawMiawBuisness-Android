@@ -71,7 +71,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -99,7 +98,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -123,7 +121,6 @@ import com.pawmiaw.business.team.TeamUnsavedEdits
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.WeakHashMap
 
 //
 //  The workspace's frame, as the web draws it (provider-shell.tsx; iOS AppShell.swift). On a
@@ -325,7 +322,7 @@ fun ProviderTopBar(modifier: Modifier = Modifier) {
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(Theme.surface)
-                        .border(1.dp, Theme.borderSoft, CircleShape)
+                        .border(Theme.borderWidth, Theme.borderSoft, CircleShape)
                         .pressable(label = L("Menu")) { openSidebar() },
                     contentAlignment = Alignment.Center,
                 ) { Glyph("panel-left", 16.dp, tint = Theme.inkStrong) }
@@ -344,7 +341,7 @@ fun ProviderTopBar(modifier: Modifier = Modifier) {
                         .matchParentSize()
                         .clip(CircleShape)
                         .background(Theme.surface)
-                        .border(1.dp, if (unread > 0) Theme.coral else Theme.borderSoft, CircleShape),
+                        .border(Theme.borderWidth, if (unread > 0) Theme.coral else Theme.borderSoft, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) { Glyph("bell", 20.dp, tint = Theme.inkSoft) }
                 if (unread > 0) {
@@ -352,7 +349,7 @@ fun ProviderTopBar(modifier: Modifier = Modifier) {
                         Modifier
                             .align(Alignment.TopEnd)
                             .offset(x = 6.dp, y = (-6).dp)
-                            .border(1.5.dp, Theme.surface, RoundedCornerShape(50))
+                            .border(Theme.borderWidth, Theme.surface, RoundedCornerShape(50))
                     ) { CountBadge(count = unread, color = Theme.coral, cap = 9) }
                 }
             }
@@ -479,7 +476,7 @@ private fun SidebarRailButton() {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(36.dp).background(Theme.surface, CircleShape).border(1.dp, Theme.borderSoft, CircleShape),
+            Modifier.size(36.dp).background(Theme.surface, CircleShape).border(Theme.borderWidth, Theme.borderSoft, CircleShape),
             contentAlignment = Alignment.Center,
         ) { Glyph("panel-left", 16.dp, tint = Theme.inkStrong) }
     }
@@ -492,7 +489,7 @@ private fun Modifier.sidebarChosen(selected: Boolean, shape: Shape): Modifier {
     val glow = Theme.blueFixed.copy(alpha = 0.14f)
     return shadow(11.dp, shape, clip = false, ambientColor = glow, spotColor = glow)
         .background(Theme.sidebarActive, shape)
-        .border(2.dp, Theme.sidebarActiveBorder, shape)
+        .border(Theme.borderWidth, Theme.sidebarActiveBorder, shape)
 }
 
 /**
@@ -562,7 +559,7 @@ private fun SidebarRailItem(section: ProviderSection, count: Int, selected: Bool
                             scaleX = 0.85f
                             scaleY = 0.85f
                         }
-                        .border(1.5.dp, Theme.sidebarBackground, capsule)
+                        .border(Theme.borderWidth, Theme.sidebarBackground, capsule)
                         .clearAndSetSemantics {}
                 ) { CountBadge(count = count) }
             }
@@ -628,7 +625,7 @@ private fun SidebarAccountRow(choose: (ProviderSection) -> Unit, modifier: Modif
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.sidebarControl, box)
-                    .border(1.dp, Theme.sidebarControlBorder, box)
+                    .border(Theme.borderWidth, Theme.sidebarControlBorder, box)
                     .padding(horizontal = if (collapsed) 4.dp else 10.dp, vertical = if (collapsed) 10.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -679,7 +676,7 @@ fun BusinessMarkView(name: String, logoURL: String? = null, size: Dp = 40.dp, mo
             .size(size)
             .clip(CircleShape)
             .background(if (url != null) Color.White else Theme.blueFixed)
-            .border(if (logoURL == null) 0.dp else 1.dp, if (logoURL == null) Color.Transparent else Theme.borderSoft, CircleShape),
+            .border(if (logoURL == null) 0.dp else Theme.borderWidth, if (logoURL == null) Color.Transparent else Theme.borderSoft, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (url != null) {
@@ -805,37 +802,7 @@ fun PageBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
     BackHandler(enabled = enabled) { current() }
 }
 
-/**
- * The titles of the pages on each stack, by depth: a pushed page's back arrow names the one under
- * it. Each page adds its own entry and takes only that one away, so two pages at one depth for a
- * moment (a page in a sheet over the stack) never wipe each other's title.
- */
-private object PageTitles {
-    class Entry(val owner: Any, val title: String)
-
-    private val stacks = WeakHashMap<Navigator, SnapshotStateMap<Int, List<Entry>>>()
-
-    fun of(navigator: Navigator): SnapshotStateMap<Int, List<Entry>> = stacks.getOrPut(navigator) { mutableStateMapOf() }
-
-    fun SnapshotStateMap<Int, List<Entry>>.add(depth: Int, owner: Any, title: String) {
-        this[depth] = (this[depth] ?: emptyList()).filter { it.owner !== owner } + Entry(owner, title)
-    }
-
-    fun SnapshotStateMap<Int, List<Entry>>.drop(depth: Int, owner: Any) {
-        val left = (this[depth] ?: return).filter { it.owner !== owner }
-        if (left.isEmpty()) remove(depth) else this[depth] = left
-    }
-
-    fun SnapshotStateMap<Int, List<Entry>>.title(depth: Int): String? = this[depth]?.lastOrNull()?.title
-}
-
-/**
- * A page's frame (iOS `.providerPage(title, root:)`): no big title (the module header carries
- * it). A section's own page sits under the shell's top bar; a page opened from another shows a
- * small bar with its back arrow and its title, the root of a sheet's stack its title and
- * "Close", and on a tablet every page its title. `root` is the Swift parameter, kept for the
- * call sites: the bar follows where the page is, not the flag.
- */
+/** The shell supplies the root bar; a pushed page gets a back button above its own hero. */
 @Composable
 fun providerPage(
     title: String,
@@ -849,33 +816,20 @@ fun providerPage(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val navigator = LocalNavigator.current
-    val slot = LocalPageSlot.current
-    val depth = if (slot.navigator === navigator) slot.depth else 0
-    val titles = remember(navigator) { PageTitles.of(navigator) }
-    val owner = remember { Any() }
-    DisposableEffect(titles, depth, title) {
-        with(PageTitles) { titles.add(depth, owner, title) }
-        onDispose { with(PageTitles) { titles.drop(depth, owner) } }
-    }
     val pushed = LocalIsPushedPage.current
     val inSheet = LocalAppSheet.current != null
     val docked = LocalSizeClass.current == SizeClass.regular
     val dismiss = LocalDismiss.current
     val bar = remember { PageBarState() }
-    val showsBar = (pushed || inSheet || docked) && !(hidesBackButton && !inSheet)
+    val showsBar = (pushed || inSheet) && !(hidesBackButton && !inSheet)
 
     Column(modifier.fillMaxSize().background(Theme.canvas)) {
         if (showsBar) {
             ProviderPageBar(
                 title = title,
-                leading = when {
-                    pushed -> PageBarLeading.back
-                    inSheet -> PageBarLeading.close
-                    else -> PageBarLeading.none
-                },
-                backTitle = if (depth > 0) with(PageTitles) { titles.title(depth - 1) } else null,
-                statusBar = !inSheet,
+                pushed = pushed,
+                inSheet = inSheet,
+                docked = docked,
                 onLeading = { bar.backOverride?.invoke() ?: dismiss() },
             )
         }
@@ -890,73 +844,36 @@ fun providerPage(
     }
 }
 
-private enum class PageBarLeading { none, back, close }
-
-/**
- * iOS's inline navigation bar: 44 tall on the canvas, the title centred (17 semibold, the
- * system font), the back arrow with the page under it named in PAW Blue — "Back" when that
- * name doesn't fit, the arrow alone when neither does.
- */
 @Composable
-private fun ProviderPageBar(title: String, leading: PageBarLeading, backTitle: String?, statusBar: Boolean, onLeading: () -> Unit) {
-    val titleStyle = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = Theme.inkStrong)
-    val buttonStyle = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 17.sp, color = Theme.blue)
-    val backWord = L("Back")
+private fun ProviderPageBar(title: String, pushed: Boolean, inSheet: Boolean, docked: Boolean, onLeading: () -> Unit) {
     Box(
-        Modifier
-            .fillMaxWidth()
-            .background(Theme.canvas)
-            .then(if (statusBar) Modifier.statusBarsPadding() else Modifier)
+        Modifier.fillMaxWidth().background(Theme.canvas)
+            .then(if (!inSheet) Modifier.statusBarsPadding() else Modifier)
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))
-            .height(44.dp)
+            .height(44.dp),
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val measurer = rememberTextMeasurer()
-            val density = LocalDensity.current
-            val full = constraints.maxWidth
-            val margin = with(density) { 8.dp.roundToPx() }
-            val arrow = with(density) { 24.dp.roundToPx() }
-            val gap = with(density) { 12.dp.roundToPx() }
-            val titleWidth = measurer.measure(title, titleStyle, maxLines = 1).size.width
-            val titleMax = (if (leading == PageBarLeading.none) full - 2 * with(density) { 16.dp.roundToPx() } else full - 2 * (margin + arrow + gap)).coerceAtLeast(0)
-            val room = (full - minOf(titleWidth, titleMax)) / 2 - margin - arrow - gap
-            val backLabel = if (leading == PageBarLeading.back) {
-                listOfNotNull(backTitle, backWord).firstOrNull { measurer.measure(it, buttonStyle, maxLines = 1).size.width <= room }
-            } else null
-
+        if (inSheet) {
             Text(
-                title,
-                style = titleStyle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .widthIn(max = with(density) { titleMax.toDp() })
-                    .semantics { heading() },
+                title, style = Theme.text(17, FontWeight.SemiBold), color = Theme.inkStrong,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 72.dp).semantics { heading() },
             )
-            when (leading) {
-                PageBarLeading.back -> Row(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 8.dp)
-                        .heightIn(min = 44.dp)
-                        .pressable(label = if (backLabel == null) backWord else null) { onLeading() },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Glyph("chevron-left", 24.dp, tint = Theme.blue)
-                    if (backLabel != null) Text(backLabel, style = buttonStyle, maxLines = 1)
-                }
-                PageBarLeading.close -> Box(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 16.dp)
-                        .heightIn(min = 44.dp)
-                        .pressable(label = null) { onLeading() },
-                    contentAlignment = Alignment.Center,
-                ) { Text(L("Close"), style = buttonStyle) }
-                PageBarLeading.none -> {}
-            }
+        } else if (!docked) {
+            Wordmark(height = 26.dp, modifier = Modifier.align(Alignment.Center))
+        }
+        if (pushed) {
+            Box(
+                Modifier.align(Alignment.CenterStart).padding(start = 12.dp).size(44.dp)
+                    .background(Theme.surface, CircleShape).border(Theme.borderWidth, Theme.borderSoft, CircleShape)
+                    .pressable(label = L("Back"), onClick = onLeading),
+                contentAlignment = Alignment.Center,
+            ) { Glyph("chevron-left", 24.dp, tint = Theme.inkStrong) }
+        } else {
+            Box(
+                Modifier.align(Alignment.CenterStart).padding(start = 16.dp).heightIn(min = 44.dp)
+                    .pressable(label = null, onClick = onLeading),
+                contentAlignment = Alignment.Center,
+            ) { Text(L("Close"), style = Theme.text(17), color = Theme.blue) }
         }
     }
 }

@@ -292,7 +292,7 @@ fun CashBulkPriceSheet(
             isOn = whole,
         )
         val box = RoundedCornerShape(Theme.boxRadius)
-        Column(Modifier.fillMaxWidth().clip(box).border(1.5.dp, Theme.borderSoft, box)) {
+        Column(Modifier.fillMaxWidth().clip(box).border(Theme.borderWidth, Theme.borderSoft, box)) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -692,7 +692,7 @@ fun CashCategoryManagerSheet(
             )
         } else {
             val box = RoundedCornerShape(Theme.boxRadius)
-            Column(Modifier.fillMaxWidth().clip(box).border(1.5.dp, Theme.borderSoft, box)) {
+            Column(Modifier.fillMaxWidth().clip(box).border(Theme.borderWidth, Theme.borderSoft, box)) {
                 shown.forEachIndexed { index, category ->
                     key(category.id) {
                         if (index > 0) RowDivider()

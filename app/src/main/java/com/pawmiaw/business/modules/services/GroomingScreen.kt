@@ -78,6 +78,7 @@ private fun SvcGroomingPage() {
     val workspace = Workspace.shared
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
+    val quickAction = rememberQuickConfirmation()
     val tab = remember { mutableStateOf(SvcGroomTab.today) }
     var today by remember { mutableStateOf<SvcGroomingToday?>(null) }
     var todayError by remember { mutableStateOf<String?>(null) }
@@ -254,8 +255,17 @@ private fun SvcGroomingPage() {
                                 canWrite = canStage,
                             )
                         },
-                        onMove = { item, stage -> scope.launch { move(item, stage) } },
-                        onTell = { item, channel -> scope.launch { tell(item, channel) } },
+                        onMove = { item, stage ->
+                            quickAction.value = QuickConfirmation(SvcGroomStage.label(stage, simple), item.pet.name, "scissors") {
+                                scope.launch { move(item, stage) }
+                            }
+                        },
+                        onTell = { item, channel ->
+                            val destination = if (channel == "whatsapp") "WhatsApp" else "PawMiaw"
+                            quickAction.value = QuickConfirmation(L("Tell them it’s ready"), "${item.client.name} · $destination", "smartphone") {
+                                scope.launch { tell(item, channel) }
+                            }
+                        },
                     )
                 } else if (todayError != null) {
                     SvcLoadError(message = L("Today’s grooms couldn’t be loaded.")) { load() }
@@ -365,24 +375,13 @@ private fun SvcStageColumn(
     onMove: (SvcGroomItem, String) -> Unit,
     onTell: (SvcGroomItem, String) -> Unit,
 ) {
-    val shape = RoundedCornerShape(Theme.cardRadius)
     val title = SvcGroomStage.label(stage, simple = simple)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = title }
-            .background(Theme.wash(Theme.surfaceMuted, 45.0), shape)
-            .border(1.dp, Theme.borderSoft, shape),
+    BoardSectionCard(
+        title = title,
+        count = items.size,
+        tone = ProviderState.groom(stage).color,
+        modifier = Modifier.semantics { contentDescription = title },
     ) {
-        SectionHeading(
-            title = title,
-            count = items.size,
-            dot = ProviderState.groom(stage).color,
-            style = SectionHeading.Style.label,
-            bubble = Theme.surface,
-            showsZero = true,
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp),
-        )
         SvcAdaptiveGrid(
             items = if (items.isEmpty()) listOf<SvcGroomItem?>(null) else items,
             minimum = 300.dp,
@@ -396,7 +395,7 @@ private fun SvcStageColumn(
                     color = Theme.inkSoft,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .dashedBorder(1.5.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                        .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 )
             } else {
@@ -539,7 +538,7 @@ private fun SvcGroomCard(
             .clip(shape)
             .background(Theme.surface)
             .drawBehind { drawRect(edge, size = Size(4.dp.toPx(), size.height)) }
-            .border(1.5.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

@@ -229,7 +229,7 @@ fun SvcVisitCard(
             AppMenu(
                 label = {
                     Box(
-                        Modifier.size(48.dp).border(1.5.dp, Theme.borderSoft, CircleShape),
+                        Modifier.size(48.dp).border(Theme.borderWidth, Theme.borderSoft, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) { Glyph("ellipsis", 20.dp, tint = Theme.inkStrong) }
                 },
@@ -318,7 +318,7 @@ fun SvcVisitCard(
                                         Modifier
                                             .size(48.dp)
                                             .background(Theme.surface, CircleShape)
-                                            .border(2.dp, Theme.blue, CircleShape),
+                                            .border(Theme.borderWidth, Theme.blue, CircleShape),
                                         contentAlignment = Alignment.Center,
                                     ) { Glyph("chevron-down", 20.dp, tint = Theme.blue) }
                                 },
@@ -336,7 +336,7 @@ fun SvcVisitCard(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
+                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -379,7 +379,7 @@ fun SvcVisitCard(
             Modifier
                 .fillMaxWidth()
                 .background(Theme.wash(Theme.aqua, 9.0), shape)
-                .border(1.5.dp, Theme.mix(Theme.aqua, 55.0, Theme.borderSoft), shape)
+                .border(Theme.borderWidth, Theme.mix(Theme.aqua, 55.0, Theme.borderSoft), shape)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -394,7 +394,7 @@ fun SvcVisitCard(
                         Row(
                             Modifier
                                 .background(Theme.surface, CircleShape)
-                                .border(1.dp, Theme.borderSoft, RoundedCornerShape(50))
+                                .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(50))
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -440,7 +440,7 @@ fun SvcVisitCard(
             Modifier
                 .fillMaxWidth()
                 .background(Theme.wash(Theme.mango, 13.0), shape)
-                .border(1.5.dp, Theme.mix(Theme.mango, 70.0, Theme.borderSoft), shape)
+                .border(Theme.borderWidth, Theme.mix(Theme.mango, 70.0, Theme.borderSoft), shape)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -549,7 +549,7 @@ fun SvcVisitCard(
             .clip(shape)
             .background(Theme.surface)
             .drawBehind { drawRect(stripe, size = Size(6.dp.toPx(), size.height)) }
-            .border(1.5.dp, edge, shape)
+            .border(Theme.borderWidth, edge, shape)
             .padding(start = inset + 6.dp, end = inset, top = inset, bottom = inset),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -628,7 +628,7 @@ private fun SvcVisitTimer(item: SvcHomeVisitItem, timeZone: String?) {
             Modifier
                 .fillMaxWidth()
                 .background(Theme.wash(tone, 12.0), shape)
-                .border(1.5.dp, Theme.mix(tone, 60.0, Theme.borderSoft), shape)
+                .border(Theme.borderWidth, Theme.mix(tone, 60.0, Theme.borderSoft), shape)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {

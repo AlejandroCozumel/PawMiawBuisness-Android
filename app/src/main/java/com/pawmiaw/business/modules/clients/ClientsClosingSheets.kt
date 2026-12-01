@@ -425,7 +425,7 @@ fun ClientsClosingBanner(
         modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.surfaceMuted, 60.0), shape)
-            .dashedBorder(2.dp, Theme.mix(Theme.inkSoft, 45.0, Theme.borderSoft), Theme.cardRadius, 6.dp, 5.dp)
+            .dashedBorder(Theme.borderWidth, Theme.mix(Theme.inkSoft, 45.0, Theme.borderSoft), Theme.cardRadius, 6.dp, 5.dp)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

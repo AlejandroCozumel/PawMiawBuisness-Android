@@ -328,7 +328,7 @@ private fun ConsentTextBlock(consent: Consent, label: String? = null) {
     Column(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, Theme.borderSoft, RoundedCornerShape(18.dp))
+            .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(18.dp))
             .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),

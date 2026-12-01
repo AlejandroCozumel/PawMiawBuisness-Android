@@ -125,10 +125,6 @@ private class PlacesRoomsState {
     val today: String get() = DateText.dayKey()
     val all: List<PlacesRoom> get() = rooms ?: emptyList()
 
-    /** A filter with nothing under it shows everything. */
-    fun shownFilter(counts: Map<PlacesRoomFilter, Int>): PlacesRoomFilter =
-        if (filter != PlacesRoomFilter.all && (counts[filter] ?: 0) == 0) PlacesRoomFilter.all else filter
-
     val serviceLabel: Map<String, String>
         get() = buildMap { services.forEach { if (!containsKey(it.id)) put(it.id, it.label) } }
 }
@@ -312,7 +308,7 @@ private fun RoomsHeader(s: PlacesRoomsState, canManage: Boolean) {
     val out = counts[PlacesRoomFilter.out] ?: 0
     val hospital = counts[PlacesRoomFilter.hospital] ?: 0
     val subtitle = L("The places visits happen in. Each booking says whether its room is free, and warns before two visits share one.")
-    val shownFilter = s.shownFilter(counts)
+    val shownFilter = s.filter
     ModuleHeader(
         icon = "door-open",
         title = L("Rooms"),
@@ -342,23 +338,17 @@ private fun RoomsList(s: PlacesRoomsState, canManage: Boolean, handle: (RoomCard
     val all = s.all
     val today = s.today
     val counts = PlacesRoomRules.counts(all, today = today)
-    val shownFilter = s.shownFilter(counts)
+    val shownFilter = s.filter
     val shown = PlacesRoomRules.filter(all, shownFilter, today = today)
     val groups = PlacesRoomRules.groups(shown)
     val orderable = shownFilter == PlacesRoomFilter.all || shownFilter == PlacesRoomFilter.visits || shownFilter == PlacesRoomFilter.hospital
-    val options = PlacesRoomFilter.entries.filter { it == PlacesRoomFilter.all || (counts[it] ?: 0) > 0 }
+    val options = PlacesRoomFilter.entries
     val serviceLabel = s.serviceLabel
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        FlowLayout(spacing = 8.dp, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
             options.forEach { option ->
                 val count = counts[option] ?: 0
-                FilterChip(title = option.title, count = if (count > 0) count else null, isSelected = shownFilter == option, tone = option.tone, icon = option.icon) {
+                FilterChip(title = option.title, count = count, isSelected = shownFilter == option, tone = option.tone, icon = option.icon) {
                     s.filter = if (s.filter == option) PlacesRoomFilter.all else option
                 }
             }
@@ -366,10 +356,10 @@ private fun RoomsList(s: PlacesRoomsState, canManage: Boolean, handle: (RoomCard
         if (groups.isEmpty()) {
             EmptyState(
                 systemImage = "door-open",
-                title = L("No rooms in use"),
-                message = L("Every room is archived. Make one active again, or add a new one."),
-                actionTitle = if (canManage) L("Add a room") else null,
-                action = { s.sheet = PlacesRoomSheet.new },
+                title = if (shownFilter == PlacesRoomFilter.all) L("No rooms in use") else L("No rooms match this filter"),
+                message = if (shownFilter == PlacesRoomFilter.all) L("Every room is archived. Make one active again, or add a new one.") else null,
+                actionTitle = if (shownFilter != PlacesRoomFilter.all) L("See all") else if (canManage) L("Add a room") else null,
+                action = { if (shownFilter == PlacesRoomFilter.all) s.sheet = PlacesRoomSheet.new else s.filter = PlacesRoomFilter.all },
                 accent = Theme.aqua,
                 panel = true,
             )
@@ -625,7 +615,7 @@ private fun PlacesRoomCard(
         spacing = 12.dp,
         modifier = Modifier
             // Out now: the border takes the amber (web: lime 60% over the border).
-            .then(if (out?.state == PlacesRoomOutState.State.out && !archived) Modifier.border(1.dp, Theme.mix(Theme.lime, 60.0, Theme.borderSoft), cardShape) else Modifier)
+            .then(if (out?.state == PlacesRoomOutState.State.out && !archived) Modifier.border(Theme.borderWidth, Theme.mix(Theme.lime, 60.0, Theme.borderSoft), cardShape) else Modifier)
             .alpha(if (archived) 0.8f else 1f),
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

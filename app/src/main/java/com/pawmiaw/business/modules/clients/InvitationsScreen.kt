@@ -761,7 +761,7 @@ private fun ClientsInvitationSummary(invitation: ClientsInvitation) {
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -960,7 +960,7 @@ private fun AcceptanceAccountBox(invitation: ClientsInvitation) {
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -990,7 +990,7 @@ private fun AcceptanceAccountBox(invitation: ClientsInvitation) {
 private fun AcceptanceChoices(invitation: ClientsInvitation) {
     val pets = invitation.pets ?: emptyList()
     val shape = RoundedCornerShape(Theme.boxRadius)
-    Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, Theme.borderSoft, shape)) {
+    Column(Modifier.fillMaxWidth().clip(shape).border(Theme.borderWidth, Theme.borderSoft, shape)) {
         pets.forEachIndexed { index, pet ->
             key(pet.providerClientPetId) {
                 if (index > 0) RowDivider()
@@ -1196,7 +1196,7 @@ private fun PickerRow(client: ClientsClient, active: Boolean, open: ClientsInvit
         Modifier
             .fillMaxWidth()
             .background(if (active) Theme.wash(Theme.blue, 8.0) else Theme.surface, shape)
-            .border(2.dp, if (active) Theme.blue else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (active) Theme.blue else Theme.borderSoft, shape)
             .plainButton { onTap() }
             .semantics { selected = active }
             .padding(horizontal = 12.dp, vertical = 10.dp),

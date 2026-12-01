@@ -339,7 +339,7 @@ fun SvcRouteRecording(tracker: SvcWalkTracker, modifier: Modifier = Modifier) {
                 modifier
                     .fillMaxWidth()
                     .background(Theme.wash(Theme.aqua, 12.0), shape)
-                    .border(1.5.dp, Theme.mix(Theme.aqua, 60.0, Theme.borderSoft), shape)
+                    .border(Theme.borderWidth, Theme.mix(Theme.aqua, 60.0, Theme.borderSoft), shape)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

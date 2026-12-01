@@ -733,7 +733,7 @@ private fun ConsentRequirementBox(lines: List<ConsentLine>, missing: Int) {
         Modifier
             .fillMaxWidth()
             .background((if (missing > 0) Theme.mango else ProviderState.done.color).copy(alpha = 0.12f), shape)
-            .border(1.dp, (if (missing > 0) Theme.mango else Theme.borderSoft).copy(alpha = 0.6f), shape)
+            .border(Theme.borderWidth, (if (missing > 0) Theme.mango else Theme.borderSoft).copy(alpha = 0.6f), shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -760,7 +760,7 @@ private fun ConsentRow(consent: Consent, context: ConsentContext, canManage: Boo
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

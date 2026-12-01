@@ -686,7 +686,7 @@ private fun RecordsRecordSheetBody(
                     form.clear("followUpDate")
                 }
                 .height(32.dp)
-                .border(1.dp, Theme.borderSoft, CircleShape)
+                .border(Theme.borderWidth, Theme.borderSoft, CircleShape)
                 .padding(horizontal = 12.dp)
                 .wrapContentHeight(Alignment.CenterVertically),
         )
@@ -1031,7 +1031,7 @@ private fun RecordsFileTile(
                     .fillMaxSize()
                     .alpha(if (dimmed) 0.4f else 1f)
                     .clip(shape)
-                    .border(1.dp, Theme.borderSoft, shape),
+                    .border(Theme.borderWidth, Theme.borderSoft, shape),
             ) { face() }
             // Its place in the upload order, when there is more than one.
             if (place != null) {
@@ -1048,7 +1048,7 @@ private fun RecordsFileTile(
                     .padding(5.dp)
                     .size(26.dp)
                     .background(Theme.surface, CircleShape)
-                    .border(1.dp, Theme.borderSoft, CircleShape)
+                    .border(Theme.borderWidth, Theme.borderSoft, CircleShape)
                     .plainButton(label = iconLabel, onClick = action),
                 contentAlignment = Alignment.Center,
             ) {

@@ -291,7 +291,7 @@ fun InboxOlfatoThread(
                         .size(40.dp)
                         .cardShadow(CircleShape)
                         .background(Theme.surface, CircleShape)
-                        .border(2.dp, Theme.blue, CircleShape)
+                        .border(Theme.borderWidth, Theme.blue, CircleShape)
                         .plainButton(label = L("Go to the latest message")) {
                             pinned = true
                             follow()
@@ -329,7 +329,7 @@ fun InboxOlfatoThread(
                             .then(if (focused) Modifier.inboxFocusRing(Theme.mango.copy(alpha = 0.4f), Theme.cardRadius) else Modifier)
                             .cardShadow(shape)
                             .background(Theme.surface, shape)
-                            .border(1.dp, if (problem != null || tooLong) Theme.destructive else Theme.borderSoft, shape)
+                            .border(Theme.borderWidth, if (problem != null || tooLong) Theme.destructive else Theme.borderSoft, shape)
                             .padding(start = 4.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.Bottom,
@@ -450,7 +450,7 @@ private fun InboxRoundButton(systemImage: String, label: String, filled: Boolean
             .size(40.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
             .background(if (filled) Theme.blue else Theme.surface, CircleShape)
-            .then(if (!filled) Modifier.border(2.dp, Theme.blue, CircleShape) else Modifier)
+            .then(if (!filled) Modifier.border(Theme.borderWidth, Theme.blue, CircleShape) else Modifier)
             .clip(CircleShape)
             .plainButton(enabled = enabled, label = label, onClick = action),
         contentAlignment = Alignment.Center,
@@ -468,7 +468,7 @@ fun InboxOlfatoLockedBar(gate: InboxOlfatoGate, canEditWorkspace: Boolean, modif
         modifier
             .fillMaxWidth()
             .background(Theme.surfaceMuted, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -564,7 +564,7 @@ private fun InboxAccessDetails(panel: InboxOlfatoPanel, areas: InboxOlfatoPanel.
                     Modifier
                         .heightIn(min = 28.dp)
                         .background(Theme.wash(done, 10.0), RoundedCornerShape(50))
-                        .border(1.dp, done, RoundedCornerShape(50))
+                        .border(Theme.borderWidth, done, RoundedCornerShape(50))
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -585,7 +585,7 @@ private fun InboxAccessDetails(panel: InboxOlfatoPanel, areas: InboxOlfatoPanel.
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.wash(waiting, 10.0), shape)
-                    .border(1.dp, waiting, shape)
+                    .border(Theme.borderWidth, waiting, shape)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Top,
@@ -872,7 +872,7 @@ fun InboxOlfatoReply(
                         Modifier
                             .fillMaxWidth()
                             .background(Theme.surface, shape)
-                            .border(1.dp, Theme.borderSoft, shape)
+                            .border(Theme.borderWidth, Theme.borderSoft, shape)
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -1033,7 +1033,7 @@ private fun InboxReplyTable(rows: List<List<AnnotatedString>>) {
             .fillMaxWidth()
             .clip(shape)
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
     ) {
         Box(Modifier.horizontalScroll(rememberScrollState()).padding(10.dp)) {
             Layout(

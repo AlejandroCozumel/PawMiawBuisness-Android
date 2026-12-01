@@ -505,7 +505,7 @@ private fun OnboardCategoryCard(model: OnboardSetupModel, form: FormState, card:
         modifier
             .heightIn(min = 80.dp)
             .background(if (on) Theme.wash(hue, 18.0) else Theme.surface, box)
-            .border(2.dp, if (on) Theme.blue else if (invalid) Theme.coral else Theme.borderSoft, box)
+            .border(Theme.borderWidth, if (on) Theme.blue else if (invalid) Theme.coral else Theme.borderSoft, box)
             .plainButton {
                 model.toggle(card.id)
                 form.clear("categories")
@@ -595,7 +595,7 @@ private fun OnboardServiceRow(model: OnboardSetupModel, form: FormState, service
             Modifier
                 .fillMaxWidth()
                 .background(if (ticked) Theme.wash(Hue.sky.color, 18.0) else Theme.surface, box)
-                .border(1.dp, if (ticked) Theme.blue.copy(alpha = 0.3f) else Theme.borderSoft, box)
+                .border(Theme.borderWidth, if (ticked) Theme.blue.copy(alpha = 0.3f) else Theme.borderSoft, box)
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

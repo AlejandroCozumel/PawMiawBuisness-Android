@@ -807,7 +807,7 @@ private fun MexicoGroups(m: CashCatalogEditorModel) {
                     Modifier
                         .fillMaxWidth()
                         .background(if (chosen) Theme.wash(group.tone, 12.0) else Theme.surface, shape)
-                        .border(2.dp, if (chosen) Theme.mix(group.tone, 60.0, Theme.inkStrong) else Theme.borderSoft, shape)
+                        .border(Theme.borderWidth, if (chosen) Theme.mix(group.tone, 60.0, Theme.inkStrong) else Theme.borderSoft, shape)
                         .clip(shape)
                         .plainButton(label = group.title) {
                             m.controlSchedule = if (group.value == "group_1") "mx_group_1" else null
@@ -920,7 +920,7 @@ private fun StockSection(m: CashCatalogEditorModel) {
                 style = Theme.text(14), color = Theme.inkSoft,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.5.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+                    .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
@@ -962,7 +962,7 @@ private fun CashProductKindField(kind: MutableState<String>) {
                     Modifier
                         .height(48.dp)
                         .background(if (chosen) Theme.wash(tone, 18.0) else Theme.surface, CapsuleShape)
-                        .border(2.dp, if (chosen) Theme.mix(tone, 60.0, Theme.inkStrong) else Theme.borderSoft, CapsuleShape)
+                        .border(Theme.borderWidth, if (chosen) Theme.mix(tone, 60.0, Theme.inkStrong) else Theme.borderSoft, CapsuleShape)
                         .clip(CapsuleShape)
                         .plainButton(label = title) { kind.value = if (chosen) "" else value }
                         .semantics { selected = chosen }

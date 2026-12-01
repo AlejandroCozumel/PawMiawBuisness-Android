@@ -109,7 +109,7 @@ private fun ContextPill(text: String, icon: String) {
         Modifier
             .heightIn(min = 32.dp)
             .background(Theme.surfaceMuted, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -149,7 +149,7 @@ fun AttachmentTile(
                 .aspectRatio(1f)
                 .clip(shape)
                 .background(Theme.surfaceMuted)
-                .border(1.dp, Theme.borderSoft, shape)
+                .border(Theme.borderWidth, Theme.borderSoft, shape)
                 .plainButton(label = LF("Open %@", fileName), onClick = action),
         ) {
             when {
@@ -248,7 +248,7 @@ fun SettingsCard(
             .cardShadow(shape)
             .background(Theme.surface, shape)
             .clip(shape)
-            .border(1.dp, Theme.borderSoft, shape),
+            .border(Theme.borderWidth, Theme.borderSoft, shape),
     ) {
         Box(Modifier.fillMaxWidth().background(Theme.wash(tone, 16.0))) {
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
@@ -286,7 +286,7 @@ fun SettingsRule(
         modifier
             .fillMaxWidth()
             .background(Theme.wash(tone, 8.0), shape)
-            .border(1.5.dp, Theme.mix(tone, 55.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, Theme.mix(tone, 55.0, Theme.borderSoft), shape)
             .padding(16.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -323,7 +323,7 @@ fun SaveBar(
             .fillMaxWidth()
             .then(if (floating) Modifier.cardShadow(shape) else Modifier)
             .background(if (dirty) Theme.wash(Theme.mango, 14.0) else Theme.surface, shape)
-            .then(if (floating) Modifier.border(1.dp, edge, shape) else Modifier)
+            .then(if (floating) Modifier.border(Theme.borderWidth, edge, shape) else Modifier)
             .then(
                 if (floating) Modifier
                 else Modifier.drawWithContent {

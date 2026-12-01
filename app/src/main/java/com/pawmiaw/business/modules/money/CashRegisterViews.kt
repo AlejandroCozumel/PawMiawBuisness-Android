@@ -160,7 +160,7 @@ private fun CashFigureBox(label: String, value: String, hint: String? = null, st
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(1.dp, if (strong) Theme.blue else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (strong) Theme.blue else Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -447,7 +447,7 @@ fun CashOpenShiftSheet(register: CashRegister, modifier: Modifier = Modifier, on
                         .fillMaxWidth()
                         .height(36.dp)
                         .background(Theme.surface, CapsuleShape)
-                        .border(1.dp, Theme.borderSoft, CapsuleShape)
+                        .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
@@ -644,7 +644,7 @@ fun CashCloseShiftSheet(session: CashSession, modifier: Modifier = Modifier, onC
                     Modifier
                         .fillMaxWidth()
                         .background(Theme.wash(tone.color, 10.0), box)
-                        .border(1.5.dp, Theme.mix(tone.color, 60.0, Theme.borderSoft), box),
+                        .border(Theme.borderWidth, Theme.mix(tone.color, 60.0, Theme.borderSoft), box),
                 ) {
                     Row(verticalAlignment = Alignment.Top) {
                         ReviewFigure(L("Expected in the drawer"), cashMoney(session.expectedCash), Modifier.weight(1f))
@@ -734,7 +734,7 @@ private fun CountHelper(
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, box)
-            .border(1.dp, Theme.borderSoft, box),
+            .border(Theme.borderWidth, Theme.borderSoft, box),
     ) {
         Row(
             Modifier
@@ -763,7 +763,7 @@ private fun CountHelper(
                                     val face = CashDenominations.face(piece.value)
                                     val label = LF("How many of %@", face)
                                     Row(
-                                        Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, chip).padding(horizontal = 8.dp, vertical = 6.dp),
+                                        Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, chip).padding(horizontal = 8.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
@@ -774,7 +774,7 @@ private fun CountHelper(
                                                 .weight(1f)
                                                 .height(32.dp)
                                                 .background(Theme.inputFill, chip)
-                                                .border(1.dp, Theme.borderSoft, chip)
+                                                .border(Theme.borderWidth, Theme.borderSoft, chip)
                                                 .padding(horizontal = 8.dp)
                                                 .semantics { contentDescription = label },
                                             contentAlignment = Alignment.CenterEnd,
@@ -890,7 +890,7 @@ fun CashRegisterTab(device: CashDeviceRegister, modifier: Modifier = Modifier) {
                             .weight(1f)
                             .height(48.dp)
                             .background(Theme.inputFill, CapsuleShape)
-                            .border(1.dp, Theme.borderSoft, CapsuleShape)
+                            .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
                             .padding(horizontal = 16.dp)
                             .semantics { contentDescription = label },
                         contentAlignment = Alignment.CenterStart,
@@ -1019,7 +1019,7 @@ private fun StatusActions(session: CashSession?, canRun: Boolean, canManage: Boo
 @Composable
 private fun Movements(session: CashSession) {
     val box = RoundedCornerShape(Theme.boxRadius)
-    Column(Modifier.fillMaxWidth().background(Theme.surface, box).border(1.dp, Theme.borderSoft, box)) {
+    Column(Modifier.fillMaxWidth().background(Theme.surface, box).border(Theme.borderWidth, Theme.borderSoft, box)) {
         Text(L("Cash in / out").uppercase(), style = microCaps, color = Theme.inkSoft, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp))
         session.cashMovements.sortedByDescending { it.createdAt }.forEachIndexed { index, movement ->
             key(movement.id) {

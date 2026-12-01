@@ -257,7 +257,7 @@ fun CashQuickEditSheet(
                         style = Theme.text(14), color = Theme.inkSoft,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
+                            .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }

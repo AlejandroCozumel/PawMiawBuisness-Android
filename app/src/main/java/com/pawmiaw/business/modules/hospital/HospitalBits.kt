@@ -228,7 +228,7 @@ fun HospSlotLegend(modifier: Modifier = Modifier) {
                     Modifier
                         .size(14.dp)
                         .background(fill, shape)
-                        .border(2.dp, edge, shape)
+                        .border(Theme.borderWidth, edge, shape)
                 )
                 Text(HospWords.slot(state), style = Theme.text(12), color = Theme.inkSoft)
             }
@@ -457,7 +457,7 @@ private fun HospCatalogRow(item: HospCatalogItem, showsPrice: Boolean, onTap: ()
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(1.dp, Theme.borderSoft, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .plainButton(onClick = onTap)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

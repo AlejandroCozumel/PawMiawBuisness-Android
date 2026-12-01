@@ -118,6 +118,7 @@ fun CashFinanceCortes(
     /** The day shown; nil is today (the overview's register rows set it). */
     day: MutableState<String?>,
     modifier: Modifier = Modifier,
+    headerCalendar: Boolean = false,
 ) {
     val workspace = Workspace.shared
     val wide = LocalSizeClass.current == SizeClass.regular
@@ -183,7 +184,7 @@ fun CashFinanceCortes(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // MARK: The week up to today, then the PDF
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            WeekCard(day = current, today = today, first = firstDay, last = today, endsToday = true) { go(it) }
+            if (!headerCalendar) WeekCard(day = current, today = today, first = firstDay, last = today, endsToday = true) { go(it) }
             Disabled(data == null) {
                 DocumentButton(
                     title = L("Download PDF"),
@@ -293,7 +294,7 @@ private fun CortesByLocation(places: List<CashDayClose.Place>, money: (Int) -> S
     CortesPanel(L("By location"), icon = "map-pin") {
         CashFinAdaptiveGrid(count = places.size, minimum = 220.dp, spacing = 8.dp) { index ->
             val place = places[index]
-            Column(Modifier.fillMaxSize().background(Theme.surface, box).border(1.dp, Theme.borderSoft, box).padding(12.dp)) {
+            Column(Modifier.fillMaxSize().background(Theme.surface, box).border(Theme.borderWidth, Theme.borderSoft, box).padding(12.dp)) {
                 Text(place.name, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(money(place.net), style = Theme.heading(20).monospacedDigit(), color = Theme.inkStrong)
                 Text(
@@ -638,7 +639,7 @@ private fun CashFinCorteStat(icon: String, accent: androidx.compose.ui.graphics.
             .fillMaxSize()
             .cardShadow(box)
             .background(Theme.surface, box)
-            .border(1.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(14.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

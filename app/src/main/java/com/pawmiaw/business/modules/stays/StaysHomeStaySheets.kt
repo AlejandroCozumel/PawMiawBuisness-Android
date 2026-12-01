@@ -670,7 +670,7 @@ fun StaysHomeAccessCard(stay: StaysStay, home: StaysHomeDetail, modifier: Modifi
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .border(1.dp, Theme.borderSoft, RoundedCornerShape(Theme.chipRadius))
+                    .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.chipRadius))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

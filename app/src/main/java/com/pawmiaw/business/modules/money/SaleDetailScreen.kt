@@ -162,7 +162,7 @@ private fun SaleContent(sale: CashSale, footer: String?, openClient: (String) ->
                             Modifier
                                 .fillMaxWidth()
                                 .background(Theme.surface, shape)
-                                .border(1.dp, Theme.borderSoft, shape)
+                                .border(Theme.borderWidth, Theme.borderSoft, shape)
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -217,7 +217,7 @@ fun CashReceiptView(sale: CashSale, footer: String? = null, modifier: Modifier =
                     .widthIn(max = 352.dp)
                     .fillMaxWidth()
                     .background(Theme.surface, shape)
-                    .border(1.dp, Theme.borderSoft, shape)
+                    .border(Theme.borderWidth, Theme.borderSoft, shape)
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -451,7 +451,7 @@ fun CashReturnSheet(sale: CashSale, onDone: suspend () -> Unit, modifier: Modifi
                             Modifier
                                 .fillMaxWidth()
                                 .background(Theme.surface, shape)
-                                .border(2.dp, if (count > 0) Theme.blue else Theme.borderSoft, shape)
+                                .border(Theme.borderWidth, if (count > 0) Theme.blue else Theme.borderSoft, shape)
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {

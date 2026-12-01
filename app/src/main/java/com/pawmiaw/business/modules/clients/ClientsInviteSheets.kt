@@ -315,7 +315,7 @@ private fun ClientsInvitePetSelector(activePets: List<ClientsPet>, selected: Set
         Modifier
             .formScrollTarget("pets", form)
             .fillMaxWidth()
-            .then(if (error != null) Modifier.border(1.dp, Theme.destructive.copy(alpha = 0.7f), shape) else Modifier)
+            .then(if (error != null) Modifier.border(Theme.borderWidth, Theme.destructive.copy(alpha = 0.7f), shape) else Modifier)
             .padding(if (error == null) 0.dp else 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -328,7 +328,7 @@ private fun ClientsInvitePetSelector(activePets: List<ClientsPet>, selected: Set
                 L("This client has no pets available for invitation."),
                 Modifier
                     .fillMaxWidth()
-                    .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                     .padding(horizontal = 16.dp, vertical = 20.dp),
                 style = Theme.text(14),
                 color = Theme.inkSoft,
@@ -356,14 +356,14 @@ private fun ClientsInvitePetCard(pet: ClientsPet, active: Boolean, toggle: () ->
             .alpha(if (linked) 0.6f else 1f)
             .background(if (active) Theme.wash(Theme.aqua, 18.0) else Theme.surface, shape)
             .then(
-                if (linked) Modifier.dashedBorder(2.dp, if (active) Theme.blue else Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
-                else Modifier.border(2.dp, if (active) Theme.blue else Theme.borderSoft, shape)
+                if (linked) Modifier.dashedBorder(Theme.borderWidth, if (active) Theme.blue else Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                else Modifier.border(Theme.borderWidth, if (active) Theme.blue else Theme.borderSoft, shape)
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PetAvatar(name = pet.petName, species = pet.petSpecies, photoURL = pet.photoUrl, size = 48.dp, modifier = Modifier.border(2.dp, Theme.blue, CircleShape))
+        PetAvatar(name = pet.petName, species = pet.petSpecies, photoURL = pet.photoUrl, size = 48.dp, modifier = Modifier.border(Theme.borderWidth, Theme.blue, CircleShape))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(pet.petName, style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(kind, style = Theme.text(14), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -529,7 +529,7 @@ private fun ClientsBulkInviteList(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .border(1.dp, if (invalid) Theme.coral else Theme.borderSoft, shape),
+            .border(Theme.borderWidth, if (invalid) Theme.coral else Theme.borderSoft, shape),
     ) {
         when {
             !pager.loadedOnce && pager.isLoading -> LoadingState()
@@ -629,7 +629,7 @@ private fun ClientsBulkOutcome(outcome: ClientsBulkResult, clients: Map<String, 
                 )
             }
             val shape = RoundedCornerShape(Theme.boxRadius)
-            Column(Modifier.fillMaxWidth().border(1.dp, Theme.borderSoft, shape)) {
+            Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, shape)) {
                 outcome.skipped.forEachIndexed { index, entry ->
                     key(entry.clientId) {
                         if (index > 0) RowDivider()

@@ -145,7 +145,7 @@ fun StockInventoryPage(
         (rows ?: emptyList()).filter { it.tracked != false && (!medicinesOnly || StockRules.isMedicine(it)) }
 
     val rows = shown(if (searched.isEmpty()) whole else found)
-    val wholeRows = shown(whole)
+    val wholeRows = rows
     val listed = rows.filter { StockRules.matches(it, filter, today = today) }
 
     /** What rows are worth at cost; null when the cost is not this person's to see. */
@@ -290,7 +290,7 @@ fun StockInventoryPage(
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.surfaceMuted, box)
-                    .border(1.dp, Theme.borderSoft, box)
+                    .border(Theme.borderWidth, Theme.borderSoft, box)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -357,7 +357,8 @@ fun StockInventoryPage(
         } else if (searched.isNotEmpty() && found == null) {
             LoadingState()
         } else if (listed.isEmpty()) {
-            if (rows.isEmpty() && searched.isEmpty()) {
+            val narrowed = filter != StockFilter.all || medicinesOnly || searched.isNotEmpty()
+            if (!narrowed && rows.isEmpty()) {
                 EmptyState(
                     systemImage = "boxes",
                     title = L("No stock yet"),
@@ -366,14 +367,17 @@ fun StockInventoryPage(
                     action = if (canReceive) ({ sheet = StockInventorySheet.receive(null) }) else null,
                     accent = Theme.mango,
                 )
-            } else if (rows.isEmpty()) {
-                EmptyState(systemImage = "boxes", title = LF("No product matches “%@”.", searched), message = L("Search by its name, its SKU or its barcode."), accent = Theme.mango)
             } else {
                 EmptyState(
                     systemImage = "boxes",
-                    title = emptyTitle,
-                    actionTitle = if (filter != StockFilter.all) L("Show all") else null,
-                    action = if (filter != StockFilter.all) ({ filter = StockFilter.all }) else null,
+                    title = if (rows.isEmpty() && searched.isNotEmpty()) LF("No product matches “%@”.", searched) else emptyTitle,
+                    actionTitle = L("Show all"),
+                    action = {
+                        query.value = ""
+                        searched = ""
+                        filter = StockFilter.all
+                        medicinesOnly = false
+                    },
                     accent = Theme.mango,
                 )
             }
@@ -522,7 +526,7 @@ fun StockIconButton(
             .size(size)
             .plainButton(label = label, onClick = action)
             .background(Theme.surface, CircleShape)
-            .border(2.dp, tint, CircleShape),
+            .border(Theme.borderWidth, tint, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Glyph(icon, 16.dp, tint = tint)

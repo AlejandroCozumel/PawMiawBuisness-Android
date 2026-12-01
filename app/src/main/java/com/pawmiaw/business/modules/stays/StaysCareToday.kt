@@ -53,11 +53,13 @@ private class StaysReportTarget(val stayId: String, val pet: StaysPet) {
 private data class StaysCareKey(val day: String?, val locationId: String?)
 
 @Composable
-fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
+fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier, selection: androidx.compose.runtime.MutableState<String?>? = null) {
     val workspace = Workspace.shared
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    var day by remember { mutableStateOf<String?>(null) }
+    val quickAction = rememberQuickConfirmation()
+    val localDay = remember { mutableStateOf<String?>(null) }
+    var day by (selection ?: localDay)
     var board by remember { mutableStateOf<StaysCareBoard?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reportFor by remember { mutableStateOf<StaysReportTarget?>(null) }
@@ -118,7 +120,7 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
     }
 
     /** Ticked on the spot: the board changes before the server answers, and goes back if it refuses. */
-    fun mark(taskId: String, status: String) {
+    fun updateTask(taskId: String, status: String) {
         val previous = tasks.firstOrNull { it.id == taskId }?.status
         setStatus(taskId, status)
         scope.launch {
@@ -133,6 +135,15 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
                 Toast.error(e, fallback = L("Could not save that."))
             }
         }
+    }
+
+    fun mark(taskId: String, status: String) {
+        val title = when (status) {
+            "done" -> L("Done")
+            "skipped" -> L("Skip")
+            else -> L("Undo")
+        }
+        quickAction.value = QuickConfirmation(title, icon = "clipboard-check") { updateTask(taskId, status) }
     }
 
     @Composable
@@ -184,7 +195,7 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
                     },
                     shape,
                 )
-                .border(1.dp, if (task.status == "pending") Theme.borderSoft else Color.Transparent, shape)
+                .border(Theme.borderWidth, if (task.status == "pending") Theme.borderSoft else Color.Transparent, shape)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -277,7 +288,7 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
                     .height(IntrinsicSize.Min)
                     .clip(boxShape)
                     .background(Theme.borderSoft)
-                    .border(1.dp, Theme.borderSoft, boxShape),
+                    .border(Theme.borderWidth, Theme.borderSoft, boxShape),
                 horizontalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Fact("bed-double", L("Room"), pet.unitName ?: L("No room yet"), hint = null, late = false, modifier = Modifier.weight(1f))
@@ -330,7 +341,7 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .dashedBorder(1.dp, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 3.dp)
+                            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 3.dp)
                             .plainButton { navigator.push(ProviderRoute.stay(pet.stayId)) }
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -367,7 +378,7 @@ fun StaysCareTodayView(canCare: Boolean, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val today = todayKey ?: StaysDay.today()
-            WeekCard(day = askedDay ?: today, today = today) { day = if (it == today) null else it }
+            if (selection == null) WeekCard(day = askedDay ?: today, today = today) { day = if (it == today) null else it }
             if (tasks.isNotEmpty()) {
                 val done = tasks.count { it.status != "pending" }
                 val skipped = tasks.count { it.status == "skipped" }

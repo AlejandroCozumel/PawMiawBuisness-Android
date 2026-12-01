@@ -575,7 +575,7 @@ private fun PlacesLocationCard(
         padding = 16.dp,
         spacing = 12.dp,
         modifier = Modifier
-            .then(if (here) Modifier.border(1.dp, Theme.blue, cardShape) else Modifier)
+            .then(if (here) Modifier.border(Theme.borderWidth, Theme.blue, cardShape) else Modifier)
             .alpha(if (location.isArchived || location.isPaused) 0.85f else 1f),
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -906,7 +906,7 @@ private fun BlockerRow(location: PlacesLocation, blocker: PlacesLocationBlocker,
             .fillMaxWidth()
             .plainButton { onGo(to) }
             .background(Theme.surface, box)
-            .border(1.5.dp, Theme.borderSoft, box)
+            .border(Theme.borderWidth, Theme.borderSoft, box)
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

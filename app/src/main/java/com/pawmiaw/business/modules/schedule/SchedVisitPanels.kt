@@ -242,7 +242,7 @@ private fun SchedLockCard(icon: String, iconInk: Color, tint: Color, border: Dou
         Modifier
             .fillMaxWidth()
             .background(Theme.wash(tint, fill), shape)
-            .dashedBorder(1.dp, Theme.mix(if (tint == Theme.aqua) Theme.blue else tint, border, Theme.borderSoft), Theme.cardRadius, on = 5.dp, off = 4.dp)
+            .dashedBorder(Theme.borderWidth, Theme.mix(if (tint == Theme.aqua) Theme.blue else tint, border, Theme.borderSoft), Theme.cardRadius, on = 5.dp, off = 4.dp)
             .padding(horizontal = 24.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -365,7 +365,7 @@ fun SchedWaitingLock(
                             Modifier
                                 .fillMaxWidth()
                                 .background(Theme.surface, box)
-                                .border(1.dp, Theme.borderSoft, box)
+                                .border(Theme.borderWidth, Theme.borderSoft, box)
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
@@ -392,7 +392,7 @@ fun SchedToSignBanner(count: Int, vetName: String?, modifier: Modifier = Modifie
         modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.lime, 12.0), shape)
-            .border(2.dp, Theme.lime, shape)
+            .border(Theme.borderWidth, Theme.lime, shape)
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
@@ -1233,7 +1233,7 @@ fun SchedVisitGroupCard(appointment: SchedAppointment, modifier: Modifier = Modi
             .fillMaxWidth()
             .cardShadow(card)
             .background(Theme.surface, card)
-            .border(1.dp, Theme.borderSoft, card)
+            .border(Theme.borderWidth, Theme.borderSoft, card)
             .padding(16.dp),
     ) {
         Text(
@@ -1276,7 +1276,7 @@ fun SchedVisitGroupCard(appointment: SchedAppointment, modifier: Modifier = Modi
                         Modifier
                             .fillMaxWidth()
                             .alpha(if (gone) 0.6f else 1f)
-                            .border(1.dp, Theme.borderSoft, box)
+                            .border(Theme.borderWidth, Theme.borderSoft, box)
                             .plainButton { nav.push(ProviderRoute.appointment(pet.appointmentId)) }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

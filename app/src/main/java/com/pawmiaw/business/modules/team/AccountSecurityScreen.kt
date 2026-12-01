@@ -267,7 +267,7 @@ private fun TeamSessionsCard() {
                 Modifier
                     .fillMaxWidth()
                     .background(Theme.surfaceMuted, box)
-                    .border(2.dp, Theme.borderSoft, box)
+                    .border(Theme.borderWidth, Theme.borderSoft, box)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
@@ -276,7 +276,7 @@ private fun TeamSessionsCard() {
                     Modifier
                         .size(40.dp)
                         .background(Theme.surface, CircleShape)
-                        .border(1.dp, Theme.borderSoft, CircleShape),
+                        .border(Theme.borderWidth, Theme.borderSoft, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) { Glyph("shield-check", 18.dp, tint = Theme.blue) }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -338,7 +338,7 @@ private fun SessionRow(item: TeamUserSession, revoking: Boolean, revoke: () -> U
         Modifier
             .fillMaxWidth()
             .background(if (current) Theme.wash(Theme.lime, 16.0) else Theme.surfaceMuted, box)
-            .border(2.dp, if (current) Theme.blue else Theme.borderSoft, box)
+            .border(Theme.borderWidth, if (current) Theme.blue else Theme.borderSoft, box)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -347,7 +347,7 @@ private fun SessionRow(item: TeamUserSession, revoking: Boolean, revoke: () -> U
                 Modifier
                     .size(44.dp)
                     .background(if (current) Theme.lime else Theme.surfaceMuted, CircleShape)
-                    .border(1.dp, if (current) Theme.blue else Theme.borderSoft, CircleShape),
+                    .border(Theme.borderWidth, if (current) Theme.blue else Theme.borderSoft, CircleShape),
                 contentAlignment = Alignment.Center,
             ) { Glyph(icon, 20.dp, tint = if (current) Theme.inkOnBright else Theme.blue) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -358,7 +358,7 @@ private fun SessionRow(item: TeamUserSession, revoking: Boolean, revoke: () -> U
                             Modifier
                                 .height(26.dp)
                                 .background(Theme.lime, CapsuleShape)
-                                .border(1.dp, Theme.blue, CapsuleShape)
+                                .border(Theme.borderWidth, Theme.blue, CapsuleShape)
                                 .padding(horizontal = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,

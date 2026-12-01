@@ -460,6 +460,7 @@ private fun InboxNotificationsList() {
     val nav = LocalNavigator.current
     val leaveTeamEditor = LocalLeaveTeamEditor.current
     val scope = rememberCoroutineScope()
+    val quickAction = rememberQuickConfirmation()
     var area by remember { mutableStateOf<InboxArea?>(null) }
     var unreadOnly by remember { mutableStateOf(false) }
     var show by remember { mutableStateOf(InboxShow.active) }
@@ -637,7 +638,11 @@ private fun InboxNotificationsList() {
             markingAll = markingAll,
             onToggleUnread = { unreadOnly = !unreadOnly },
             onClear = { clearFilters() },
-            onMarkAll = { scope.launch { markAllRead() } },
+            onMarkAll = {
+                quickAction.value = QuickConfirmation(L("Mark all as read"), icon = "check-check") {
+                    scope.launch { markAllRead() }
+                }
+            },
             onPreferences = { nav.push(ProviderRoute.section(ProviderSection.notificationSettings)) },
         )
         Card(padding = 0.dp, spacing = 0.dp) {
@@ -1026,7 +1031,7 @@ private fun InboxNotificationRow(
                     .padding(top = 2.dp)
                     .size(40.dp)
                     .background(Theme.wash(accent, if (notification.closed) 10.0 else 24.0), chipShape)
-                    .border(1.dp, Theme.mix(accent, 50.0, Theme.borderSoft), chipShape),
+                    .border(Theme.borderWidth, Theme.mix(accent, 50.0, Theme.borderSoft), chipShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Glyph(icon, 17.6.dp, tint = ink)

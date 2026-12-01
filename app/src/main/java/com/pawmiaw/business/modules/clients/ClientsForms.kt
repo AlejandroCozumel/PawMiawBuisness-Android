@@ -235,7 +235,7 @@ private fun ClientsSelfLinkCard(email: String, working: Boolean, choose: (String
             .bringIntoViewRequester(requester)
             .fillMaxWidth()
             .background(Theme.wash(Theme.aqua, 14.0), shape)
-            .border(2.dp, Theme.blue, shape)
+            .border(Theme.borderWidth, Theme.blue, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -867,7 +867,7 @@ private fun ClientsDifferencesBox(differences: List<ClientsFamilyDifference>, sa
         Modifier
             .fillMaxWidth()
             .background(Theme.wash(Theme.mango, 10.0), shape)
-            .border(1.dp, Theme.mango, shape)
+            .border(Theme.borderWidth, Theme.mango, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

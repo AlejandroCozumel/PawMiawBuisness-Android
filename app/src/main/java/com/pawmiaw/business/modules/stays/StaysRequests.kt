@@ -597,7 +597,7 @@ private fun StaysRequestSheet(request: StaysRequest, onOpenStay: (String) -> Uni
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, Theme.borderSoft, shape)
+                                    .border(Theme.borderWidth, Theme.borderSoft, shape)
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
