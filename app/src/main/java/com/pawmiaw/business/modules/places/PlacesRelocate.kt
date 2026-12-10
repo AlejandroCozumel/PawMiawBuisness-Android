@@ -408,35 +408,24 @@ private fun PlacesMoveSheet(
                 if (targets.isEmpty()) {
                     Text(L("There is no open location to move them to."), style = Theme.text(14), color = Theme.inkSoft)
                 }
-                val cardShape = RoundedCornerShape(Theme.cardRadius)
-                targets.forEach { place ->
-                    val on = place.id == target
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .semantics { selected = on }
-                            .plainButton(enabled = !running) { target = place.id }
-                            .background(if (on) Theme.wash(Theme.blue, 8.0) else Theme.surface, cardShape)
-                            .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, cardShape)
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PlacesLocationThumb(photoUrl = place.photoUrl, isPrimary = place.isPrimary, size = 48.dp)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(place.name, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Glyph("map-pin", 12.dp, tint = Theme.inkSoft)
-                                Text(place.address.nonEmpty ?: L("No address yet"), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                Disabled(running) {
+                    FormChoices(
+                        options = targets.map { place ->
                             val first = visits.firstOrNull()
                             val there = place.timezone
-                            if (visits.size == 1 && first != null && there != null && there != zoneOf(first.locationId)) {
-                                Text(LF("There: %@", PlacesWhen.text(first.startsAt, zone = there)), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkStrong)
-                            }
-                        }
-                        if (on) Glyph("check", 20.dp, tint = Theme.blue)
-                    }
+                            OptionCard(
+                                place.id, title = place.name, description = place.address.nonEmpty ?: L("No address yet"), icon = "map-pin",
+                                badge = if (place.isPrimary) L("Main") else null, hue = Hue.mint,
+                                footer = if (visits.size == 1 && first != null && there != null && there != zoneOf(first.locationId)) {
+                                    LF("There: %@", PlacesWhen.text(first.startsAt, zone = there))
+                                } else null,
+                                // Web `LocationThumb`: the location's photo is its mark.
+                                photoURL = place.photoUrl,
+                            )
+                        },
+                        selection = stateOf({ target }, { target = it }),
+                        stacked = true,
+                    )
                 }
             }
         } else {
@@ -534,12 +523,15 @@ private fun PlacesCancelRelocationSheet(
         onPrimary = { confirm() },
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        PMTextField(
-            L("Message to the family"),
-            text = reason,
-            prompt = L("e.g. We moved to our Polanco location — call us to book again."),
-            optional = true,
-            multiline = true,
-        )
+        FormFlow {
+            PMTextField(
+                L("Message to the family"),
+                text = reason,
+                prompt = L("e.g. We moved to our Polanco location — call us to book again."),
+                optional = true,
+                multiline = true,
+                icon = "message-circle",
+            )
+        }
     }
 }

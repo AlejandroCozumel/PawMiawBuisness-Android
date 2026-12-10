@@ -85,6 +85,8 @@ fun PawMiawNegociosApp() {
                 // iOS `.id(localization.currentLanguage)`: a new language redraws every screen.
                 key(LocalizationManager.currentLanguage) {
                     RootView()
+                    // A plan's limit, over whatever sheet asked (PlanLimitSheet.kt).
+                    PlanLimitHost()
                 }
             }
         }

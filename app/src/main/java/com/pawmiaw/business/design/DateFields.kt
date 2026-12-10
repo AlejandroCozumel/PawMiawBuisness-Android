@@ -42,6 +42,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.flow.drop
 import java.time.Instant
 import java.time.LocalDate
@@ -50,29 +58,23 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 //
-//  The app's date and time fields, on the business's clock (iOS DateFields.swift):
+//  The app's date and time fields, on the business's clock (iOS DateFields.swift), each a
+//  `FormField` tile that opens the shared pop-ups (DayPicker.kt):
 //  - `DayField`: a calendar day as "yyyy-MM-dd" (a stay's nights, a lot's expiry),
 //    optionally empty and clearable.
-//  - `DateTimeField`: a moment (a dose given, an admission).
+//  - `DateTimeField`: a moment (a dose given, an admission): its day from the day pop-up,
+//    its time beside it.
 //  - `OptionalDateField`: a moment that may stay empty until chosen.
-//  - `TimeField`: an "HH:mm" picked from the day's quarter hours.
+//  - `TimeField`: an "HH:mm" picked from the day's quarter hours, by part of the day.
 //
-//  iOS draws the compact system DatePicker: the date and the time as small grey pills that
-//  open a calendar / a clock. Here the pills are the same (`CompactDatePicker`, SwiftUI's
-//  `DatePicker("", selection:, in:, displayedComponents:)` for any screen) and open the
-//  Material calendar or clock in a sheet (`DayPickerSheet`, `TimePickerSheet`), in the app's
-//  colours, type and language. A day applies as it is tapped; a time with "Done".
+//  A moment's time is a small grey pill that opens Material's clock in a sheet
+//  (`TimePickerSheet`, iOS's compact time picker). `CompactDatePicker` (SwiftUI's
+//  `DatePicker("", selection:, in:, displayedComponents:)`) and `DayPickerSheet` stay for
+//  any screen that draws its own.
 //
 
 /** SwiftUI `DatePickerComponents`: what a date picker asks for (`setOf(date, hourAndMinute)`). */
 enum class DatePickerComponent { date, hourAndMinute }
-
-/** "yyyy-MM-dd" ↔ a calendar day, read without a time zone shift. */
-private object DayKey {
-    fun date(day: String): LocalDate? = runCatching { LocalDate.parse(day.take(10)) }.getOrNull()
-    fun key(date: LocalDate): String = date.toString()
-    val today: String get() = DateText.dayKey()
-}
 
 @Composable
 fun DayField(
@@ -84,51 +86,112 @@ fun DayField(
     form: FormState? = null,
     hint: String? = null,
     optional: Boolean = false,
-    /** Empty is allowed: shows "Choose the date" and a clear button. */
+    /** Empty is allowed: shows "Choose the date", and the pop-up offers Clear. */
     clearable: Boolean = false,
     emptyTitle: String = L("Choose the date"),
-    /** With `clearable`, the ✕ that empties it again (off for a required day that starts empty). */
+    /** With `clearable`, whether the pop-up's Clear empties it again (off for a required day that starts empty). */
     showsClear: Boolean = true,
     /** The red * (web RequiredMark). */
     required: Boolean = false,
+    /** A day that has already happened (a birthday): nothing after today, no shortcuts. */
+    pastOnly: Boolean = false,
+    /** The tile's mark (a Lucide name). */
+    icon: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val lower = min?.let(DayKey::date)
-    val upperRaw = max?.let(DayKey::date)
-    val upper = if (lower != null && upperRaw != null && upperRaw < lower) lower else upperRaw
-    var picking by remember { mutableStateOf(false) }
-    FormField(label, key = key, hint = hint, form = form, optional = optional, required = required, modifier = modifier) {
-        FieldChrome(invalid = key?.let { form?.error(it) } != null) {
-            Glyph("calendar", 16.dp, tint = Theme.inkSoft)
-            Spacer(Modifier.width(8.dp))
-            if (day.value.isEmpty() && clearable) {
-                Text(
-                    emptyTitle,
-                    color = Theme.blueText,
-                    modifier = Modifier.plainButton {
-                        val today = DayKey.today
-                        day.value = min?.let { maxOf(it, today) } ?: today
-                        if (key != null) form?.clear(key)
-                    },
-                )
-                Spacer(Modifier.weight(1f))
-            } else {
-                DatePill(dayText(DayKey.date(day.value) ?: DateText.today()), active = picking) { picking = true }
-                Spacer(Modifier.weight(1f))
-                if (clearable && showsClear) ClearMark { day.value = "" }
+    val open = remember { mutableStateOf(false) }
+    FormField(label, key = key, hint = hint, form = form, optional = optional, required = required, icon = icon, picks = true, modifier = modifier) {
+        OpensOnTileTap { open.value = true }
+        val shown = if (day.value.isEmpty()) emptyTitle else DayKeys.full(day.value)
+        FieldChrome(
+            invalid = key?.let { form?.error(it) } != null,
+            modifier = Modifier
+                .plainButton { open.value = true }
+                .clearAndSetSemantics {
+                    contentDescription = label
+                    stateDescription = shown
+                    role = Role.Button
+                    onClick { open.value = true; true }
+                },
+        ) {
+            Text(
+                if (day.value.isEmpty()) emptyTitle else DayKeys.short(day.value),
+                color = if (day.value.isEmpty()) Theme.inkSoft else Theme.inkStrong,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        PickerPopover(open, height = 560.dp) {
+            DayPicker(day = day.value, min = min, max = max, pastOnly = pastOnly, clearable = clearable && showsClear) { picked ->
+                day.value = picked
+                if (key != null) form?.clear(key)
             }
         }
     }
-    if (picking) {
-        DayPickerSheet(
-            initial = DayKey.date(day.value) ?: DateText.today(),
-            min = lower,
-            max = upper,
-            onPick = {
-                day.value = DayKey.key(it)
-                if (key != null) form?.clear(key)
-            },
-            onDismiss = { picking = false },
+}
+
+/** A moment's day (the day pop-up) and, with `hourAndMinute`, its time beside it. */
+@Composable
+private fun MomentControl(
+    label: String,
+    date: Instant?,
+    zone: ZoneId,
+    min: Instant?,
+    max: Instant?,
+    components: Set<DatePickerComponent>,
+    placeholder: String,
+    invalid: Boolean,
+    modifier: Modifier = Modifier,
+    onChange: (Instant) -> Unit,
+) {
+    val openDay = remember { mutableStateOf(false) }
+    var openTime by remember { mutableStateOf(false) }
+    val hasDay = DatePickerComponent.date in components
+    val hasTime = DatePickerComponent.hourAndMinute in components
+
+    // The day chosen, keeping the time of day; within min and max.
+    fun pick(day: String) {
+        val chosen = DayKeys.date(day) ?: return
+        val time = date?.atZone(zone)?.toLocalTime() ?: LocalTime.of(if (hasTime) 9 else 12, 0)
+        onChange(chosen.atTime(time).atZone(zone).toInstant().clamped(min, max))
+    }
+
+    OpensOnTileTap { if (hasDay) openDay.value = true else if (date != null) openTime = true }
+    FieldChrome(invalid = invalid, modifier = modifier) {
+        if (hasDay) {
+            Text(
+                date?.let { DateText.date(it, zone) } ?: placeholder,
+                color = if (date == null) Theme.inkSoft else Theme.inkStrong,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .then(if (hasTime) Modifier else Modifier.weight(1f))
+                    .plainButton(label = label) { openDay.value = true },
+            )
+        }
+        if (hasTime && date != null) {
+            if (hasDay) Text("·", color = Theme.inkSoft, modifier = Modifier.padding(horizontal = 8.dp))
+            val timeLabel = LF("%@, time", label)
+            Box(Modifier.semantics { contentDescription = timeLabel }) {
+                DatePill(DateText.time(date, zone), active = openTime) { openTime = true }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+    }
+    PickerPopover(openDay, height = 560.dp) {
+        DayPicker(
+            day = date?.let { DateText.dayKey(it, zone) } ?: "",
+            min = min?.let { DateText.dayKey(it, zone) },
+            max = max?.let { DateText.dayKey(it, zone) },
+        ) { picked -> pick(picked) }
+    }
+    if (openTime && date != null) {
+        val local = date.atZone(zone)
+        TimePickerSheet(
+            initial = local.toLocalTime(),
+            onPick = { time -> onChange(local.with(time).toInstant().clamped(min, max)) },
+            onDismiss = { openTime = false },
         )
     }
 }
@@ -146,18 +209,20 @@ fun DateTimeField(
     hint: String? = null,
     /** The red * (web RequiredMark). */
     required: Boolean = false,
+    /** The tile's mark (a Lucide name). */
+    icon: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    FormField(label, key = key, hint = hint, form = form, required = required, modifier = modifier) {
-        FieldChrome(invalid = key?.let { form?.error(it) } != null) {
-            CompactDatePicker(
-                selection = stateOf({ date.value }, { date.value = it; if (key != null) form?.clear(key) }),
-                min = min,
-                max = max,
-                components = components,
-                zone = zone ?: Workspace.shared.timeZone,
-            )
-            Spacer(Modifier.weight(1f))
+    FormField(
+        label, key = key, hint = hint, form = form, required = required, icon = icon,
+        picks = components == setOf(DatePickerComponent.date), modifier = modifier,
+    ) {
+        MomentControl(
+            label = label, date = date.value, zone = zone ?: Workspace.shared.timeZone, min = min, max = max, components = components,
+            placeholder = L("Choose the date"), invalid = key?.let { form?.error(it) } != null,
+        ) { value ->
+            date.value = value
+            if (key != null) form?.clear(key)
         }
     }
 }
@@ -171,7 +236,7 @@ fun OptionalDateField(
     min: Instant? = null,
     max: Instant? = null,
     components: Set<DatePickerComponent> = setOf(DatePickerComponent.date),
-    /** Where the picker starts when chosen (clamped to min/max). */
+    /** Where a time alone starts when chosen (clamped to min/max). */
     defaultDate: Instant = Instant.now(),
     key: String? = null,
     form: FormState? = null,
@@ -179,34 +244,34 @@ fun OptionalDateField(
     optional: Boolean = true,
     /** The red * (web RequiredMark). */
     required: Boolean = false,
+    /** The tile's mark (a Lucide name). */
+    icon: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    FormField(label, key = key, hint = hint, form = form, optional = optional, required = required, modifier = modifier) {
-        FieldChrome(invalid = key?.let { form?.error(it) } != null) {
-            val value = date.value
-            if (value != null) {
-                CompactDatePicker(
-                    selection = stateOf({ value }, { date.value = it; if (key != null) form?.clear(key) }),
-                    min = min,
-                    max = max,
-                    components = components,
-                    zone = zone ?: Workspace.shared.timeZone,
-                )
-                Spacer(Modifier.weight(1f))
-                ClearMark { date.value = null }
-            } else {
-                Row(
-                    Modifier.weight(1f).plainButton {
-                        date.value = defaultDate.clamped(min, max)
-                        if (key != null) form?.clear(key)
-                    },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Glyph("calendar", 16.dp, tint = Theme.blueText)
-                    Text(placeholder, color = Theme.inkSoft)
-                    Spacer(Modifier.weight(1f))
+    fun set(value: Instant) {
+        date.value = value.clamped(min, max)
+        if (key != null) form?.clear(key)
+    }
+    val invalid = key?.let { form?.error(it) } != null
+    FormField(
+        label, key = key, hint = hint, form = form, optional = optional, required = required, icon = icon,
+        picks = date.value == null || components == setOf(DatePickerComponent.date), modifier = modifier,
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (components == setOf(DatePickerComponent.hourAndMinute) && date.value == null) {
+                // A time alone starts from its default when tapped.
+                OpensOnTileTap { set(defaultDate) }
+                FieldChrome(invalid = invalid, modifier = Modifier.weight(1f).plainButton { set(defaultDate) }) {
+                    Text(placeholder, color = Theme.inkSoft, maxLines = 1, modifier = Modifier.weight(1f))
                 }
+            } else {
+                MomentControl(
+                    label = label, date = date.value, zone = zone ?: Workspace.shared.timeZone, min = min, max = max, components = components,
+                    placeholder = placeholder, invalid = invalid, modifier = Modifier.weight(1f),
+                ) { set(it) }
+            }
+            if (date.value != null) {
+                Glyph("circle-x", 18.dp, tint = Theme.inkSoft, modifier = Modifier.plainButton(label = L("Clear the date")) { date.value = null })
             }
         }
     }
@@ -237,7 +302,10 @@ object TimeField {
     }
 }
 
-/** An "HH:mm" from the day's quarter hours (`from`…`to`), shown on the app's clock style. */
+/**
+ * An "HH:mm" from the day's quarter hours (`from`…`to`), shown on the app's clock style; the tile
+ * opens the times by part of the day (`TimePicker`).
+ */
 @Composable
 fun TimeField(
     label: String,
@@ -252,12 +320,49 @@ fun TimeField(
     optional: Boolean = false,
     /** The red * (web RequiredMark). */
     required: Boolean = false,
+    /** The tile's mark (a Lucide name). */
+    icon: String? = null,
+    hint: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val options = TimeField.times(from, to, stepMinutes).map { it to TimeField.clock(it) }.toMutableList()
-    if (value.value.isNotEmpty() && options.none { it.first == value.value }) options.add(0, value.value to TimeField.clock(value.value))
-    if (allowsEmpty) options.add(0, "" to emptyTitle)
-    MenuField(label, options = options, selection = value, key = key, form = form, optional = optional, required = required, modifier = modifier)
+    val options = TimeField.times(from, to, stepMinutes).toMutableList()
+    if (value.value.isNotEmpty() && value.value !in options) {
+        options.add(value.value)
+        options.sort()
+    }
+    val open = remember { mutableStateOf(false) }
+    val shown = if (value.value.isEmpty()) emptyTitle else TimeField.clock(value.value)
+    FormField(label, key = key, hint = hint, form = form, optional = optional, required = required, icon = icon, picks = true, modifier = modifier) {
+        OpensOnTileTap { open.value = true }
+        FieldChrome(
+            invalid = key?.let { form?.error(it) } != null,
+            modifier = Modifier
+                .plainButton { open.value = true }
+                .clearAndSetSemantics {
+                    contentDescription = label
+                    stateDescription = shown
+                    role = Role.Button
+                    onClick { open.value = true; true }
+                },
+        ) {
+            Text(
+                if (value.value.isEmpty()) (if (allowsEmpty) emptyTitle else L("Choose")) else TimeField.clock(value.value),
+                color = if (value.value.isEmpty()) Theme.inkSoft else Theme.inkStrong,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        PickerPopover(open, height = 480.dp) {
+            TimePicker(
+                value = value.value, options = options, emptyTitle = if (allowsEmpty) emptyTitle else null,
+                columns = if (stepMinutes == 30) 2 else 4,
+            ) { picked ->
+                value.value = picked
+                if (key != null) form?.clear(key)
+            }
+        }
+    }
 }
 
 /**
@@ -471,7 +576,7 @@ private fun ClearMark(onClick: () -> Unit) {
 
 /** Material's pickers in the app's colours, type (Nunito Sans) and language. */
 @Composable
-private fun PickerTheme(content: @Composable () -> Unit) {
+fun PickerTheme(content: @Composable () -> Unit) {
     val dark = LocalIsDark.current
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = Theme.blue,

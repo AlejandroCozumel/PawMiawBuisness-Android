@@ -311,15 +311,14 @@ fun StockAdjustSheet(
         modifier = modifier,
     ) {
         model.saveError?.let { (message, connection) ->
-            NoticeCard(tone = NoticeCard.Tone.problem, title = message, icon = if (connection) "wifi-off" else "triangle-alert")
+            FormNotice(tone = FormNotice.Tone.danger, title = message, icon = if (connection) "wifi-off" else "triangle-alert")
         }
         StockProductCard(row = shown, after = model.afterValue, afterLabel = if (count) L("after this count") else L("after the write-off"), today = today)
         if (shown.quantityOnHand < 0 && count) {
-            NoticeCard(
-                tone = NoticeCard.Tone.warning,
+            FormNotice(
+                tone = FormNotice.Tone.warn,
                 message = if (shown.quantityOnHand == -1) L("1 more was sold than the system had. Count what is on the shelf to set it right.")
                 else LF("%@ more were sold than the system had. Count what is on the shelf to set it right.", StockText.count(-shown.quantityOnHand)),
-                icon = "triangle-alert",
             )
         }
         if (model.lots.isNotEmpty()) {
@@ -328,23 +327,22 @@ fun StockAdjustSheet(
                 hint = if (kind == StockAdjustKind.waste && model.lot == null) L("Taken from what has expired first, then from the lots that expire soonest.") else null,
                 caps = true,
             ) {
-                FlowLayout(spacing = 8.dp) {
-                    LotOptions(model).forEach { (value, title, color) ->
-                        FilterChip(title = title, isSelected = model.chosenLot == value, tone = color ?: Theme.blue, dot = color) {
-                            if (model.chosenLot != value) {
-                                model.chosenLot = value
-                                model.saveError = null
-                            }
+                FormChoices(
+                    options = LotOptions(model),
+                    selection = stateOf<String>({ model.chosenLot }, { value ->
+                        if (model.chosenLot != value) {
+                            model.chosenLot = value
+                            model.saveError = null
                         }
-                    }
-                }
+                    }),
+                    minimum = 180.dp,
+                )
             }
         }
         if (kind == StockAdjustKind.waste && model.available == 0) {
-            NoticeCard(
-                tone = NoticeCard.Tone.warning,
+            FormNotice(
+                tone = FormNotice.Tone.warn,
                 message = if (model.lot != null) L("Nothing is left in this lot.") else L("There is nothing on the shelf to write off."),
-                icon = "triangle-alert",
             )
         } else {
             PMTextField(
@@ -361,19 +359,21 @@ fun StockAdjustSheet(
         }
         if (kind == StockAdjustKind.waste) {
             FormField(label = L("Why"), key = "reason", form = model.form, caps = true, required = true) {
-                PillPicker(
-                    options = WasteReason.entries.map { it to it.label },
-                    choice = stateOf({ model.reason }, { next ->
+                FormChoices(
+                    options = WasteReason.entries.map { OptionCard(it, title = it.label, icon = null) },
+                    selection = stateOf({ model.reason }, { next ->
                         if (next != model.reason) {
                             model.reason = next
                             model.form.clear("reason")
                             model.saveError = null
                         }
                     }),
+                    invalid = model.form.error("reason") != null,
+                    minimum = 140.dp,
                 )
             }
         } else if (model.largeDifference) {
-            NoticeCard(tone = NoticeCard.Tone.warning, message = L("This count is far from what the system has. Count again, or say why below."), icon = "triangle-alert")
+            FormNotice(tone = FormNotice.Tone.warn, message = L("This count is far from what the system has. Count again, or say why below."))
         }
         val noteRequired = model.noteRequired
         PMTextField(
@@ -387,6 +387,7 @@ fun StockAdjustSheet(
             caps = true,
             required = noteRequired,
             lines = 2..8,
+            icon = "notebook-pen",
         )
         if (kind == StockAdjustKind.waste && model.controlled) {
             PMTextField(
@@ -396,14 +397,15 @@ fun StockAdjustSheet(
                 hint = L("Controlled medicine: the write-off, its reason and its witness go in the controlled register."),
                 optional = true,
                 caps = true,
+                icon = "eye",
             )
         }
     }
 }
 
-/** The whole product, then each lot: (value, title, colour). */
+/** The whole product, then each lot, as cards. */
 @Composable
-private fun LotOptions(model: AdjustModel): List<Triple<String, String, Color?>> {
+private fun LotOptions(model: AdjustModel): List<OptionCard<String>> {
     val shown = model.shown
     val today = model.today
     val first = if (model.kind == StockAdjustKind.count) {
@@ -412,18 +414,17 @@ private fun LotOptions(model: AdjustModel): List<Triple<String, String, Color?>>
     } else {
         L("Soonest to expire first")
     }
-    val destructive = Theme.destructive
-    return listOf(Triple<String, String, Color?>(wholeProduct, first, null)) + model.lots.map { entry ->
+    return listOf(OptionCard(wholeProduct, title = first, icon = "package", hue = Hue.mint)) + model.lots.map { entry ->
         val state = StockRules.expiry(entry.expiresOn, today = today)
-        var title = "${entry.lotCode.nonEmpty ?: L("No lot")} (${StockText.count(entry.quantityOnHand)})"
-        entry.expiresOn.nonEmpty?.let { expires -> title += " · ${if (state == StockExpiry.expired) L("expired") else L("exp.")} ${StockText.day(expires)}" }
-        // Expired red, close to expiry yellow, as the web's options.
-        val color: Color? = when (state) {
-            StockExpiry.expired -> destructive
-            StockExpiry.soon -> Theme.lime
-            else -> null
+        val title = "${entry.lotCode.nonEmpty ?: L("No lot")} (${StockText.count(entry.quantityOnHand)})"
+        val expiry = entry.expiresOn.nonEmpty?.let { "${if (state == StockExpiry.expired) L("expired") else L("exp.")} ${StockText.day(it)}" }
+        // Expired in its warning colour, close to expiry in butter, as the web's options.
+        val hue = when (state) {
+            StockExpiry.expired -> Hue.peach
+            StockExpiry.soon -> Hue.butter
+            else -> Hue.mint
         }
-        Triple(entry.id, title, color)
+        OptionCard(entry.id, title = title, description = expiry, icon = "layers", hue = hue)
     }
 }
 
@@ -567,21 +568,15 @@ fun StockDetailSheet(
                 }
                 val loose = row.quantityOnHand - lots.sumOf { it.quantityOnHand }
                 if (loose != 0) {
-                    CompositionLocalProvider(LocalContentColor provides Theme.inkSoft) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                            Glyph("triangle-alert", 14.dp, modifier = Modifier.padding(top = 1.dp))
-                            Text(
-                                if (loose > 0) {
-                                    if (loose == 1) L("1 more on hand belongs to no lot: received without a lot number or expiry.")
-                                    else LF("%@ more on hand belong to no lot: received without a lot number or expiry.", StockText.count(loose))
-                                } else {
-                                    LF("The lots add up to %@ more than the product has on hand. A count sets it right.", StockText.count(-loose))
-                                },
-                                style = Theme.text(12),
-                                color = Theme.inkSoft,
-                            )
-                        }
-                    }
+                    FormNotice(
+                        tone = FormNotice.Tone.warn,
+                        message = if (loose > 0) {
+                            if (loose == 1) L("1 more on hand belongs to no lot: received without a lot number or expiry.")
+                            else LF("%@ more on hand belong to no lot: received without a lot number or expiry.", StockText.count(loose))
+                        } else {
+                            LF("The lots add up to %@ more than the product has on hand. A count sets it right.", StockText.count(-loose))
+                        },
+                    )
                 }
             }
         }
@@ -805,66 +800,92 @@ fun StockSettingsSheet(row: StockRow, modifier: Modifier = Modifier, onSaved: ()
         modifier = modifier,
     ) {
         model.saveError?.let { (message, connection) ->
-            NoticeCard(tone = NoticeCard.Tone.problem, title = message, icon = if (connection) "wifi-off" else "triangle-alert")
+            FormNotice(tone = FormNotice.Tone.danger, title = message, icon = if (connection) "wifi-off" else "triangle-alert")
         }
         StockProductCard(row = row)
-        ModalSection(
-            title = L("Low stock"),
-            subtitle = L("While it is on, the product shows as low stock here, at the counter and on Home once this few are left to sell."),
-        ) {
-            ToggleRow(
-                title = L("Mark it low on Home and Inventory"),
-                subtitle = if (model.lowStockAlert) L("Flagged as low at the count below.") else L("Never flagged as low: it only shows once it is out of stock."),
-                isOn = stateOf({ model.lowStockAlert }, { model.lowStockAlert = it }),
-            )
-            if (model.lowStockAlert) {
-                PMTextField(
-                    L("Low at"),
-                    text = stateOf({ model.reorderPoint }, { model.reorderPoint = it }),
-                    key = "reorderPoint",
-                    form = model.form,
-                    prompt = StockRules.defaultLowPoint.toString(),
-                    hint = model.pointHint,
-                    optional = true,
-                    caps = true,
-                    strongHint = model.lowAfter,
-                    number = PMTextField.Number.plain,
+        FormFlow {
+            FormBlock(
+                question = FormQuestion.stock,
+                title = L("Low stock"),
+                hint = L("While it is on, the product shows as low stock here, at the counter and on Home once this few are left to sell."),
+                systemImage = "bell-ring",
+            ) {
+                ToggleRow(
+                    title = L("Mark it low on Home and Inventory"),
+                    subtitle = if (model.lowStockAlert) L("Flagged as low at the count below.") else L("Never flagged as low: it only shows once it is out of stock."),
+                    isOn = stateOf({ model.lowStockAlert }, { model.lowStockAlert = it }),
+                    icon = "bell-ring",
                 )
-            }
-            PMTextField(
-                L("Usual order"),
-                text = stateOf({ model.reorderQuantity }, { model.reorderQuantity = it }),
-                key = "reorderQuantity",
-                form = model.form,
-                prompt = L("None"),
-                hint = L("How many units you usually ask the supplier for."),
-                optional = true,
-                caps = true,
-                number = PMTextField.Number.plain,
-            )
-        }
-        ModalSection(title = L("Finding it")) {
-            FormField(label = L("Barcode"), hint = L("A scan at the counter or in a delivery then finds this product."), optional = true, caps = true) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FieldChrome(modifier = Modifier.weight(1f)) {
-                        PlainTextField(
-                            text = stateOf({ model.barcode }, { model.barcode = it }),
-                            prompt = L("Scan it or type it"),
-                            modifier = Modifier.weight(1f),
-                            keyboard = KeyboardType.Ascii,
-                            capitalization = KeyboardCapitalization.None,
-                            autocorrect = false,
+                FormGrid {
+                    if (model.lowStockAlert) {
+                        PMTextField(
+                            L("Low at"),
+                            text = stateOf({ model.reorderPoint }, { model.reorderPoint = it }),
+                            key = "reorderPoint",
+                            form = model.form,
+                            prompt = StockRules.defaultLowPoint.toString(),
+                            hint = model.pointHint,
+                            optional = true,
+                            caps = true,
+                            strongHint = model.lowAfter,
+                            number = PMTextField.Number.plain,
+                            icon = "bell-ring",
                         )
                     }
-                    BarcodeScanButton { scan -> model.barcode = scan.code.take(120) }
+                    PMTextField(
+                        L("Usual order"),
+                        text = stateOf({ model.reorderQuantity }, { model.reorderQuantity = it }),
+                        key = "reorderQuantity",
+                        form = model.form,
+                        prompt = L("None"),
+                        hint = L("How many units you usually ask the supplier for."),
+                        optional = true,
+                        caps = true,
+                        number = PMTextField.Number.plain,
+                        icon = "shopping-cart",
+                    )
                 }
             }
-            PMTextField(L("Where it is kept"), text = stateOf({ model.storageLocation }, { model.storageLocation = it }), prompt = L("e.g. Shelf B, fridge"), optional = true, caps = true)
+            FormBlock(question = FormQuestion.where, title = L("Finding it"), systemImage = "scan-search") {
+                FormGrid {
+                    FormField(
+                        label = L("Barcode"),
+                        hint = L("A scan at the counter or in a delivery then finds this product."),
+                        optional = true,
+                        caps = true,
+                        icon = "barcode",
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val barcodeLabel = L("Barcode")
+                            FieldChrome(modifier = Modifier.weight(1f)) {
+                                PlainTextField(
+                                    text = stateOf({ model.barcode }, { model.barcode = it }),
+                                    prompt = L("Scan it or type it"),
+                                    modifier = Modifier.weight(1f).semantics { contentDescription = barcodeLabel },
+                                    keyboard = KeyboardType.Ascii,
+                                    capitalization = KeyboardCapitalization.None,
+                                    autocorrect = false,
+                                )
+                            }
+                            BarcodeScanButton { scan -> model.barcode = scan.code.take(120) }
+                        }
+                    }
+                    PMTextField(
+                        L("Where it is kept"),
+                        text = stateOf({ model.storageLocation }, { model.storageLocation = it }),
+                        prompt = L("e.g. Shelf B, fridge"),
+                        optional = true,
+                        caps = true,
+                        icon = "map-pin",
+                    )
+                }
+            }
+            ToggleRow(
+                title = L("Keep selling when it runs out"),
+                subtitle = if (model.allowBackorder) L("The counter sells it at zero; the stock goes negative until the next delivery or count.") else L("The counter stops selling it once none is left."),
+                isOn = stateOf({ model.allowBackorder }, { model.allowBackorder = it }),
+                icon = "refresh-cw",
+            )
         }
-        ToggleRow(
-            title = L("Keep selling when it runs out"),
-            subtitle = if (model.allowBackorder) L("The counter sells it at zero; the stock goes negative until the next delivery or count.") else L("The counter stops selling it once none is left."),
-            isOn = stateOf({ model.allowBackorder }, { model.allowBackorder = it }),
-        )
     }
 }

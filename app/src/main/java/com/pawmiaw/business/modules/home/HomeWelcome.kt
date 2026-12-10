@@ -850,7 +850,7 @@ private fun HomeWelcomeProfileStep(
                     )
                 }
                 HomeWelcomeBlock(systemImage = "phone.fill", title = L("Phone"), hint = L("So the team can reach you. It is your account’s number.")) {
-                    PMTextField(L("Mobile phone"), text = phone, key = "phone", form = form, keyboard = KeyboardType.Phone, optional = true)
+                    PhoneField(L("Mobile phone"), phone = phone, key = "phone", form = form, optional = true)
                 }
                 // How it prints: the line under a signature.
                 val card = RoundedCornerShape(Theme.cardRadius)

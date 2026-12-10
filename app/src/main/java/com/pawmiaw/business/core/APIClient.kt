@@ -236,6 +236,8 @@ object API {
             val error = errorFrom(bytes, status)
             // The plan paused while the app thought it open: the gate reads the workspace again.
             if (error.code == "workspace_locked") AppEvents.postWorkspaceLocked()
+            // An upload past the Free plan's storage, from any screen: the plan's sheet says it (PlanLimitSheet.kt).
+            if (PlanLimitCenter.opensByItself(error)) PlanLimitCenter.show(error)
             throw error
         }
         return bytes

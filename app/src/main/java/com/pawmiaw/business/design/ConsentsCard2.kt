@@ -634,16 +634,12 @@ fun ConsentSendSheet(
                         capitalization = KeyboardCapitalization.None,
                         optional = true,
                     )
-                    PMTextField(
+                    PhoneField(
                         L("Phone for WhatsApp (optional)"),
-                        text = phone,
+                        phone = phone,
                         key = "phone",
                         form = form,
-                        prompt = "+52 55 1234 5678",
                         hint = L("With a phone you get a “Share by WhatsApp” button. The code still goes by email."),
-                        keyboard = KeyboardType.Phone,
-                        capitalization = KeyboardCapitalization.None,
-                        optional = true,
                     )
                     FormField(label = L("The link works for")) {
                         FlowLayout(spacing = 8.dp) {

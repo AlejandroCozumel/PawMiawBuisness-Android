@@ -422,20 +422,11 @@ fun HospSettingsPanel(canEdit: Boolean, modifier: Modifier = Modifier) {
 
     @Composable
     fun minutes(label: String, text: MutableState<String>, key: String, hint: String) {
-        FormField(label = label, key = key, hint = hint, form = form) {
-            Disabled(!canEdit) {
-                FieldChrome(invalid = form.error(key) != null) {
-                    PlainTextField(
-                        text, "", Modifier.weight(1f), keyboard = KeyboardType.Number,
-                        onChange = { value ->
-                            val digits = value.filter { it.isDigit() }
-                            if (digits != value) text.value = digits
-                            form.clear(key)
-                        },
-                    )
-                    Text(L("min"), style = Theme.text(14), color = Theme.inkSoft)
-                }
-            }
+        Disabled(!canEdit) {
+            PMTextField(
+                label, text = stateOf({ text.value }, { value -> text.value = value.filter { it.isDigit() } }), key = key, form = form, hint = hint,
+                keyboard = KeyboardType.Number, suffix = L("min"),
+            )
         }
     }
 

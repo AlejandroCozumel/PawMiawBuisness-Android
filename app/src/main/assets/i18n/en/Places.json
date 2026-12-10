@@ -12,5 +12,7 @@
  "Keep it@location": "Keep it",
  "Keep it@room": "Keep it",
  "Occupied@ward": "Occupied",
- "Other@room": "Other"
+ "Other@room": "Other",
+ "The Free plan has one location": "The Free plan has one location",
+ "The Free plan has one location. Move to Business to add another.": "The Free plan has one location. Move to Business to add another."
 }

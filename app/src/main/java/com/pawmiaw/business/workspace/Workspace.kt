@@ -65,6 +65,8 @@ data class ProviderWorkspace(
     /** A smaller plan the owner booked for the period end, and when it starts. */
     val planPending: String? = null,
     val planPendingAt: String? = null,
+    /** A card is on file for the plan (false: a trial started with no card; null: not known). */
+    val billingHasPaymentMethod: Boolean? = null,
 ) {
     val id: String get() = clinicId
 }

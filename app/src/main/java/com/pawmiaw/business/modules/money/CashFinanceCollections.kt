@@ -898,14 +898,17 @@ fun CashCollectSheet(account: CashAccount, onDone: () -> Unit = {}, modifier: Mo
         ContextPills(client = if (account.client.walkIn == true) null else account.client.name, pets = pets) {
             Chip(text = LF("Owes %@", money(account.owed)), tone = Chip.Tone.muted, size = Chip.Size.large)
         }
-        ModalSection(title = L("Amount received")) {
-            key(seed) {
-                MoneyField(label = L("Amount received"), cents = amount, key = "amount", form = form)
-            }
-            PMButton(L("All of it"), variant = ButtonVariant.outline, size = ButtonSize.compact) {
-                amount.value = if (method.value == "credit") min(account.owed, account.credit) else account.owed
-                seed += 1
-                requestId = cashRequestId()
+        FormFlow {
+        FormBlock(question = FormQuestion.price, title = L("Amount received")) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                key(seed) {
+                    MoneyField(label = L("Amount received"), cents = amount, key = "amount", form = form, modifier = Modifier.weight(1f))
+                }
+                PMButton(L("All of it"), variant = ButtonVariant.outline, size = ButtonSize.compact) {
+                    amount.value = if (method.value == "credit") min(account.owed, account.credit) else account.owed
+                    seed += 1
+                    requestId = cashRequestId()
+                }
             }
             if ((amount.value ?: 0) > 0) {
                 Column(
@@ -930,7 +933,7 @@ fun CashCollectSheet(account: CashAccount, onDone: () -> Unit = {}, modifier: Mo
                 }
             }
         }
-        ModalSection(title = L("How they paid")) {
+        FormBlock(question = FormQuestion.price, title = L("How they paid"), systemImage = "wallet") {
             FlowLayout(spacing = 8.dp) {
                 for (entry in methods) {
                     CashMethodPill(title = CashText.method(entry), isOn = method.value == entry) {
@@ -940,16 +943,15 @@ fun CashCollectSheet(account: CashAccount, onDone: () -> Unit = {}, modifier: Mo
                 }
             }
             if (method.value == "credit") {
-                val over = (amount.value ?: 0) > account.credit
-                Text(
-                    LF("From their deposits: %@ available.", money(account.credit)),
-                    style = Theme.text(14, if (over) FontWeight.Bold else FontWeight.Normal),
-                    color = if (over) Theme.destructive else Theme.inkSoft,
+                FormNotice(
+                    tone = if ((amount.value ?: 0) > account.credit) FormNotice.Tone.danger else FormNotice.Tone.info,
+                    message = LF("From their deposits: %@ available.", money(account.credit)),
                 )
             } else if (method.value != "cash") {
-                PMTextField(L("Reference"), text = reference, prompt = L("Reference (authorization, transfer…)"))
+                PMTextField(L("Reference"), text = reference, prompt = L("Reference (authorization, transfer…)"), icon = "hash")
             }
             CashRegisterGate(device = device, wantsCash = method.value == "cash")
+        }
         }
     }
 }
@@ -1009,11 +1011,18 @@ fun CashNoteSheet(account: CashAccount, onDone: () -> Unit = {}, modifier: Modif
         onPrimary = { submit() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        PMTextField(L("Note"), text = body, key = "body", form = form, prompt = L("Called, will pay on Friday…"), optional = promising.value, multiline = true)
-        ToggleRow(title = L("They promised to pay"), isOn = promising)
-        if (promising.value) {
-            DayField(label = L("By@day"), day = promisedOn, min = account.today)
-            MoneyField(label = L("Amount (optional)"), cents = promised, optional = true)
+        FormFlow {
+            FormBlock(question = FormQuestion.notes, title = L("Follow up"), hint = L("What you talked about, and when they said they would pay.")) {
+                PMTextField(L("Note"), text = body, key = "body", form = form, prompt = L("Called, will pay on Friday…"), optional = promising.value, multiline = true, icon = "notebook-pen")
+                ToggleRow(title = L("They promised to pay"), isOn = promising, icon = "handshake")
+                if (promising.value) {
+                    FormGrid {
+                        // A week from the business's today, never the device's.
+                        DayField(label = L("By@day"), day = promisedOn, min = account.today)
+                        MoneyField(label = L("Amount (optional)"), cents = promised)
+                    }
+                }
+            }
         }
     }
 }
@@ -1064,16 +1073,20 @@ fun CashCreditLimitSheet(account: CashAccount, onDone: () -> Unit = {}, modifier
         onPrimary = { save(limit.value) },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium)),
     ) {
-        MoneyField(
-            label = L("Credit limit"),
-            cents = limit,
-            key = "limit",
-            form = form,
-            hint = current?.let { LF("Up to %@", cashMoney(it, account.currency)) } ?: L("No limit"),
-            optional = true,
-        )
-        if (current != null && account.owed > current) {
-            Chip(text = L("Over the limit"), tone = Chip.Tone.danger, size = Chip.Size.medium)
+        FormFlow {
+            FormBlock(question = FormQuestion.settings, title = L("Credit limit"), systemImage = "shield-check") {
+                MoneyField(
+                    label = L("Credit limit"),
+                    cents = limit,
+                    key = "limit",
+                    form = form,
+                    hint = current?.let { LF("Up to %@", cashMoney(it, account.currency)) } ?: L("No limit"),
+                    optional = true,
+                )
+                if (current != null && account.owed > current) {
+                    Chip(text = L("Over the limit"), tone = Chip.Tone.danger, size = Chip.Size.medium)
+                }
+            }
         }
     }
 }

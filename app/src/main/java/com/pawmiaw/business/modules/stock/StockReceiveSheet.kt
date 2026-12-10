@@ -633,16 +633,15 @@ fun StockReceiveSheet(
 private fun ProductStep(model: ReceiveModel) {
     val received = model.received
     if (received.isNotEmpty()) {
-        NoticeCard(tone = NoticeCard.Tone.success, icon = "package-check", content = {
-            Text(if (received.size == 1) L("1 product received in this delivery") else LF("%d products received in this delivery", received.size), fontWeight = FontWeight.Bold)
-            received.forEach { entry ->
-                Text(
-                    if (entry.onHand < 0) LF("%@: +%@ · %@", entry.name, StockText.count(entry.units), StockText.short(entry.onHand, withCount = false))
-                    else LF("%@: +%@ · %@ on hand", entry.name, StockText.count(entry.units), StockText.count(entry.onHand)),
-                    color = Theme.inkSoft,
-                )
-            }
-        })
+        FormNotice(
+            tone = FormNotice.Tone.good,
+            title = if (received.size == 1) L("1 product received in this delivery") else LF("%d products received in this delivery", received.size),
+            message = received.joinToString("\n") { entry ->
+                if (entry.onHand < 0) LF("%@: +%@ · %@", entry.name, StockText.count(entry.units), StockText.short(entry.onHand, withCount = false))
+                else LF("%@: +%@ · %@ on hand", entry.name, StockText.count(entry.units), StockText.count(entry.onHand))
+            },
+            icon = "package-check",
+        )
     }
     BarcodeSearchField(
         prompt = L("Search by name, SKU or barcode — or scan it"),
@@ -654,19 +653,17 @@ private fun ProductStep(model: ReceiveModel) {
     model.form.error("product")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
     model.unknownCode?.let { unknown ->
         val creatable = model.canCreate && Barcode.looksLikeCode(unknown.code)
-        NoticeCard(tone = NoticeCard.Tone.lime, icon = null, content = {
-            Text(LF("No product has the code %@.", unknown.code), fontWeight = FontWeight.Bold)
-            Text(
-                if (model.canCreate) L("Search it by name — and add its barcode in the Catalog so the next scan finds it — or create it.")
-                else L("Search it by name. Someone who manages the Catalog can add its barcode."),
-                color = Theme.inkSoft,
-            )
-            if (creatable) {
-                PMButton(L("Create the product with this barcode"), systemImage = "plus", variant = ButtonVariant.outline, modifier = Modifier.padding(top = 8.dp)) {
-                    model.creating = StockCreateTarget(barcode = unknown.code, lot = unknown.lot, expiresOn = unknown.expiresOn)
-                }
+        FormNotice(
+            title = LF("No product has the code %@.", unknown.code),
+            message = if (model.canCreate) L("Search it by name — and add its barcode in the Catalog so the next scan finds it — or create it.")
+            else L("Search it by name. Someone who manages the Catalog can add its barcode."),
+            icon = "scan-barcode",
+        )
+        if (creatable) {
+            PMButton(L("Create the product with this barcode"), systemImage = "plus", variant = ButtonVariant.outline) {
+                model.creating = StockCreateTarget(barcode = unknown.code, lot = unknown.lot, expiresOn = unknown.expiresOn)
             }
-        })
+        }
     }
     val products = model.products
     val failed = model.productsError
@@ -712,10 +709,9 @@ private fun ProductStep(model: ReceiveModel) {
             LoadMoreRow(hasMore = model.hasMoreProducts && failed == null, busy = model.loadingMore) { model.launch { model.loadMoreProducts() } }
         }
         if (failed != null) {
-            NoticeCard(
-                tone = NoticeCard.Tone.problem, message = failed, actionTitle = L("Try again"), isWorking = model.loadingMore,
-                action = { model.launch { model.retryProducts() } },
-            )
+            FormNotice(tone = FormNotice.Tone.danger, message = failed) {
+                PMButton(L("Try again"), variant = ButtonVariant.outline, size = ButtonSize.small, isWorking = model.loadingMore) { model.launch { model.retryProducts() } }
+            }
         }
         if (model.canCreate) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -754,15 +750,6 @@ private fun ProductRow(model: ReceiveModel, row: StockRow) {
     }
 }
 
-/** Says a value came from the scanned label, so it is checked against the box rather than trusted blindly. */
-@Composable
-private fun FromLabelHint() {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Glyph("scan-line", 14.dp, tint = Theme.blue)
-        Text(L("From the label"), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
-    }
-}
-
 @Composable
 private fun ReceiptStep(model: ReceiveModel) {
     val product = model.product ?: return
@@ -773,185 +760,189 @@ private fun ReceiptStep(model: ReceiveModel) {
     val form = model.form
     StockProductCard(row = product, after = figures?.onHandAfter, afterLabel = L("after this delivery"), today = model.today)
     if (product.tracked == false) {
-        NoticeCard(tone = NoticeCard.Tone.info, message = L("The stock of this product is not counted yet. Receiving this delivery starts counting it."), icon = "info")
+        FormNotice(message = L("The stock of this product is not counted yet. Receiving this delivery starts counting it."))
     }
     if (product.quantityOnHand < 0) {
-        NoticeCard(
-            tone = NoticeCard.Tone.warning,
+        FormNotice(
+            tone = FormNotice.Tone.warn,
             message = if (product.quantityOnHand == -1) L("1 more was sold than the system had. A count after this delivery sets it right.")
             else LF("%@ more were sold than the system had. A count after this delivery sets it right.", StockText.count(-product.quantityOnHand)),
-            icon = "triangle-alert",
-        )
-    }
-
-    ModalSection(title = L("What arrived")) {
-        val packs = product.packs.filter { it.stockUnits > 1 }
-        if (packs.isNotEmpty()) {
-            FormField(label = L("Receive by"), caps = true) {
-                FlowLayout(spacing = 8.dp) {
-                    FilterChip(title = L("Single units"), isSelected = unitsPerPack == 1) { model.unitsPerPack = 1 }
-                    packs.forEach { pack ->
-                        FilterChip(title = LF("%@ (×%d)", pack.name, pack.stockUnits), isSelected = unitsPerPack == pack.stockUnits) { model.unitsPerPack = pack.stockUnits }
-                    }
-                }
-            }
-        }
-        PMTextField(
-            if (byPack) L("How many packs") else L("Quantity"),
-            text = stateOf({ model.quantity }, { model.quantity = it }),
-            key = "quantity",
-            form = form,
-            prompt = "0",
-            hint = if (byPack && figures != null) LF("%@ × %d = %@", model.packsLabel(units / max(1, unitsPerPack)), unitsPerPack, StockText.units(units))
-            else (if (byPack) LF("Each pack adds %d units to the stock.", unitsPerPack) else L("Whole units, as they are sold or used.")),
-            caps = true,
-            required = true,
-            strongHint = byPack && figures != null,
-            number = PMTextField.Number.large,
-        )
-        FormField(
-            label = if (model.costMode == CostMode.total) L("Total cost") else if (byPack) L("Cost per pack") else L("Cost per unit"),
-            key = "cost",
-            hint = model.costHint(product),
-            form = form,
-            optional = true,
-            caps = true,
-            strongHint = model.costHintIsResult,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FieldChrome(invalid = form.error("cost") != null) {
-                    Text("$", style = Theme.text(16, FontWeight.Bold), color = Theme.inkSoft)
-                    Spacer(Modifier.width(6.dp))
-                    PlainTextField(
-                        text = stateOf({ model.costText }, { if (it != model.costText) { model.costText = it; form.clear("cost") } }),
-                        prompt = "0.00",
-                        modifier = Modifier.weight(1f),
-                        keyboard = KeyboardType.Decimal,
-                        autocorrect = false,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(Workspace.shared.currency, style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
-                }
-            }
-        }
-        val costIsLabel = L("The cost is")
-        PillPicker(
-            options = listOf(CostMode.each to (if (byPack) L("Per pack") else L("Per unit")), CostMode.total to L("Whole delivery")),
-            selection = stateOf({ model.costMode }, { model.costMode = it }),
-            modifier = Modifier.semantics { contentDescription = costIsLabel },
         )
     }
 
     val mustHaveLot = model.mustHaveLot
-    ModalSection(title = L("Lot and expiry"), subtitle = L("With a lot or an expiry, the store sells the soonest-expiring stock first and never sells it once expired.")) {
-        if (mustHaveLot) {
-            NoticeCard(
-                tone = NoticeCard.Tone.info,
-                title = L("Controlled medicine: its lot and its expiry date are required."),
-                message = L("What is dispensed is recorded in the Pharmacy log"),
-                icon = "shield-alert",
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PMTextField(
-                L("Lot number"),
-                text = stateOf({ model.lotCode }, { model.lotCode = it }),
-                key = "lotCode",
-                form = form,
-                prompt = L("As printed on the box"),
-                capitalization = KeyboardCapitalization.Characters,
-                optional = !mustHaveLot,
-                caps = true,
-                required = mustHaveLot,
-            )
-            val lot = model.fromLabel.first
-            if (lot != null && lot == model.lotCode) FromLabelHint()
-        }
-        FormField(label = L("Expiry date"), key = "expiresOn", form = form, optional = !mustHaveLot, caps = true, required = mustHaveLot) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                // Empty until chosen ("Choose the date"), even where it is required.
-                StockDayControl(
-                    day = stateOf({ model.expiresOn }, { if (it != model.expiresOn) { model.expiresOn = it; model.expiredConfirmed = false } }),
-                    invalid = form.error("expiresOn") != null,
-                ) { form.clear("expiresOn") }
-                val expiry = model.fromLabel.second
-                if (expiry != null && expiry == model.expiresOn) FromLabelHint()
-                if (model.expiresOn.isNotEmpty() && !mustHaveLot) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        Text(
-                            L("Clear the date"),
-                            style = Theme.text(12, FontWeight.Bold),
-                            color = Theme.blue,
-                            modifier = Modifier.plainButton {
-                                model.expiresOn = ""
-                                model.expiredConfirmed = false
-                            },
-                        )
+    FormFlow {
+        FormBlock(question = FormQuestion.stock, title = L("What arrived")) {
+            val packs = product.packs.filter { it.stockUnits > 1 }
+            if (packs.isNotEmpty()) {
+                FormField(label = L("Receive by"), caps = true) {
+                    FormChoices(
+                        options = listOf(OptionCard(1, title = L("Single units"), icon = "package")) +
+                            packs.map { OptionCard(it.stockUnits, title = LF("%@ (×%d)", it.name, it.stockUnits), icon = "boxes") },
+                        selection = stateOf<Int>({ model.unitsPerPack }, { model.unitsPerPack = it }),
+                        minimum = 160.dp,
+                    )
+                }
+            }
+            FormGrid {
+                PMTextField(
+                    if (byPack) L("How many packs") else L("Quantity"),
+                    text = stateOf({ model.quantity }, { model.quantity = it }),
+                    key = "quantity",
+                    form = form,
+                    prompt = "0",
+                    hint = if (byPack && figures != null) LF("%@ × %d = %@", model.packsLabel(units / max(1, unitsPerPack)), unitsPerPack, StockText.units(units))
+                    else (if (byPack) LF("Each pack adds %d units to the stock.", unitsPerPack) else L("Whole units, as they are sold or used.")),
+                    caps = true,
+                    required = true,
+                    strongHint = byPack && figures != null,
+                    number = PMTextField.Number.large,
+                    icon = "package",
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val costLabel = if (model.costMode == CostMode.total) L("Total cost") else L("Cost per unit")
+                    FormField(
+                        label = if (model.costMode == CostMode.total) L("Total cost") else if (byPack) L("Cost per pack") else L("Cost per unit"),
+                        key = "cost",
+                        hint = model.costHint(product),
+                        form = form,
+                        optional = true,
+                        caps = true,
+                        strongHint = model.costHintIsResult,
+                        icon = "banknote",
+                        suffix = Workspace.shared.currency,
+                    ) {
+                        FieldChrome(invalid = form.error("cost") != null) {
+                            Text("$", color = Theme.inkSoft)
+                            Spacer(Modifier.width(6.dp))
+                            PlainTextField(
+                                text = stateOf({ model.costText }, { if (it != model.costText) { model.costText = it; form.clear("cost") } }),
+                                prompt = "0.00",
+                                modifier = Modifier.weight(1f).semantics { contentDescription = costLabel },
+                                keyboard = KeyboardType.Decimal,
+                                autocorrect = false,
+                            )
+                        }
                     }
+                    val costIsLabel = L("The cost is")
+                    FormChoices(
+                        options = listOf(
+                            OptionCard(CostMode.each, title = if (byPack) L("Per pack") else L("Per unit"), icon = null),
+                            OptionCard(CostMode.total, title = L("Whole delivery"), icon = null),
+                        ),
+                        selection = stateOf<CostMode>({ model.costMode }, { model.costMode = it }),
+                        minimum = 120.dp,
+                        modifier = Modifier.semantics { contentDescription = costIsLabel },
+                    )
                 }
             }
         }
-        val days = model.expiresIn
-        if (days != null && days < 0) {
-            NoticeCard(tone = NoticeCard.Tone.problem, icon = "triangle-alert", content = {
-                Text(LF("This date has already passed (%@).", StockText.day(model.expiresOn)), fontWeight = FontWeight.Bold)
-                Text(L("Expired stock is counted but never sold: it waits to be written off or sent back."), color = Theme.inkSoft)
-                // The web's checkbox row.
-                val confirmed = model.expiredConfirmed
-                Row(
-                    Modifier
-                        .padding(top = 8.dp)
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .plainButton {
-                            model.expiredConfirmed = !model.expiredConfirmed
-                            form.clear("expiresOn")
-                        }
-                        .semantics { selected = confirmed },
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Tick(on = confirmed, invalid = form.error("expiresOn") != null)
-                    Text(L("It arrived expired — receive it anyway"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                }
-            })
-        } else if (days != null && days <= StockRules.expiringDays) {
-            NoticeCard(
-                tone = NoticeCard.Tone.warning,
-                message = if (days == 0) L("It expires today: it can be sold only today.") else if (days == 1) L("It expires tomorrow.") else LF("It expires in %d days: it will show as expiring soon.", days),
-                icon = "calendar-clock",
-            )
-        } else if (model.expiresOn.isEmpty() && !mustHaveLot && StockRules.isMedicine(product)) {
-            Text(L("Medicines should carry their expiry date: without it the store cannot stop selling them once expired."), style = Theme.text(12), color = Theme.inkSoft)
-        }
-        val sameLot = StockRules.lotsWithCode(product.lots, model.lotCode)
-        if (sameLot.isNotEmpty()) {
-            NoticeCard(
-                tone = NoticeCard.Tone.info,
-                message = LF(
-                    "Lot %@ is already on the shelf (%@ left). This delivery is kept as its own entry under the same number.",
-                    model.lotCode.trimSpaces(),
-                    StockText.count(sameLot.sumOf { it.quantityOnHand }),
-                ),
-                icon = "info",
-            )
-        }
-    }
 
-    ModalSection(title = L("Who delivered it"), subtitle = L("Kept with the movement, so the history says where each delivery came from.")) {
-        PMTextField(L("Supplier"), text = stateOf({ model.supplier }, { model.supplier = it }), optional = true, caps = true)
-        PMTextField(L("Supplier invoice"), text = stateOf({ model.invoiceRef }, { model.invoiceRef = it }), prompt = L("Its number or folio"), optional = true, caps = true)
-        PMTextField(
-            L("Note"),
-            text = stateOf({ model.note }, { model.note = it }),
-            key = "note",
-            form = form,
-            prompt = L("Anything worth remembering about this delivery"),
-            optional = true,
-            multiline = true,
-            caps = true,
-            lines = 2..8,
-        )
+        FormBlock(
+            question = FormQuestion.`when`,
+            title = L("Lot and expiry"),
+            hint = L("With a lot or an expiry, the store sells the soonest-expiring stock first and never sells it once expired."),
+            systemImage = "calendar-clock",
+        ) {
+            if (mustHaveLot) {
+                FormNotice(
+                    title = L("Controlled medicine: its lot and its expiry date are required."),
+                    message = L("What is dispensed is recorded in the Pharmacy log"),
+                    icon = "shield-alert",
+                )
+            }
+            FormGrid {
+                PMTextField(
+                    L("Lot number"),
+                    text = stateOf({ model.lotCode }, { model.lotCode = it }),
+                    key = "lotCode",
+                    form = form,
+                    prompt = L("As printed on the box"),
+                    hint = if (model.fromLabel.first != null && model.fromLabel.first == model.lotCode) L("From the label") else null,
+                    capitalization = KeyboardCapitalization.Characters,
+                    optional = !mustHaveLot,
+                    caps = true,
+                    required = mustHaveLot,
+                    icon = "hash",
+                )
+                // Empty until chosen ("Choose the date"), even where it is required.
+                DayField(
+                    label = L("Expiry date"),
+                    day = stateOf({ model.expiresOn }, { if (it != model.expiresOn) { model.expiresOn = it; model.expiredConfirmed = false } }),
+                    key = "expiresOn",
+                    form = form,
+                    hint = if (model.fromLabel.second != null && model.fromLabel.second == model.expiresOn) L("From the label") else null,
+                    optional = !mustHaveLot,
+                    clearable = true,
+                    showsClear = !mustHaveLot,
+                    required = mustHaveLot,
+                    icon = "calendar-days",
+                )
+            }
+            val days = model.expiresIn
+            if (days != null && days < 0) {
+                FormNotice(
+                    tone = FormNotice.Tone.danger,
+                    title = LF("This date has already passed (%@).", StockText.day(model.expiresOn)),
+                    message = L("Expired stock is counted but never sold: it waits to be written off or sent back."),
+                )
+                // The web's checkbox row.
+                FormChoice(
+                    title = L("It arrived expired — receive it anyway"),
+                    icon = "triangle-alert",
+                    hue = Hue.peach,
+                    selected = model.expiredConfirmed,
+                    multiple = true,
+                    invalid = form.error("expiresOn") != null,
+                    onSelect = {
+                        model.expiredConfirmed = !model.expiredConfirmed
+                        form.clear("expiresOn")
+                    },
+                )
+            } else if (days != null && days <= StockRules.expiringDays) {
+                FormNotice(
+                    tone = FormNotice.Tone.warn,
+                    message = if (days == 0) L("It expires today: it can be sold only today.") else if (days == 1) L("It expires tomorrow.") else LF("It expires in %d days: it will show as expiring soon.", days),
+                    icon = "calendar-clock",
+                )
+            } else if (model.expiresOn.isEmpty() && !mustHaveLot && StockRules.isMedicine(product)) {
+                FormNotice(message = L("Medicines should carry their expiry date: without it the store cannot stop selling them once expired."))
+            }
+            val sameLot = StockRules.lotsWithCode(product.lots, model.lotCode)
+            if (sameLot.isNotEmpty()) {
+                FormNotice(
+                    message = LF(
+                        "Lot %@ is already on the shelf (%@ left). This delivery is kept as its own entry under the same number.",
+                        model.lotCode.trimSpaces(),
+                        StockText.count(sameLot.sumOf { it.quantityOnHand }),
+                    ),
+                )
+            }
+        }
+
+        FormBlock(
+            question = FormQuestion.who,
+            title = L("Who delivered it"),
+            hint = L("Kept with the movement, so the history says where each delivery came from."),
+            systemImage = "truck",
+        ) {
+            FormGrid {
+                PMTextField(L("Supplier"), text = stateOf({ model.supplier }, { model.supplier = it }), optional = true, caps = true, icon = "truck")
+                PMTextField(L("Supplier invoice"), text = stateOf({ model.invoiceRef }, { model.invoiceRef = it }), prompt = L("Its number or folio"), optional = true, caps = true, icon = "receipt-text")
+            }
+            PMTextField(
+                L("Note"),
+                text = stateOf({ model.note }, { model.note = it }),
+                key = "note",
+                form = form,
+                prompt = L("Anything worth remembering about this delivery"),
+                optional = true,
+                multiline = true,
+                caps = true,
+                lines = 2..8,
+                icon = "notebook-pen",
+            )
+        }
     }
 }
 
@@ -966,17 +957,19 @@ private fun ReviewStep(model: ReceiveModel) {
         model.supplier.nonEmpty?.let { Chip(text = it, tone = Chip.Tone.muted) }
     }
     model.saveError?.let { error ->
-        NoticeCard(tone = NoticeCard.Tone.problem, icon = if (error.connection) "wifi-off" else "triangle-alert", content = {
-            Text(error.message, fontWeight = FontWeight.Bold)
-            if (error.gone) {
+        FormNotice(
+            tone = FormNotice.Tone.danger,
+            title = error.message,
+            icon = if (error.connection) "wifi-off" else "triangle-alert",
+            action = if (error.gone) ({
                 PMButton(L("Choose another product"), variant = ButtonVariant.link, size = ButtonSize.modal) {
                     model.saveError = null
                     model.fixed = false
                     model.product = null
                     model.step = ReceiveStep.product
                 }
-            }
-        })
+            }) else null,
+        )
     }
     StockProductCard(row = product, after = figures.onHandAfter, afterLabel = L("after this delivery"), today = model.today)
     ListCard(style = ListCardStyle.box) {
@@ -1028,14 +1021,9 @@ private fun ReviewStep(model: ReceiveModel) {
         }
     }
     if (product.tracked == false) {
-        NoticeCard(tone = NoticeCard.Tone.info, message = L("From now on, the stock of this product is counted."), icon = "info")
+        FormNotice(message = L("From now on, the stock of this product is counted."))
     }
     if (model.severalLocations) {
-        CompositionLocalProvider(LocalContentColor provides Theme.inkSoft) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                Glyph("map-pin", 14.dp, modifier = Modifier.padding(top = 1.dp))
-                Text(L("Stock is counted for the whole business, not for each location."), style = Theme.text(12), color = Theme.inkSoft)
-            }
-        }
+        FormNotice(message = L("Stock is counted for the whole business, not for each location."), icon = "map-pin")
     }
 }

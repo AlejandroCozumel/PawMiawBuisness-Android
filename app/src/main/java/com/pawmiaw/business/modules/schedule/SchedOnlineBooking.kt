@@ -30,6 +30,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import java.util.Locale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -223,116 +229,47 @@ private fun <T> SchedFixedGrid(
  */
 @Composable
 fun SchedRequestFacts(target: SchedAnswerTarget, modifier: Modifier = Modifier) {
-    val regular = LocalSizeClass.current == SizeClass.regular
     val open = rememberOpenURL()
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(if (target.reschedule) L("What they ask") else L("What they booked"), style = Theme.heading(16.8), color = Theme.inkStrong)
-        FlowLayout(spacing = 8.dp) {
-            target.pets.forEach { pet ->
-                val capsule = RoundedCornerShape(50)
-                Row(
-                    Modifier
-                        .border(Theme.borderWidth, Theme.borderSoft, capsule)
-                        .padding(vertical = 4.dp)
-                        .padding(start = 4.dp, end = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PetAvatar(name = pet.name, species = pet.species, photoURL = pet.photoUrl, size = 32.dp)
-                    Text(pet.name, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        val boxes = buildList<@Composable () -> Unit> {
-            if (target.reschedule) {
-                // An ask: the visit's time now, then the time asked for (and who would see them then).
-                add {
-                    SchedFactBox(icon = "calendar-clock", label = L("Now")) {
-                        Text(SchedOnlineText.`when`(target.startsAt, target.endsAt))
-                        Text(target.serviceLabel, style = Theme.text(12), color = Theme.inkSoft)
-                    }
-                }
-                add {
-                    SchedFactBox(icon = "calendar-check", label = L("Asks for")) {
-                        Text(target.proposal?.let { SchedOnlineText.`when`(it.startsAt, it.endsAt) } ?: "—")
-                    }
-                }
-            } else {
-                add {
-                    SchedFactBox(icon = "calendar-clock", label = L("When")) {
-                        Text(SchedOnlineText.`when`(target.startsAt, target.endsAt))
-                        Text(target.serviceLabel, style = Theme.text(12), color = Theme.inkSoft)
-                    }
-                }
-            }
-            add {
-                SchedFactBox(icon = "phone", label = L("Family")) {
-                    Text(target.clientName)
-                    val phone = target.clientPhone
-                    val url = schedPhoneURL(phone)
-                    if (phone != null && url != null) {
-                        Text(phone, style = Theme.text(12), color = Theme.blue, modifier = Modifier.plainButton(label = phone) { open(url) })
-                    }
-                }
-            }
-            add {
-                SchedFactBox(icon = "user-round", label = L("With")) {
-                    val who = if (target.reschedule) target.proposal?.assigned?.name else target.memberName
-                    val room = if (target.reschedule) target.proposal?.room else target.room
-                    Text(who ?: L("Whoever is free"))
-                    if (room != null) Text(room, style = Theme.text(12), color = Theme.inkSoft)
-                }
-            }
-            if (target.atHome) {
-                add { SchedFactBox(icon = "house", label = L("Where")) { Text(L("At the family’s home")) } }
-            }
-        }
-        SchedFixedGrid(boxes, if (regular) 2 else 1, 12.dp) { it() }
-        val notes = target.notes.nonEmpty
-        if (notes != null) {
-            Text(
-                "“$notes”",
-                style = Theme.text(14),
-                color = Theme.inkStrong,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            )
-        }
-        val release = SchedOnlineText.releaseIn(target.releasesAt)
-        if (release != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                Glyph("clock-3", 16.dp, tint = Theme.inkSoft, modifier = Modifier.padding(top = 2.dp))
-                Text(
-                    if (target.reschedule) LF("The new time is held for them and the visit stays where it is. With no answer the ask expires %@, and the family is told.", release)
-                    else LF("The time is held for them. With no answer it is released %@, and the family is told.", release),
-                    style = Theme.text(14),
-                    color = Theme.inkSoft,
-                )
-            }
-        }
-    }
-}
-
-/** One fact of a request (web `Fact`): a bordered box, the icon, an uppercase label, the value. */
-@Composable
-fun SchedFactBox(icon: String, label: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .border(Theme.borderWidth, Theme.borderSoft, shape)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top,
+    val who = if (target.reschedule) target.proposal?.assigned?.name else target.memberName
+    val room = if (target.reschedule) target.proposal?.room else target.room
+    val whenText = "${SchedOnlineText.`when`(target.startsAt, target.endsAt)}\n${target.serviceLabel}"
+    val facts = listOf(
+        if (target.reschedule) FormFact(L("Now"), value = whenText, icon = "calendar-clock", hue = Hue.butter)
+        else FormFact(L("When"), value = whenText, icon = "calendar-clock", hue = Hue.butter),
+        if (target.reschedule) FormFact(L("Asks for"), value = target.proposal?.let { SchedOnlineText.`when`(it.startsAt, it.endsAt) } ?: "—", icon = "calendar-check", hue = Hue.butter) else null,
+        FormFact(L("Family"), value = target.clientName, icon = "phone", hue = Hue.sky),
+        FormFact(L("With"), value = listOfNotNull(who ?: L("Whoever is free"), room).joinToString("\n"), icon = "user-round", hue = Hue.teal),
+        if (target.atHome) FormFact(L("Where"), value = L("At the family’s home"), icon = "house", hue = Hue.mint) else null,
+    )
+    FormBlock(
+        question = FormQuestion.what,
+        title = if (target.reschedule) L("What they ask") else L("What they booked"),
+        systemImage = "paw-print",
+        modifier = modifier,
     ) {
-        Glyph(icon, 16.dp, tint = Theme.inkSoft, modifier = Modifier.padding(top = 2.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label.uppercase(appLocale), style = Theme.text(12, FontWeight.Bold).tracking(1.44), color = Theme.inkSoft)
-            CompositionLocalProvider(LocalTextStyle provides Theme.text(14, FontWeight.SemiBold), LocalContentColor provides Theme.inkStrong) {
-                Column(content = content)
+        FlowLayout(spacing = 8.dp) {
+            target.pets.forEach { pet -> PetChip(name = pet.name, species = pet.species, photoURL = pet.photoUrl) }
+        }
+        FormFacts(facts)
+        val phone = target.clientPhone
+        val url = schedPhoneURL(phone)
+        if (phone != null && url != null) {
+            Row(
+                Modifier.plainButton(label = phone) { open(url) },
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Glyph("phone", 14.dp, tint = Theme.blue)
+                Text(phone, style = Theme.text(13, FontWeight.Bold), color = Theme.blue)
             }
+        }
+        target.notes.nonEmpty?.let { notes -> FormNotice(message = "“$notes”", icon = "message-square-text") }
+        SchedOnlineText.releaseIn(target.releasesAt)?.let { release ->
+            FormNotice(
+                message = if (target.reschedule) LF("The new time is held for them and the visit stays where it is. With no answer the ask expires %@, and the family is told.", release)
+                    else LF("The time is held for them. With no answer it is released %@, and the family is told.", release),
+                icon = "clock-3",
+            )
         }
     }
 }
@@ -461,17 +398,9 @@ fun SchedRequestAnswer(target: SchedAnswerTarget, modifier: Modifier = Modifier,
     }
     LaunchedEffect(Unit) { if (memberId.value == null) memberId.value = target.memberId }
 
-    // The web's answer panel: the answers as one switch, on a pale blue card.
-    val shape = RoundedCornerShape(Theme.cardRadius)
+    // The web's answer panel: the answers as one switch, in the "Answer" block.
     FormScroll(form) {
-        Column(
-            modifier
-                .fillMaxWidth()
-                .background(Theme.wash(Theme.blue, 5.0), shape)
-                .border(Theme.borderWidth, Theme.borderSoft, shape)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        FormBlock(question = FormQuestion.save, title = L("Answer"), modifier = modifier) {
             Segmented(options = options, selection = mode, label = L("Answer"))
             when {
                 mode.value == SchedAnswerMode.confirm && target.reschedule -> {
@@ -491,12 +420,12 @@ fun SchedRequestAnswer(target: SchedAnswerTarget, modifier: Modifier = Modifier,
                     PMButton(L("Change time and confirm"), systemImage = "calendar-clock", fullWidth = true, isWorking = working) { change() }
                 }
                 else -> {
-                    FlowLayout(spacing = 8.dp) {
-                        quickReasons.forEach { quick ->
-                            FilterChip(title = quick, isSelected = reason.value == quick) { reason.value = quick }
-                        }
-                    }
-                    PMTextField(L("Why (optional, the family reads it)"), text = reason, key = "reason", form = form, multiline = true)
+                    FormChoices(
+                        options = quickReasons.map { OptionCard(it, title = it, icon = null, hue = Hue.periwinkle) },
+                        selection = stateOf<String?>({ if (quickReasons.contains(reason.value)) reason.value else null }, { quick -> if (quick != null) reason.value = quick }),
+                        stacked = true,
+                    )
+                    PMTextField(L("Why (optional, the family reads it)"), text = reason, key = "reason", form = form, multiline = true, icon = "notebook-pen")
                     Text(
                         if (target.reschedule) L("The visit keeps its time, the time they asked for is freed, and the family is told.")
                         else L("The time is freed and the family is told, with a way to book another time."),
@@ -579,15 +508,10 @@ fun SchedFreeTimePicker(
         }
     }
 
-    val invalid = form.error("startsAt") != null
     val shape = RoundedCornerShape(Theme.boxRadius)
-    FormField(label = L("Free times"), key = "startsAt", form = form, modifier = modifier) {
+    FormField(label = L("Free times"), key = "startsAt", form = form, icon = "clock-3", below = true, modifier = modifier) {
         Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Theme.surface, shape)
-                .border(Theme.borderWidth, if (invalid) Theme.coral else Theme.borderSoft, shape)
-                .padding(12.dp),
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // No dots: the request may be another location's.
@@ -597,6 +521,7 @@ fun SchedFreeTimePicker(
                     label = L("With"),
                     options = listOf<Pair<String?, String>>(Pair(null, L("Whoever is free"))) + people.map { Pair(it.id, it.label) },
                     selection = stateOf({ memberId.value }, { memberId.value = it; value.value = null }),
+                    icon = "user-round", hue = Hue.teal,
                 )
             }
             Text(
@@ -626,11 +551,16 @@ fun SchedFreeTimePicker(
                                 .padding(12.dp),
                         )
                     } else {
-                        SchedAdaptiveGrid(result.list, minimum = 96.dp, spacing = 8.dp) { slot ->
-                            FilterChip(title = SchedDay.timeLabel(slot.first), isSelected = value.value == slot.second) {
-                                value.value = slot.second
-                                form.clear("startsAt")
-                            }
+                        // The form's time grid (web `TimeSelect`'s list) in place: the parts of the day, the chosen one filled.
+                        val clock = { minute: Int -> String.format(Locale.US, "%02d:%02d", minute / 60, minute % 60) }
+                        TimePicker(
+                            value = result.list.firstOrNull { it.second == value.value }?.let { clock(it.first) } ?: "",
+                            options = result.list.map { clock(it.first) },
+                            label = { SchedDay.timeLabel(TimeField.minutes(it) ?: 0) },
+                            inline = true,
+                        ) { picked ->
+                            value.value = result.list.firstOrNull { clock(it.first) == picked }?.second
+                            form.clear("startsAt")
                         }
                     }
                 }
@@ -792,18 +722,22 @@ fun SchedRequestSheet(
         cancelTitle = L("Close"),
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.large)),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (target.reschedule) SchedRescheduleMark() else SchedPendingMark()
-            SchedOnlineMark()
-        }
-        SchedRequestFacts(target = target)
-        if (onOpenVisit != null) {
-            PMButton(L("Open the visit"), systemImage = "square-arrow-out-up-right", variant = ButtonVariant.outline, size = ButtonSize.compact) {
-                dismiss()
-                onOpenVisit(target.appointmentId)
+        FormFlow {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (target.reschedule) SchedRescheduleMark() else SchedPendingMark()
+                    SchedOnlineMark()
+                }
+                SchedRequestFacts(target = target)
+                if (onOpenVisit != null) {
+                    PMButton(L("Open the visit"), systemImage = "square-arrow-out-up-right", variant = ButtonVariant.outline, size = ButtonSize.compact) {
+                        dismiss()
+                        onOpenVisit(target.appointmentId)
+                    }
+                }
             }
+            SchedRequestAnswer(target = target) { dismiss() }
         }
-        SchedRequestAnswer(target = target) { dismiss() }
     }
 }
 

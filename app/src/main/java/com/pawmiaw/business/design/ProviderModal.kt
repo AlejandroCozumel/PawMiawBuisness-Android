@@ -590,43 +590,28 @@ private fun ModalFooter(
 }
 
 /**
- * A titled part inside a modal (web `ProviderModalSection`): the title in Fredoka 16.8 beside
- * a 30 pt rounded icon chip, the fields, and a 2 pt dashed rule before the next part.
- * `required`: the red * after the title (a part the web marks required, "Why *").
+ * A titled part inside a modal (web `ProviderModalSection`, now a `FormBlock`): the hue chip
+ * with its icon, the title in Fredoka 20, the answers, and a 2 pt dashed rule before the next
+ * part. `question` gives it that question's colour and icon; an older `tint` maps to the nearest
+ * hue (aqua → sky, butter → butter, pink → peach, the greys → grey), and an icon alone takes its
+ * question's colour. `required`: the red * after the title (a part the web marks required, "Why *").
  */
 @Composable
 fun ModalSection(
     title: String,
     subtitle: String? = null,
     systemImage: String? = null,
-    tint: Color = Theme.aqua,
+    tint: Color? = null,
     required: Boolean = false,
+    question: FormQuestion? = null,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(9.6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (systemImage != null) {
-                Box(
-                    Modifier.size(30.4.dp).background(Theme.wash(tint, 45.0), RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center,
-                ) { Glyph(systemImage, 16.dp, tint = Theme.inkStrong) }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val coral = Theme.coral
-                Text(
-                    buildAnnotatedString {
-                        append(title)
-                        if (required) withStyle(SpanStyle(color = coral)) { append(" *") }
-                    },
-                    style = Theme.heading(16.8),
-                    color = Theme.inkStrong,
-                )
-                if (subtitle != null) Text(subtitle, style = Theme.text(14), color = Theme.inkSoft)
-            }
-        }
-        content()
-        StitchedDivider(modifier = Modifier.padding(top = 8.dp))
+    val hue = question?.hue ?: tint?.let { Hue.nearest(it) } ?: FormQuestion.guess(systemImage)?.hue ?: Hue.sky
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        FormBlock(question = question, hue = hue, title = title, hint = subtitle, systemImage = systemImage, required = required, content = content)
+        // In a `FormFlow` the flow draws the rule between blocks; a second one would show.
+        if (!LocalInFormFlow.current) StitchedDivider()
     }
 }
 

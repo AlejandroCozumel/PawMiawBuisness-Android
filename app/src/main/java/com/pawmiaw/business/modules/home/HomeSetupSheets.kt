@@ -331,70 +331,61 @@ private fun HomeRegionSheet() {
                 val saved = loaded.location?.availability?.timezone
                 val device = ZoneId.systemDefault().id
                 val preset = countries.firstOrNull { it.country == country }
-                FormField(label = L("Time zone"), key = "timezone", hint = L("It sets \"today\", your hours, reminders and the day's cash."), form = form, required = true) {
-                    FieldChrome(invalid = form.error("timezone") != null, modifier = Modifier.plainButton { pickingZone = true }) {
-                        Text(
-                            if (timezone.isEmpty()) L("Choose the time zone") else TeamHours.zoneLabel(timezone),
-                            Modifier.weight(1f), color = if (timezone.isEmpty()) Theme.inkSoft else Theme.inkStrong,
+                FormFlow {
+                    FormBlock(question = FormQuestion.where, title = L("Region"), systemImage = "earth") {
+                        FormField(
+                            label = L("Time zone"), key = "timezone", hint = L("It sets \"today\", your hours, reminders and the day's cash."),
+                            form = form, required = true, icon = "clock-3", picks = true,
+                        ) {
+                            OpensOnTileTap { pickingZone = true }
+                            FieldChrome(invalid = form.error("timezone") != null, modifier = Modifier.plainButton { pickingZone = true }) {
+                                Text(
+                                    if (timezone.isEmpty()) L("Choose the time zone") else TeamHours.zoneLabel(timezone),
+                                    Modifier.weight(1f), color = if (timezone.isEmpty()) Theme.inkSoft else Theme.inkStrong,
+                                )
+                            }
+                        }
+                        FormChoices(
+                            options = homeZoneOptions(saved = saved, device = device, preset = preset?.timezone, country = country),
+                            selection = stateOf<String?>({ timezone.nonEmpty }, { zone -> if (zone != null) { timezone = zone; form.clear("timezone") } }),
                         )
-                        Glyph("chevrons-up-down", 16.dp, tint = Theme.inkSoft)
-                    }
-                }
-                FlowLayout(spacing = 6.dp) {
-                    if (saved != null && saved != "UTC") {
-                        FilterChip(title = LF("Saved now: %@", TeamHours.zoneLabel(saved)), isSelected = timezone == saved) {
-                            timezone = saved
-                            form.clear("timezone")
+                        CountryField(
+                            code = country, key = "country",
+                            hint = if (country.isEmpty() || preset != null) L("We fill in its usual currency, tax and language. Check each one.")
+                            else L("No preset for this country yet. Choose your currency, tax and client language below."),
+                            form = form,
+                        ) { code -> pick(code) }
+                        FormField(label = L("Language of emails to your clients"), hint = L("Used when a client hasn't chosen one."), required = true) {
+                            FormChoices(
+                                options = listOf(OptionCard("es", title = "Español", icon = "languages", hue = Hue.mint), OptionCard("en", title = "English", icon = "languages", hue = Hue.mint)),
+                                selection = language,
+                            )
                         }
                     }
-                    FilterChip(title = LF("This device says: %@", TeamHours.zoneLabel(device)), isSelected = timezone == device) {
-                        timezone = device
-                        form.clear("timezone")
-                    }
-                    val zone = preset?.timezone
-                    if (zone != null && zone != device && zone != saved) {
-                        FilterChip(title = "${CountryPicker.name(country) ?: country}: ${TeamHours.zoneLabel(zone)}", isSelected = timezone == zone) {
-                            timezone = zone
-                            form.clear("timezone")
+                    FormBlock(question = FormQuestion.price, title = L("Money")) {
+                        if (locked) {
+                            FormFacts(listOf(FormFact(L("Currency"), value = currency.value, icon = "lock")))
+                            Text(
+                                LF("Everything the business charges is in %@. Now that money has been recorded in it, it no longer changes.", currency.value),
+                                style = Theme.captionFont, color = Theme.inkSoft,
+                            )
+                        } else {
+                            MenuField(
+                                label = L("Currency"), options = (TeamRegion.currencies + currency.value).toSet().sorted().map { it to it },
+                                selection = currency, required = true, icon = "coins",
+                                hint = L("Everything is charged in it. It is fixed once you record your first bill."),
+                            )
                         }
+                        PMTextField(
+                            L("Sales tax"), text = tax, key = "tax", form = form, hint = L("The standard rate (IVA, VAT). 0 if you don't charge it."),
+                            keyboard = KeyboardType.Decimal, required = true, icon = "percent",
+                        )
+                        ToggleRow(
+                            title = L("My prices already include tax"),
+                            subtitle = if (included.value) L("A price of 100 is what the client pays; the tax is inside it.") else L("The tax is added on top of each price."),
+                            isOn = included, icon = "receipt-text",
+                        )
                     }
-                }
-                CountryField(
-                    code = country, key = "country",
-                    hint = if (country.isEmpty() || preset != null) L("We fill in its usual currency, tax and language. Check each one.")
-                    else L("No preset for this country yet. Choose your currency, tax and client language below."),
-                    form = form,
-                ) { code -> pick(code) }
-                if (locked) {
-                    FormField(label = L("Currency")) {
-                        FieldChrome {
-                            Glyph("lock", 16.dp, tint = Theme.inkStrong)
-                            Spacer(Modifier.width(8.dp))
-                            Text(currency.value, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong)
-                        }
-                    }
-                    Text(
-                        LF("Everything the business charges is in %@. Now that money has been recorded in it, it no longer changes.", currency.value),
-                        style = Theme.captionFont, color = Theme.inkSoft,
-                    )
-                } else {
-                    MenuField(
-                        label = L("Currency"), options = (TeamRegion.currencies + currency.value).toSet().sorted().map { it to it },
-                        selection = currency, required = true,
-                    )
-                    Text(L("Everything is charged in it. It is fixed once you record your first bill."), style = Theme.captionFont, color = Theme.inkSoft)
-                }
-                PMTextField(
-                    L("Sales tax"), text = tax, key = "tax", form = form, hint = L("The standard rate (IVA, VAT). 0 if you don't charge it."),
-                    keyboard = KeyboardType.Decimal, required = true,
-                )
-                ToggleRow(
-                    title = L("My prices already include tax"),
-                    subtitle = if (included.value) L("A price of 100 is what the client pays; the tax is inside it.") else L("The tax is added on top of each price."),
-                    isOn = included,
-                )
-                FormField(label = L("Language of emails to your clients"), hint = L("Used when a client hasn't chosen one."), required = true) {
-                    ChoiceCards(options = listOf(Triple("es", "Español", null), Triple("en", "English", null)), selection = language)
                 }
             }
         } else if (failed) {
@@ -501,11 +492,17 @@ private fun HomePricesSheet() {
         } else if (unpriced.isEmpty()) {
             EmptyState(systemImage = "badge-dollar-sign", title = L("Every service you offer has a price."), accent = Theme.blue)
         } else {
-            for (service in unpriced) {
-                key(service.serviceId) {
-                    val id = service.serviceId
-                    val cents = remember(id) { stateOf({ prices[id] }, { value: Int? -> prices[id] = value }) }
-                    MoneyField(label = labels[id] ?: id, cents = cents, key = id, form = form, hint = L("No price"))
+            FormFlow {
+                FormBlock(question = FormQuestion.price, title = L("Prices for your services")) {
+                    FormGrid {
+                        for (service in unpriced) {
+                            key(service.serviceId) {
+                                val id = service.serviceId
+                                val cents = remember(id) { stateOf({ prices[id] }, { value: Int? -> prices[id] = value }) }
+                                MoneyField(label = labels[id] ?: id, cents = cents, key = id, form = form, hint = L("No price"))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -572,14 +569,21 @@ private fun HomePolicySheet() {
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
         if (settings != null) {
-            MoneyField(label = L("Fee"), cents = fee, key = "fee", form = form, hint = L("Leave empty for no fee."))
-            MenuField(
-                label = L("A cancellation is late when it comes less than"),
-                options = listOf(2, 4, 12, 24, 48).map { it to LF("%d hours before", it) },
-                selection = window,
-            )
-            // The family sees the business's terms (docs/family-money.md §5): before booking and on each visit.
-            Text(L("Families see this fee, and until when they can cancel without it, when they book and on every visit."), style = Theme.text(14), color = Theme.inkSoft)
+            FormFlow {
+                FormBlock(question = FormQuestion.price, title = L("Fee"), hint = L("Leave empty for no fee.")) {
+                    MoneyField(label = L("Fee"), cents = fee, key = "fee", form = form)
+                }
+                // Long names: the title says them whole where the field, on a phone, cuts them.
+                FormBlock(question = FormQuestion.`when`, title = L("A cancellation is late when it comes less than"), systemImage = "clock-3") {
+                    MenuField(
+                        label = L("A cancellation is late when it comes less than"),
+                        options = listOf(2, 4, 12, 24, 48).map { it to LF("%d hours before", it) },
+                        selection = window, icon = "clock-3",
+                    )
+                    // The family sees the business's terms (docs/family-money.md §5): before booking and on each visit.
+                    Text(L("Families see this fee, and until when they can cancel without it, when they book and on every visit."), style = Theme.text(14), color = Theme.inkSoft)
+                }
+            }
         } else if (failed) {
             ErrorState(message = L("Could not load the store settings.")) { load() }
         } else {
@@ -644,14 +648,20 @@ private fun HomeCashDrawerSheet() {
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
         if (settings != null) {
-            MoneyField(
-                label = L("Starting cash"), cents = starting, key = "starting", form = form,
-                hint = L("What the drawer starts the first shift with. After that, each close leaves the next one's."),
-            )
-            MoneyField(
-                label = L("Warn me when the cash count is off by more than"), cents = alert, key = "alert", form = form,
-                hint = L("When a register closes off by more, it asks for a note and tells the owners. Leave empty for no warning."),
-            )
+            FormFlow {
+                FormBlock(
+                    question = FormQuestion.price, title = L("Starting cash"),
+                    hint = L("What the drawer starts the first shift with. After that, each close leaves the next one's."), systemImage = "wallet",
+                ) {
+                    MoneyField(label = L("Starting cash"), cents = starting, key = "starting", form = form, icon = "wallet")
+                }
+                FormBlock(
+                    question = FormQuestion.price, title = L("Warn me when the cash count is off by more than"),
+                    hint = L("When a register closes off by more, it asks for a note and tells the owners. Leave empty for no warning."), systemImage = "bell-ring",
+                ) {
+                    MoneyField(label = L("Warn me when the cash count is off by more than"), cents = alert, key = "alert", form = form, icon = "bell-ring")
+                }
+            }
         } else if (failed) {
             ErrorState(message = L("Could not load the store settings.")) { load() }
         } else {
@@ -661,6 +671,17 @@ private fun HomeCashDrawerSheet() {
 }
 
 // MARK: - Receipt and legal details
+
+/** The time zones to choose in one tap: the saved one, the device's, the country's usual (iOS `zoneOptions`). */
+private fun homeZoneOptions(saved: String?, device: String, preset: String?, country: String): List<OptionCard<String>> {
+    val options = mutableListOf<OptionCard<String>>()
+    if (saved != null && saved != "UTC") options.add(OptionCard(saved, title = LF("Saved now: %@", TeamHours.zoneLabel(saved)), icon = null, hue = Hue.mint))
+    if (device != saved) options.add(OptionCard(device, title = LF("This device says: %@", TeamHours.zoneLabel(device)), icon = null, hue = Hue.mint))
+    if (preset != null && preset != device && preset != saved) {
+        options.add(OptionCard(preset, title = "${CountryPicker.name(country) ?: country}: ${TeamHours.zoneLabel(preset)}", icon = null, hue = Hue.mint))
+    }
+    return options
+}
 
 /** Common Mexican tax regimes (SAT codes); anything else can be typed. */
 private val homeReceiptRegimes = listOf(
@@ -765,33 +786,33 @@ private fun HomeReceiptSheet() {
     ) {
         val loaded = state
         if (loaded != null) {
-            PhotoField(
-                label = L("Receipt logo"), currentURL = loaded.legal?.receiptLogoUrl ?: loaded.business?.logoUrl, draft = logo,
-                allowsRemove = false, addTitle = L("Add a logo"), changeTitle = L("Change logo"),
-            )
-            PMTextField(
-                L("Legal name"), text = legalName, key = "legalName", form = form, prompt = L("e.g. Veterinaria Sol SA de CV"),
-                hint = L("As it appears with your tax authority."),
-            )
-            PMTextField(if (mexico) L("RFC") else L("Tax id"), text = taxId, key = "taxId", form = form, capitalization = KeyboardCapitalization.Characters)
-            PMTextField(if (mexico) L("Régimen fiscal") else L("Tax regime"), text = taxRegime, key = "taxRegime", form = form)
-            if (mexico) {
-                FlowLayout(spacing = 6.dp) {
-                    for (regime in homeReceiptRegimes) {
-                        key(regime) {
-                            FilterChip(
-                                title = regime.take(3), isSelected = taxRegime.value == regime,
-                                modifier = Modifier.semantics { contentDescription = regime },
-                            ) { taxRegime.value = regime }
-                        }
+            FormFlow {
+                FormBlock(question = FormQuestion.settings, title = L("Details"), systemImage = "receipt-text") {
+                    PhotoField(
+                        label = L("Receipt logo"), currentURL = loaded.legal?.receiptLogoUrl ?: loaded.business?.logoUrl, draft = logo,
+                        allowsRemove = false, addTitle = L("Add a logo"), changeTitle = L("Change logo"),
+                    )
+                    PMTextField(
+                        L("Legal name"), text = legalName, key = "legalName", form = form, prompt = L("e.g. Veterinaria Sol SA de CV"),
+                        hint = L("As it appears with your tax authority."), icon = "building-2",
+                    )
+                    FormGrid {
+                        PMTextField(if (mexico) L("RFC") else L("Tax id"), text = taxId, key = "taxId", form = form, capitalization = KeyboardCapitalization.Characters, icon = "hash")
+                        PMTextField(if (mexico) L("Régimen fiscal") else L("Tax regime"), text = taxRegime, key = "taxRegime", form = form, icon = "file-text")
+                    }
+                    if (mexico) {
+                        FormChoices(
+                            options = homeReceiptRegimes.map { OptionCard(it, title = it.take(3), description = it.drop(3).trim(' ', '-', '–', '—'), icon = null, hue = Hue.periwinkle) },
+                            selection = stateOf<String?>({ if (homeReceiptRegimes.contains(taxRegime.value)) taxRegime.value else null }, { regime -> if (regime != null) taxRegime.value = regime }),
+                            minimum = 160.dp,
+                        )
                     }
                 }
-            }
-            if (loaded.canEditRegion == true) {
-                PMTextField(
-                    L("Receipt footer"), text = footer, key = "receiptFooter", form = form,
-                    hint = L("A thank-you, your return policy, your hours."), multiline = true,
-                )
+                if (loaded.canEditRegion == true) {
+                    FormBlock(question = FormQuestion.notes, title = L("Receipt footer"), hint = L("A thank-you, your return policy, your hours.")) {
+                        PMTextField(L("Receipt footer"), text = footer, key = "receiptFooter", form = form, multiline = true, icon = "notebook-pen")
+                    }
+                }
             }
         } else if (failed) {
             ErrorState(message = L("Could not load the legal details.")) { load() }

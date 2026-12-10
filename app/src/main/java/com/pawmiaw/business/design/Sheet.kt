@@ -237,6 +237,9 @@ fun AppSheet(
             LocalSheetDismissAttempts provides attempts,
             LocalInSheet provides true,
             LocalIsDark provides dark,
+            // A sheet opened from a field draws its own fields alone (iOS: preferences don't cross a sheet).
+            LocalFormTile provides null,
+            LocalFormTileActive provides false,
         ) {
             Box(
                 Modifier

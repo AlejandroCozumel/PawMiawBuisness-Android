@@ -262,7 +262,7 @@ fun InboxOlfatoPage(chatId: String?, root: Boolean, modifier: Modifier = Modifie
             else -> {
                 if (gate != InboxOlfatoGate.ready && list.ready && list.chats.isEmpty() && model.chatId == null) {
                     // Nothing can be asked, and nothing earlier to read: the reason is the page.
-                    InboxOlfatoGatePage(gate = gate, canEditWorkspace = canEditWorkspace, retry = null)
+                    InboxOlfatoGatePage(gate = gate, canEditWorkspace = canEditWorkspace, retry = null, freePlan = viewer.panel?.chat?.freePlan)
                 } else {
                     // The chat page.
                     Box(Modifier.fillMaxSize().background(Theme.canvas)) {
@@ -748,7 +748,11 @@ fun InboxRenameChatSheet(title: String, modifier: Modifier = Modifier, save: sus
         },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium)),
     ) {
-        PMTextField(L("Name of the chat"), text = value, key = "title", form = form)
+        FormFlow {
+            FormBlock(question = FormQuestion.what, title = L("Name of the chat"), systemImage = "pencil") {
+                PMTextField(L("Name of the chat"), text = value, key = "title", form = form, icon = "pencil")
+            }
+        }
     }
 }
 
@@ -780,6 +784,8 @@ fun InboxOlfatoGatePage(
     gate: InboxOlfatoGate,
     canEditWorkspace: Boolean,
     modifier: Modifier = Modifier,
+    /** The Free plan's questions, for a gate of the plan. */
+    freePlan: InboxOlfatoFreePlan? = null,
     retry: (suspend () -> Unit)? = null,
 ) {
     val nav = LocalNavigator.current
@@ -813,22 +819,13 @@ fun InboxOlfatoGatePage(
                         scope.launch { retry() }
                     }
                 }
+                // The Free plan: what it holds, and "See plans" (or whom to ask).
+                if (gate.isPlan) {
+                    PlanLimitInline((freePlan ?: InboxOlfatoFreePlan()).limit(gate), centered = true)
+                }
             }
         }
     }
-}
-
-/** A ring `width` wide just outside the box (iOS `.inset(by: -3).strokeBorder(color, lineWidth: 3)`). */
-private fun Modifier.inboxOuterRing(color: Color, radius: Dp, width: Dp = 3.dp): Modifier = drawBehind {
-    val w = width.toPx()
-    val r = radius.toPx() + w / 2
-    drawRoundRect(
-        color = color,
-        topLeft = Offset(-w / 2, -w / 2),
-        size = Size(size.width + w, size.height + w),
-        cornerRadius = CornerRadius(r, r),
-        style = Stroke(w),
-    )
 }
 
 /**
@@ -884,24 +881,13 @@ fun InboxOlfatoNoticeGate(canConfirm: Boolean, modifier: Modifier = Modifier, co
         }
         if (canConfirm) {
             OlfatoNotice(minimumWidth = 300.dp)
-            val shape = RoundedCornerShape(Theme.fieldRadius)
             val problem = error
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .then(if (problem != null) Modifier.inboxOuterRing(Theme.coral.copy(alpha = 0.2f), Theme.fieldRadius) else Modifier)
-                    .background(Theme.surface, shape)
-                    .border(Theme.borderWidth, if (problem != null) Theme.coral else Theme.borderSoft, shape)
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PMSwitchStyle(isOn = stateOf({ checked }, { value -> checked = value; if (value) error = null })) {
-                    Text(
-                        L("I’ve read this and our clients are informed as our policies require"),
-                        style = Theme.text(15, FontWeight.SemiBold),
-                        color = Theme.inkStrong,
-                    )
-                }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ToggleRow(
+                    title = L("I’ve read this and our clients are informed as our policies require"),
+                    isOn = stateOf({ checked }, { value -> checked = value; if (value) error = null }),
+                    icon = "shield",
+                )
                 if (problem != null) {
                     Text(problem, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
                 }

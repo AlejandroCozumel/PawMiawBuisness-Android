@@ -224,41 +224,42 @@ fun CashQuickEditSheet(
         modifier = modifier,
     ) {
         if (loaded != null) {
-            PMTextField(
-                L("Name"),
-                text = stateOf({ name.value }) { name.value = it.take(140) },
-                key = "name", form = form, required = true,
-            )
-            key(seed) {
-                MoneyField(
-                    label = LF("Price (%@)", settings.currency), cents = price, key = "price", form = form,
-                    hint = if (keepsNoPrice && price.value == null) L("No price yet: it is asked for when charging. Type one here to stop asking.") else null,
-                    required = !keepsNoPrice,
+            FormGrid {
+                PMTextField(
+                    L("Name"),
+                    text = stateOf({ name.value }) { name.value = it.take(140) },
+                    key = "name", form = form, required = true, icon = "tag",
                 )
+                key(seed) {
+                    MoneyField(
+                        label = LF("Price (%@)", settings.currency), cents = price, key = "price", form = form,
+                        hint = if (keepsNoPrice && price.value == null) L("No price yet: it is asked for when charging. Type one here to stop asking.") else null,
+                        required = !keepsNoPrice,
+                    )
+                }
             }
             CashTaxField(treatment = treatment, rate = rate, price = price.value, settings = settings, form = form)
             if (countsStock) {
                 if (canEditInventory) {
-                    PMTextField(
-                        L("On the shelf"),
-                        text = stateOf({ quantity.value }) { typed ->
-                            quantity.value = typed.filter { it.isDigit() }
-                            form.clear("quantity")
-                        },
-                        key = "quantity", form = form,
-                        hint = if (owes < 0) LF("%d short: type what is really there to set it right.", -owes) else L("A change is recorded as a stock correction."),
-                        keyboard = KeyboardType.Number,
-                    )
-                    BarcodeField(label = L("Barcode"), text = barcode, key = "barcode", form = form, hint = L("Scan it here to save it."))
+                    FormGrid {
+                        PMTextField(
+                            L("On the shelf"),
+                            text = stateOf({ quantity.value }) { typed ->
+                                quantity.value = typed.filter { it.isDigit() }
+                                form.clear("quantity")
+                            },
+                            key = "quantity", form = form,
+                            hint = if (owes < 0) LF("%d short: type what is really there to set it right.", -owes) else L("A change is recorded as a stock correction."),
+                            keyboard = KeyboardType.Number,
+                            icon = "package",
+                        )
+                        BarcodeField(label = L("Barcode"), text = barcode, key = "barcode", form = form, hint = L("Scan it here to save it."))
+                    }
                 } else {
-                    Text(
-                        if (owes < 0) LF("%d short on the shelf: it needs a count. Your role cannot change stock from here.", -owes)
+                    FormNotice(
+                        tone = if (owes < 0) FormNotice.Tone.warn else FormNotice.Tone.info,
+                        message = if (owes < 0) LF("%d short on the shelf: it needs a count. Your role cannot change stock from here.", -owes)
                         else LF("%d on the shelf. Your role cannot change stock from here.", loaded.inventory?.quantityOnHand ?: 0),
-                        style = Theme.text(14), color = Theme.inkSoft,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
             }
@@ -281,7 +282,7 @@ fun CashQuickEditSheet(
                 },
             )
         } else if (failed) {
-            Text(L("This item could not be opened here."), style = Theme.text(14), color = Theme.inkSoft)
+            FormNotice(tone = FormNotice.Tone.warn, message = L("This item could not be opened here."))
             CatalogLink(onOpenCatalog, dismiss)
         } else {
             LoadingState()

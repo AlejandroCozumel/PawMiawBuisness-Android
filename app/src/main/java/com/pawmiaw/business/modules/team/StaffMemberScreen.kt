@@ -222,7 +222,8 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Toast.error(e)
+                // No free user on the plan (on Free, only the owner has one): the plan's sheet (PlanLimitSheet.kt).
+                if (!PlanLimitCenter.show(e)) Toast.error(e)
             } finally {
                 reactivating = false
             }

@@ -662,7 +662,7 @@ fun StockPrescriptionSheet(
         modifier = modifier,
     ) {
         if (step != RxStep.who) model.chosenPet?.let { RxContext(model, it) }
-        model.saveError?.let { NoticeCard(tone = NoticeCard.Tone.problem, title = it, icon = "triangle-alert") }
+        model.saveError?.let { FormNotice(tone = FormNotice.Tone.danger, title = it) }
         when (step) {
             RxStep.who -> RxWhoStep(model)
             RxStep.medicines -> RxMedicinesStep(model)
@@ -764,18 +764,14 @@ private fun RxWhoStep(model: RxSheetModel) {
         petRequired = true,
         form = model.form,
     )
-    NoticeCard(
-        tone = NoticeCard.Tone.info,
-        message = L("A prescription is written for a client’s pet. A walk-in customer isn’t on the list: add them as a client, with their pet, first."),
-        icon = "info",
-    )
+    FormNotice(message = L("A prescription is written for a client’s pet. A walk-in customer isn’t on the list: add them as a client, with their pet, first."))
 }
 
 @Composable
 private fun RxMedicinesStep(model: RxSheetModel) {
     val items = model.items
     if (items.isEmpty()) {
-        NoticeCard(tone = NoticeCard.Tone.info, title = L("No medicines on this prescription."), message = L("Add at least one medicine."), icon = "pill")
+        FormNotice(title = L("No medicines on this prescription."), message = L("Add at least one medicine."), icon = "pill")
     }
     items.forEachIndexed { index, item -> key(item.key) { RxMedicineRow(model, item, index) } }
     model.removed?.let { (item, index) ->
@@ -841,7 +837,7 @@ private fun RxMedicinesStep(model: RxSheetModel) {
             }
         }
     } else if (items.isNotEmpty()) {
-        NoticeCard(tone = NoticeCard.Tone.info, message = L("Choose a medicine to edit it, or add another."), icon = "pencil")
+        FormNotice(message = L("Choose a medicine to edit it, or add another."), icon = "pencil")
     }
 }
 
@@ -902,58 +898,69 @@ private fun RxMedicineRow(model: RxSheetModel, item: StockItemDraft, index: Int)
 private fun RxDetailsStep(model: RxSheetModel) {
     val (defaultDays, maxDays) = model.validity
     val schedule = model.schedule
-    ModalSection(title = L("For the whole prescription")) {
-        PMTextField(
-            L("Diagnosis"),
-            text = stateOf({ model.diagnosis }, { if (it != model.diagnosis) { model.diagnosis = it; model.touch() } }),
-            hint = L("It prints on the prescription."),
-            optional = true,
-        )
-        StockRxNumberField(
-            label = L("Valid for"),
-            text = stateOf({ model.validDays }, { if (it != model.validDays) { model.validDays = it; model.touch() } }),
-            key = "validDays",
-            form = model.form,
-            prompt = "",
-            hint = schedule?.let { LF("Blank: %d days for %@ (at most %d).", defaultDays, StockRxWords.schedule(it) ?: "", maxDays) } ?: L("Blank: 180 days (controlled medicines less)."),
-            optional = true,
-            suffix = L("days"),
-        )
-        PMTextField(
-            L("Notes"),
-            text = stateOf({ model.notes }, { if (it != model.notes) { model.notes = it; model.touch() } }),
-            hint = LF("%d of 1000 characters", model.notes.length),
-            optional = true,
-            multiline = true,
-        )
-    }
-    ModalSection(title = L("Refills"), subtitle = L("How many more times each medicine can be filled. They are changed on each medicine.")) {
-        ListCard(style = ListCardStyle.box) {
-            model.items.forEachIndexed { index, item ->
-                if (index > 0) RowDivider()
-                val refills = (StockItemDraft.number(item.refills) ?: 0.0).toInt()
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(item.medicineName.nonEmpty ?: LF("Medicine %d", index + 1), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
-                    Text(if (refills > 0) (if (refills == 1) L("1 refill") else LF("%d refills", refills)) else L("No refills"), style = Theme.text(14), color = Theme.inkSoft)
-                    PMButton(L("Change"), variant = ButtonVariant.link, size = ButtonSize.modal) {
-                        model.step = RxStep.medicines
-                        model.editing = item.key
+    FormFlow {
+        FormBlock(question = FormQuestion.what, title = L("For the whole prescription")) {
+            PMTextField(
+                L("Diagnosis"),
+                text = stateOf({ model.diagnosis }, { if (it != model.diagnosis) { model.diagnosis = it; model.touch() } }),
+                hint = L("It prints on the prescription."),
+                optional = true,
+                icon = "stethoscope",
+            )
+            StockRxNumberField(
+                label = L("Valid for"),
+                text = stateOf({ model.validDays }, { if (it != model.validDays) { model.validDays = it; model.touch() } }),
+                key = "validDays",
+                form = model.form,
+                prompt = "",
+                hint = schedule?.let { LF("Blank: %d days for %@ (at most %d).", defaultDays, StockRxWords.schedule(it) ?: "", maxDays) } ?: L("Blank: 180 days (controlled medicines less)."),
+                optional = true,
+                suffix = L("days"),
+                icon = "calendar-days",
+            )
+            PMTextField(
+                L("Notes"),
+                text = stateOf({ model.notes }, { if (it != model.notes) { model.notes = it; model.touch() } }),
+                hint = LF("%d of 1000 characters", model.notes.length),
+                optional = true,
+                multiline = true,
+                icon = "notebook-pen",
+            )
+        }
+        FormBlock(
+            question = FormQuestion.health,
+            title = L("Refills"),
+            hint = L("How many more times each medicine can be filled. They are changed on each medicine."),
+            systemImage = "rotate-ccw",
+        ) {
+            ListCard(style = ListCardStyle.box) {
+                model.items.forEachIndexed { index, item ->
+                    if (index > 0) RowDivider()
+                    val refills = (StockItemDraft.number(item.refills) ?: 0.0).toInt()
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(item.medicineName.nonEmpty ?: LF("Medicine %d", index + 1), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
+                        Text(if (refills > 0) (if (refills == 1) L("1 refill") else LF("%d refills", refills)) else L("No refills"), style = Theme.text(14), color = Theme.inkSoft)
+                        PMButton(L("Change"), variant = ButtonVariant.link, size = ButtonSize.modal) {
+                            model.step = RxStep.medicines
+                            model.editing = item.key
+                        }
                     }
                 }
             }
         }
-    }
-    if (model.visitId != null && model.canDispenseAtVisit) {
-        ModalSection(title = L("At this visit")) {
-            ToggleRow(
-                title = L("Hand it out at this visit (adds it to the bill)"),
-                subtitle = L("Its Catalog medicines are added to this visit’s bill when you sign."),
-                isOn = stateOf({ model.dispenseNow }, { if (it != model.dispenseNow) { model.dispenseNow = it; model.touch() } }),
-            )
+        if (model.visitId != null && model.canDispenseAtVisit) {
+            FormBlock(question = FormQuestion.price, title = L("At this visit"), systemImage = "receipt-text") {
+                ToggleRow(
+                    title = L("Hand it out at this visit (adds it to the bill)"),
+                    subtitle = L("Its Catalog medicines are added to this visit’s bill when you sign."),
+                    isOn = stateOf({ model.dispenseNow }, { if (it != model.dispenseNow) { model.dispenseNow = it; model.touch() } }),
+                    icon = "receipt-text",
+                )
+            }
         }
     }
 }
@@ -967,37 +974,40 @@ private fun RxReviewStep(model: RxSheetModel) {
     val country = model.country
     val language = model.language
     if (blockers.isNotEmpty()) {
-        NoticeCard(tone = NoticeCard.Tone.problem, icon = "circle-alert", content = {
-            Text(if (canSign) L("Before signing, complete this:") else L("Before a vet signs it, this is missing:"), fontWeight = FontWeight.Bold)
-            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                blockers.forEach { blocker ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(blocker.about?.let { "$it: " } ?: "") }
-                                append(blocker.text)
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (blocker.itemKey != null || blocker.toDetails) {
-                            PMButton(L("Fix"), variant = ButtonVariant.link, size = ButtonSize.modal) { model.fix(blocker) }
+        FormNotice(
+            tone = FormNotice.Tone.danger,
+            title = if (canSign) L("Before signing, complete this:") else L("Before a vet signs it, this is missing:"),
+            icon = "circle-alert",
+            content = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    blockers.forEach { blocker ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(blocker.about?.let { "$it: " } ?: "") }
+                                    append(blocker.text)
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (blocker.itemKey != null || blocker.toDetails) {
+                                PMButton(L("Fix"), variant = ButtonVariant.link, size = ButtonSize.modal) { model.fix(blocker) }
+                            }
                         }
                     }
                 }
-            }
-            Text(L("A draft saves without them."), style = Theme.text(12), color = Theme.inkSoft, modifier = Modifier.padding(top = 6.dp))
-        })
+                Text(L("A draft saves without them."), style = Theme.text(12), color = Theme.inkSoft)
+            },
+        )
     } else if (canSign) {
-        NoticeCard(tone = NoticeCard.Tone.lime, title = L("Everything a signature needs is here."), icon = "badge-check")
+        FormNotice(tone = FormNotice.Tone.good, title = L("Everything a signature needs is here."), icon = "badge-check")
     }
     model.warnings.forEach { warning ->
-        NoticeCard(tone = if (warning.danger) NoticeCard.Tone.problem else NoticeCard.Tone.warning, title = warning.text, message = warning.detail, icon = "triangle-alert")
+        FormNotice(tone = if (warning.danger) FormNotice.Tone.danger else FormNotice.Tone.warn, title = warning.text, message = warning.detail)
     }
     if (country?.uppercase() == "US" && model.anyControlled) {
-        NoticeCard(
-            tone = NoticeCard.Tone.warning,
+        FormNotice(
+            tone = FormNotice.Tone.warn,
             message = L("Controlled substances can’t be prescribed electronically without EPCS-certified software. Print it and sign it by hand; it can’t be sent as a link."),
-            icon = "triangle-alert",
         )
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -42,9 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
 import com.pawmiaw.business.schedule.SchedMissedSheet
-import com.pawmiaw.business.stays.StaysPlainField
-import com.pawmiaw.business.stays.StaysPlainMenu
-import com.pawmiaw.business.stays.StaysPlainMoney
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -865,9 +862,9 @@ fun SvcSessionFormSheet(
     val leaderOptions = leaders.map { member -> member.id to member.shownName }
     val roomOptions = listOf("" to L("No room")) +
         rooms.filter { (it.status ?: "active") == "active" || it.id == roomId.value }.map { room -> room.id to room.name }
-    val startOptions = buildList<Triple<String, String, String?>> {
-        add(Triple("meeting_point", L("At a meeting point"), L("Families bring their dogs to the place and time.")))
-        if (category == "walker") add(Triple("pickup", L("Picked up at home"), L("The walker collects each dog at its address, in an order you set.")))
+    val startOptions = buildList<OptionCard<String>> {
+        add(OptionCard("meeting_point", title = L("At a meeting point"), description = L("Families bring their dogs to the place and time."), icon = "map-pin"))
+        if (category == "walker") add(OptionCard("pickup", title = L("Picked up at home"), description = L("The walker collects each dog at its address, in an order you set."), icon = "house"))
     }
 
     suspend fun setUp() {
@@ -1013,107 +1010,100 @@ fun SvcSessionFormSheet(
         onPrimary = { submit() },
         modifier = modifier,
     ) {
-        ModalSection(title = L("What it is"), required = true) {
-            FlowLayout(spacing = 8.dp) {
-                SvcChoiceChip(title = L("A walk"), isSelected = category == "walker", wash = true, height = 36.dp) { choose("walker") }
-                SvcChoiceChip(title = L("A class"), isSelected = category == "trainer", wash = true, height = 36.dp) { choose("trainer") }
-            }
-            if (services.isNotEmpty()) {
-                // Web OptionCardGrid: each service a card, a dog for a walk, a cap for a class.
-                FormField(label = L("Service it charges"), required = true) {
-                    OptionCards(options = serviceOptions, selection = stateOf<String>({ serviceId }, { chooseService(it) }))
+        FormFlow {
+            FormBlock(question = FormQuestion.what, title = L("What it is"), required = true) {
+                FormChoices(
+                    options = listOf(OptionCard("walker", title = L("A walk"), icon = "dog"), OptionCard("trainer", title = L("A class"), icon = "graduation-cap")),
+                    selection = stateOf<String>({ category }, { choose(it) }),
+                    minimum = 140.dp,
+                )
+                if (services.isNotEmpty()) {
+                    // Web OptionCardGrid: each service a card, a dog for a walk, a cap for a class.
+                    FormField(label = L("Service it charges"), required = true) {
+                        OptionCards(options = serviceOptions, selection = stateOf<String>({ serviceId }, { chooseService(it) }))
+                    }
                 }
-            }
-            PMTextField(
-                L("Name families see"),
-                text = label,
-                key = "label",
-                form = form,
-                prompt = if (category == "trainer") L("Puppy class, agility…") else L("Beach walk, hike…"),
-                required = true,
-            )
-        }
-        ModalSection(title = L("How it starts"), required = true) {
-            ChoiceCards(options = startOptions, selection = startMode)
-            if (startMode.value == "meeting_point" || category != "walker") {
-                val meetingLabel = L("Meeting point")
-                FieldChrome(modifier = Modifier.semantics { contentDescription = meetingLabel }) {
-                    PlainTextField(meetingPoint, prompt = L("Parque México, north gate"), modifier = Modifier.weight(1f))
-                }
-            } else {
-                Text(L("Each dog is picked up at its client’s address; a client with none is marked so you can add it."), style = Theme.text(12), color = Theme.inkSoft)
-            }
-        }
-        ModalSection(title = L("When")) {
-            DateTimeField(label = L("Date"), date = date, components = setOf(DatePickerComponent.date), required = true)
-            DateTimeField(
-                label = L("Starts"),
-                date = start,
-                components = setOf(DatePickerComponent.hourAndMinute),
-                key = "start",
-                form = form,
-                required = true,
-                modifier = Modifier.bringIntoViewRequester(startRequester),
-            )
-            MenuField(label = L("Length"), options = lengthOptions, selection = length, required = true)
-        }
-        // Web: each its own section, the select under the section's title.
-        ModalSection(title = L("Who leads it"), required = true) {
-            StaysPlainMenu(options = leaderOptions, selection = memberId, accessibility = L("Who leads it"), key = "member", form = form)
-        }
-        ModalSection(title = L("Room or place")) {
-            StaysPlainMenu(options = roomOptions, selection = roomId, accessibility = L("Room or place"))
-        }
-        ModalSection(title = L("Places"), subtitle = L("How many pets it takes"), required = true) {
-            val placesLabel = L("Places")
-            StaysPlainField(
-                prompt = "6",
-                text = stateOf({ capacity.value }, { value -> capacity.value = value.filter { it.isDigit() }.take(3) }),
-                key = "capacity",
-                form = form,
-                keyboard = KeyboardType.Number,
-                modifier = Modifier.width(112.dp).semantics { contentDescription = placesLabel },
-            )
-        }
-        ModalSection(
-            title = L("Price per pet"),
-            subtitle = catalogAmount?.let { LF("Empty: %@, the service’s price in the Catalog.", Money.format(it, workspace.currency)) }
-                ?: L("This service has no price in the Catalog: set one here, or it is charged at 0."),
-        ) {
-            val priceLabel = L("Price per pet")
-            StaysPlainMoney(
-                cents = price,
-                prompt = "0.00",
-                currency = workspace.currency,
-                key = "price",
-                form = form,
-                modifier = Modifier.widthIn(max = 220.dp).semantics { contentDescription = priceLabel },
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ToggleRow(title = L("Families book a place from the app"), subtitle = L("Families linked to you see it and take a place until it’s full."), isOn = online)
-            if (online.value && onlineOpen == false) {
-                Text(
-                    L("This location doesn’t take online bookings yet: families see it once it is on in Availability."),
-                    style = Theme.text(14, FontWeight.SemiBold),
-                    color = Theme.inkStrong,
+                PMTextField(
+                    L("Name families see"),
+                    text = label,
+                    key = "label",
+                    form = form,
+                    prompt = if (category == "trainer") L("Puppy class, agility…") else L("Beach walk, hike…"),
+                    required = true,
+                    icon = "tag",
                 )
             }
-        }
-        ModalSection(title = L("Notes")) {
-            val notesLabel = L("Notes")
-            StaysPlainField(prompt = "", text = notes, multiline = true, lines = 2..6, modifier = Modifier.semantics { contentDescription = notesLabel })
-        }
-        hours?.let { problem ->
-            Column(Modifier.formScrollTarget("hours", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NoticeCard(tone = NoticeCard.Tone.warning, title = problem)
-                ToggleRow(title = L("Plan it anyway"), isOn = hoursOk)
+            FormBlock(question = FormQuestion.where, title = L("How it starts"), required = true) {
+                FormChoices(options = startOptions, selection = startMode)
+                if (startMode.value == "meeting_point" || category != "walker") {
+                    PMTextField(L("Meeting point"), text = meetingPoint, prompt = L("Parque México, north gate"), icon = "map-pin")
+                } else {
+                    FormNotice(message = L("Each dog is picked up at its client’s address; a client with none is marked so you can add it."), icon = "house")
+                }
             }
-        }
-        clash?.let { problem ->
-            Column(Modifier.formScrollTarget("clash", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NoticeCard(tone = NoticeCard.Tone.warning, title = L("Double booking"), message = problem)
-                ToggleRow(title = L("Book it anyway — I know they overlap"), isOn = clashOk)
+            FormBlock(question = FormQuestion.`when`, title = L("When")) {
+                FormGrid {
+                    DateTimeField(label = L("Date"), date = date, components = setOf(DatePickerComponent.date), required = true, icon = "calendar-days")
+                    DateTimeField(
+                        label = L("Starts"),
+                        date = start,
+                        components = setOf(DatePickerComponent.hourAndMinute),
+                        key = "start",
+                        form = form,
+                        required = true,
+                        icon = "clock-3",
+                        modifier = Modifier.bringIntoViewRequester(startRequester),
+                    )
+                    MenuField(label = L("Length"), options = lengthOptions, selection = length, required = true, icon = "hourglass")
+                }
+            }
+            FormBlock(question = FormQuestion.staff, title = L("Who leads it"), required = true) {
+                MenuField(label = L("Who leads it"), options = leaderOptions, selection = memberId, key = "member", form = form, required = true, icon = "user-round")
+            }
+            FormBlock(question = FormQuestion.where, title = L("Room or place"), systemImage = "door-open") {
+                MenuField(label = L("Room or place"), options = roomOptions, selection = roomId, icon = "door-open")
+            }
+            FormBlock(question = FormQuestion.who, title = L("Places"), hint = L("How many pets it takes"), systemImage = "users-round", required = true) {
+                PMTextField(
+                    L("Places"),
+                    text = stateOf({ capacity.value }, { value -> capacity.value = value.filter { it.isDigit() }.take(3) }),
+                    key = "capacity",
+                    form = form,
+                    prompt = "6",
+                    required = true,
+                    number = PMTextField.Number.plain,
+                    icon = "users-round",
+                )
+            }
+            FormBlock(
+                question = FormQuestion.price,
+                title = L("Price per pet"),
+                hint = catalogAmount?.let { LF("Empty: %@, the service’s price in the Catalog.", Money.format(it, workspace.currency)) }
+                    ?: L("This service has no price in the Catalog: set one here, or it is charged at 0."),
+            ) {
+                MoneyField(label = L("Price per pet"), cents = price, key = "price", form = form, currency = workspace.currency)
+            }
+            FormToggle(
+                L("Families book a place from the app"),
+                detail = L("Families linked to you see it and take a place until it’s full.") +
+                    (if (online.value && onlineOpen == false) "\n" + L("This location doesn’t take online bookings yet: families see it once it is on in Availability.") else ""),
+                icon = "smartphone",
+                isOn = online,
+            )
+            FormBlock(question = FormQuestion.notes, title = L("Notes")) {
+                PMTextField(L("Notes"), text = notes, multiline = true, lines = 2..6, icon = "notebook-pen")
+            }
+            hours?.let { problem ->
+                Column(Modifier.formScrollTarget("hours", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FormNotice(tone = FormNotice.Tone.warn, title = problem)
+                    ToggleRow(title = L("Plan it anyway"), isOn = hoursOk)
+                }
+            }
+            clash?.let { problem ->
+                Column(Modifier.formScrollTarget("clash", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FormNotice(tone = FormNotice.Tone.warn, title = L("Double booking"), message = problem)
+                    ToggleRow(title = L("Book it anyway — I know they overlap"), isOn = clashOk)
+                }
             }
         }
     }
@@ -1224,87 +1214,94 @@ fun SvcGroupReportSheet(
         modifier = modifier,
     ) {
         if (pets.isEmpty() || kind == null || kind == "groom") {
-            Text(L("Reports open once the session starts."), style = Theme.text(14), color = Theme.inkSoft)
+            FormNotice(message = L("Reports open once the session starts."))
         } else {
-            ModalSection(title = L("For everyone"), subtitle = L("Fills every dog’s report; change any dog below.")) {
-                MenuField(
-                    label = L("Behaviour"),
-                    options = listOf("" to L("Choose for everyone")) + SvcReportText.behaviours.map { it to SvcReportText.option(it) },
-                    selection = stateOf({ "" }, { value -> if (value.isNotEmpty()) forAll { it.behaviour = value } }),
-                )
-                if (kind == "walk") {
-                    PMButton(L("Everyone peed"), variant = ButtonVariant.outline, fullWidth = true) { forAll { it.pee = true } }
-                } else {
-                    MenuField(
-                        label = L("Progress"),
-                        options = listOf("" to L("Choose for everyone")) + SvcReportText.progress.map { it to SvcReportText.option(it) },
-                        selection = stateOf({ "" }, { value -> if (value.isNotEmpty()) forAll { it.progress = value } }),
-                    )
-                    FormField(label = L("Skills practised (comma between them)")) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            FieldChrome(modifier = Modifier.weight(1f)) {
-                                PlainTextField(skillsForAll, prompt = L("Sit, stay, recall"), modifier = Modifier.weight(1f))
-                            }
-                            PMButton(L("Add to all"), variant = ButtonVariant.outline, enabled = skillsForAll.value.nonEmpty != null) {
-                                val skills = svcSplitSkills(skillsForAll.value)
-                                forAll { report -> for (skill in skills) if (skill !in report.skills) report.skills = report.skills + skill }
-                                skillsForAll.value = ""
-                            }
-                        }
-                    }
-                    // Every dog's homework follows what is typed here.
-                    PMTextField(
-                        L("Homework"),
-                        text = stateOf({ homeworkForAll }, { value ->
-                            homeworkForAll = value
-                            forAll { it.homework = value.nonEmpty }
-                        }),
-                        prompt = L("The same for everyone"),
-                    )
-                }
-                pets.firstOrNull()?.let { first ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SvcPhotoSlot(
-                            label = L("Group photo"),
-                            url = groupPhoto,
-                            disabled = false,
-                            appointmentId = first.appointmentId,
-                            modifier = Modifier.widthIn(max = 224.dp),
-                            onChange = { url ->
-                                // Removing it takes it off the dogs that still have it, not their own photos.
-                                val previous = groupPhoto
-                                groupPhoto = url
-                                if (url != null) forAll { it.photoUrl = url }
-                                else if (previous != null) forAll { if (it.photoUrl == previous) it.photoUrl = null }
-                            },
+            FormFlow {
+                FormBlock(question = FormQuestion.health, title = L("For everyone"), hint = L("Fills every dog’s report; change any dog below."), systemImage = "users-round") {
+                    FormGrid {
+                        MenuField(
+                            label = L("Behaviour"),
+                            options = listOf("" to L("Choose for everyone")) + SvcReportText.behaviours.map { it to SvcReportText.option(it) },
+                            selection = stateOf({ "" }, { value -> if (value.isNotEmpty()) forAll { it.behaviour = value } }),
+                            icon = "smile",
                         )
-                        Text(L("One photo for every dog’s report."), style = Theme.text(12), color = Theme.inkSoft)
-                    }
-                }
-            }
-            ModalSection(title = L("Each dog")) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (pet in pets) {
-                        key(pet.id) {
-                            SvcDogReportCard(
-                                pet = pet,
-                                session = session,
-                                report = report(pet),
-                                edit = { change -> edit(pet, change) },
-                                onFull = {
-                                    full = SvcReportTarget(
-                                        subtitle = "${pet.name} · ${session.serviceLabel}",
-                                        pets = listOf(SvcReportPet(id = pet.appointmentId, name = pet.name)),
-                                        canWrite = true,
-                                    )
-                                },
+                        if (kind != "walk") {
+                            MenuField(
+                                label = L("Progress"),
+                                options = listOf("" to L("Choose for everyone")) + SvcReportText.progress.map { it to SvcReportText.option(it) },
+                                selection = stateOf({ "" }, { value -> if (value.isNotEmpty()) forAll { it.progress = value } }),
+                                icon = "trending-up",
                             )
                         }
                     }
+                    if (kind == "walk") {
+                        PMButton(L("Everyone peed"), systemImage = "droplet", variant = ButtonVariant.outline, fullWidth = true) { forAll { it.pee = true } }
+                    } else {
+                        FormGrid {
+                            FormField(label = L("Skills practised (comma between them)"), icon = "dumbbell", below = true) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    FieldChrome(modifier = Modifier.weight(1f)) {
+                                        PlainTextField(skillsForAll, prompt = L("Sit, stay, recall"), modifier = Modifier.weight(1f))
+                                    }
+                                    PMButton(L("Add to all"), variant = ButtonVariant.outline, size = ButtonSize.compact, enabled = skillsForAll.value.nonEmpty != null) {
+                                        val skills = svcSplitSkills(skillsForAll.value)
+                                        forAll { report -> for (skill in skills) if (skill !in report.skills) report.skills = report.skills + skill }
+                                        skillsForAll.value = ""
+                                    }
+                                }
+                            }
+                            // Every dog's homework follows what is typed here.
+                            PMTextField(
+                                L("Homework"),
+                                text = stateOf({ homeworkForAll }, { value ->
+                                    homeworkForAll = value
+                                    forAll { it.homework = value.nonEmpty }
+                                }),
+                                prompt = L("The same for everyone"),
+                                icon = "book-open",
+                            )
+                        }
+                    }
+                    pets.firstOrNull()?.let { first ->
+                        FormGrid(minimum = 180.dp) {
+                            SvcPhotoSlot(
+                                label = L("Group photo"),
+                                url = groupPhoto,
+                                disabled = false,
+                                appointmentId = first.appointmentId,
+                                onChange = { url ->
+                                    // Removing it takes it off the dogs that still have it, not their own photos.
+                                    val previous = groupPhoto
+                                    groupPhoto = url
+                                    if (url != null) forAll { it.photoUrl = url }
+                                    else if (previous != null) forAll { if (it.photoUrl == previous) it.photoUrl = null }
+                                },
+                            )
+                        }
+                        Text(L("One photo for every dog’s report."), style = Theme.text(12), color = Theme.inkSoft)
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph("users-round", 14.dp, tint = Theme.inkSoft)
-                    Text(L("Each family sees only their own dog’s report."), style = Theme.text(12), color = Theme.inkSoft)
+                FormBlock(question = FormQuestion.who, title = L("Each dog"), systemImage = "paw-print") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for (pet in pets) {
+                            key(pet.id) {
+                                SvcDogReportCard(
+                                    pet = pet,
+                                    session = session,
+                                    report = report(pet),
+                                    edit = { change -> edit(pet, change) },
+                                    onFull = {
+                                        full = SvcReportTarget(
+                                            subtitle = "${pet.name} · ${session.serviceLabel}",
+                                            pets = listOf(SvcReportPet(id = pet.appointmentId, name = pet.name)),
+                                            canWrite = true,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    FormNotice(message = L("Each family sees only their own dog’s report."), icon = "users-round")
                 }
             }
         }
@@ -1351,47 +1348,46 @@ private fun SvcDogReportCard(
             }
         }
         // The fields the report must have carry the red mark (web `Field required`).
-        if (report.kind == "walk") {
-            FormField(label = L("Pee"), required = required.contains("pee")) {
-                StaysPlainMenu(
+        FormGrid {
+            if (report.kind == "walk") {
+                MenuField(
+                    label = L("Pee"),
                     options = listOf("" to "—", "yes" to L("Yes"), "no" to L("No")),
                     selection = stateOf({ current.pee?.let { if (it) "yes" else "no" } ?: "" }, { value -> edit { it.pee = if (value.isEmpty()) null else value == "yes" } }),
-                    accessibility = L("Pee"),
+                    required = required.contains("pee"),
+                    icon = "droplet",
                 )
-            }
-            FormField(label = L("Poop")) {
-                StaysPlainMenu(
+                MenuField(
+                    label = L("Poop"),
                     options = listOf("" to "—") + SvcReportText.stool.map { it to SvcReportText.option(it) },
                     selection = stateOf({ current.poop ?: "" }, { value -> edit { it.poop = value.nonEmpty } }),
-                    accessibility = L("Poop"),
+                    icon = "circle-dot",
                 )
-            }
-        } else {
-            FormField(label = L("Skills"), required = required.contains("skills")) {
-                SvcSkillsField(skills = report.skills) { skills -> edit { it.skills = skills } }
-            }
-            FormField(label = L("Progress"), required = required.contains("progress")) {
-                StaysPlainMenu(
+            } else {
+                FormField(label = L("Skills"), required = required.contains("skills"), icon = "dumbbell") {
+                    SvcSkillsField(skills = report.skills) { skills -> edit { it.skills = skills } }
+                }
+                MenuField(
+                    label = L("Progress"),
                     options = listOf("" to "—") + SvcReportText.progress.map { it to SvcReportText.option(it) },
                     selection = stateOf({ current.progress ?: "" }, { value -> edit { it.progress = value.nonEmpty } }),
-                    accessibility = L("Progress"),
+                    required = required.contains("progress"),
+                    icon = "trending-up",
                 )
             }
-        }
-        FormField(label = L("Behaviour"), required = required.contains("behaviour")) {
-            StaysPlainMenu(
+            MenuField(
+                label = L("Behaviour"),
                 options = listOf("" to "—") + SvcReportText.behaviours.map { it to SvcReportText.option(it) },
                 selection = stateOf({ current.behaviour ?: "" }, { value -> edit { it.behaviour = value.nonEmpty } }),
-                accessibility = L("Behaviour"),
+                required = required.contains("behaviour"),
+                icon = "smile",
             )
         }
-        FieldChrome {
-            PlainTextField(
-                stateOf({ current.note ?: "" }, { value -> edit { it.note = if (value.isEmpty()) null else value } }),
-                prompt = L("A note for the family"),
-                modifier = Modifier.weight(1f),
-            )
-        }
+        PMTextField(
+            L("A note for the family"),
+            text = stateOf({ current.note ?: "" }, { value -> edit { it.note = if (value.isEmpty()) null else value } }),
+            icon = "message-circle",
+        )
         SvcPhotoSlot(
             label = L("Photo"),
             url = report.photoUrl,

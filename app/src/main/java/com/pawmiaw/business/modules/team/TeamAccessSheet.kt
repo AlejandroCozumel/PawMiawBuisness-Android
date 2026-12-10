@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -158,67 +159,48 @@ fun TeamAccessSheet(
         onPrimary = { save() },
         modifier = modifier,
     ) {
-        ModalSection(title = L("Role")) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TeamRole.choices(roles, current = member.roleKey).forEach { option ->
-                    val beyond = roleBlocked(option)
-                    TeamRoleChoice(
-                        role = option,
-                        selected = role == option,
-                        disabledReason = if (beyond) L("More access than your own, so you can’t give it.") else null,
-                    ) {
-                        if (beyond) {
-                            Toast.error(L("More access than your own, so you can’t give it."))
-                        } else {
-                            chooseRole(option)
-                        }
+        FormFlow {
+            FormBlock(question = FormQuestion.staff, title = L("Role"), systemImage = "key-round") {
+                val chosen: MutableState<String> = stateOf({ role }, { chooseRole(it) })
+                FormChoices(
+                    options = teamRoleCards(TeamRole.choices(roles, current = member.roleKey)) { if (roleBlocked(it)) L("More access than your own, so you can’t give it.") else null },
+                    selection = chosen,
+                    stacked = true,
+                )
+            }
+            FormBlock(
+                question = FormQuestion.settings,
+                title = LF("Permissions for %@", name),
+                hint = L("Each one starts where the role puts it. Change only what this person needs differently."),
+                systemImage = "shield-check",
+            ) {
+                if (defaults != null) {
+                    Permissions(
+                        defaults = defaults,
+                        query = query,
+                        wanted = wanted,
+                        openGroups = openGroups,
+                        changedCount = changedCount,
+                        teamPowers = teamPowers,
+                        pending = pending,
+                        blocked = { blocked(it) },
+                        resetToRole = { wanted = defaults },
+                        toggleGroup = { key -> openGroups = if (openGroups.contains(key)) openGroups - key else openGroups + key },
+                        toggle = { key, on -> toggle(key, on) },
+                    )
+                } else {
+                    FormNotice(tone = FormNotice.Tone.warn, message = L("What each role gives couldn’t load, so only the role can be changed now. Close this and try again in a moment."))
+                }
+            }
+            if (asksPatients) {
+                FormBlock(question = FormQuestion.health, title = L("Patient history"), hint = L("Whose history they see. What they can change follows their permissions.")) {
+                    Disabled(pending) {
+                        MenuField(label = L("Patients they see"), options = TeamPatientChoice.entries.map { it to it.label(role) }, selection = patients, icon = "stethoscope")
                     }
                 }
             }
         }
-        if (asksPatients) {
-            ModalSection(title = L("Patient history"), subtitle = L("Whose history they see. What they can change follows their permissions.")) {
-                Disabled(pending) {
-                    MenuField(label = L("Patients they see"), options = TeamPatientChoice.entries.map { it to it.label(role) }, selection = patients)
-                }
-            }
-        }
-        ModalSection(title = LF("Permissions for %@", name), subtitle = L("Each one starts where the role puts it. Change only what this person needs differently.")) {
-            if (defaults != null) {
-                Permissions(
-                    defaults = defaults,
-                    query = query,
-                    wanted = wanted,
-                    openGroups = openGroups,
-                    changedCount = changedCount,
-                    teamPowers = teamPowers,
-                    pending = pending,
-                    blocked = { blocked(it) },
-                    resetToRole = { wanted = defaults },
-                    toggleGroup = { key -> openGroups = if (openGroups.contains(key)) openGroups - key else openGroups + key },
-                    toggle = { key, on -> toggle(key, on) },
-                )
-            } else {
-                NoticeCard(
-                    tone = NoticeCard.Tone.warning,
-                    message = L("What each role gives couldn’t load, so only the role can be changed now. Close this and try again in a moment."),
-                    icon = "triangle-alert",
-                )
-            }
-        }
-        error?.let { text ->
-            val box = RoundedCornerShape(Theme.boxRadius)
-            Text(
-                text,
-                Modifier
-                    .fillMaxWidth()
-                    .background(Theme.wash(Theme.destructive, 6.0), box)
-                    .border(Theme.borderWidth, Theme.mix(Theme.destructive, 40.0, Theme.borderSoft), box)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                style = Theme.text(14, FontWeight.SemiBold),
-                color = Theme.destructive,
-            )
-        }
+        error?.let { FormNotice(tone = FormNotice.Tone.danger, message = it) }
     }
 }
 
@@ -260,23 +242,10 @@ private fun Permissions(
         }
     }
     if (teamPowers) {
-        NoticeCard(
-            tone = NoticeCard.Tone.warning,
-            message = L("With these, someone who isn’t an Admin can change permissions and suspend people. Inviting, changing a role and removing someone still need an Admin or the Owner."),
-            icon = "triangle-alert",
-        )
+        FormNotice(tone = FormNotice.Tone.warn, message = L("With these, someone who isn’t an Admin can change permissions and suspend people. Inviting, changing a role and removing someone still need an Admin or the Owner."))
     }
     if (groups.isEmpty()) {
-        Text(
-            LF("No permission matches “%@”.", query.value.trim()),
-            Modifier
-                .fillMaxWidth()
-                .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
-                .padding(horizontal = 16.dp, vertical = 24.dp),
-            style = Theme.text(14),
-            color = Theme.inkSoft,
-            textAlign = TextAlign.Center,
-        )
+        FormNotice(message = LF("No permission matches “%@”.", query.value.trim()), icon = "search")
     }
     groups.forEach { group ->
         val on = group.permissions.count { wanted.contains(it.key) }

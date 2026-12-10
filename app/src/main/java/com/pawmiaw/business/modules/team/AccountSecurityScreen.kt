@@ -171,7 +171,7 @@ private fun TeamAccountProfileCard() {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         PhotoField(label = L("Photo"), hint = L("JPG, PNG or WebP, up to 3 MB."), currentURL = profile?.image, draft = photo, shape = PhotoField.Shape.circle, allowsRemove = false)
                         PMTextField(L("Name"), text = name, key = "name", form = form, prompt = L("Your name"), capitalization = KeyboardCapitalization.Words)
-                        PMTextField(L("Phone"), text = phone, key = "phone", form = form, keyboard = KeyboardType.Phone, optional = true)
+                        PhoneField(L("Phone"), phone = phone, key = "phone", form = form, optional = true)
                         FormField(L("Email"), hint = L("The address you sign in with.")) {
                             FieldChrome {
                                 Text(profile?.email ?: session.user?.email ?: "—", Modifier.weight(1f), style = Theme.bodyFont, color = Theme.inkSoft)
@@ -592,12 +592,15 @@ private fun TeamSignOutAllSheet(
         },
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        Text(L("This will revoke every session for your account, including this device. You will need to sign in again."), style = Theme.bodyFont, color = Theme.inkStrong)
+        FormNotice(tone = FormNotice.Tone.danger, message = L("This will revoke every session for your account, including this device. You will need to sign in again."), icon = "log-out")
         if (otherSessions != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FactRow(label = L("Other devices"), value = "$otherSessions")
-                FactRow(label = L("This device"), value = L("Signed out too"))
-            }
+            FormFacts(
+                listOf(
+                    FormFact(L("Other devices"), value = "$otherSessions", icon = "monitor-smartphone", hue = Hue.periwinkle),
+                    FormFact(L("This device"), value = L("Signed out too"), icon = "smartphone", hue = Hue.periwinkle),
+                ),
+                minimum = 150.dp,
+            )
         }
         Text(L("Active app access on web and mobile will stop the next time each device checks the backend."), style = Theme.text(14), color = Theme.inkSoft)
     }

@@ -808,23 +808,17 @@ fun CashForgiveBillSheet(invoiceId: String, listed: CashInvoice? = null, modifie
         if (bill == null) {
             LoadingState()
         } else if (blocker != null) {
-            Text(CashBillRules.forgiveRefusalText(blocker) ?: L("This bill can’t be forgiven now."), style = Theme.text(14, FontWeight.SemiBold), color = Theme.destructive)
+            FormNotice(tone = FormNotice.Tone.danger, message = CashBillRules.forgiveRefusalText(blocker) ?: L("This bill can’t be forgiven now."))
         } else {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(L("It leaves what the client owes, Te deben and To charge, and doesn’t count as income."), style = Theme.text(14), color = Theme.inkStrong)
-                if (bill.amountPaid > 0) Text(LF("What was paid (%@) stays paid.", money(bill.amountPaid)), style = Theme.text(14), color = Theme.inkStrong)
-            }
+            FormNotice(
+                message = (listOf(L("It leaves what the client owes, Te deben and To charge, and doesn’t count as income.")) +
+                    (if (bill.amountPaid > 0) listOf(LF("What was paid (%@) stays paid.", money(bill.amountPaid))) else emptyList())).joinToString("\n"),
+            )
             PMTextField(
                 L("Why is it forgiven?"), text = reason, key = "reason", form = form,
                 prompt = L("e.g. The family moved away, a courtesy, a dispute settled"),
                 hint = L("Only your team sees the reason."),
-                multiline = true, required = true,
+                multiline = true, required = true, icon = "notebook-pen",
             )
         }
     }
@@ -990,68 +984,69 @@ fun CashInvoicePaySheet(bill: CashInvoice, modifier: Modifier = Modifier, onSave
             linked = if (walkIn) null else clientLinked,
             pets = bill.petName.nonEmpty?.let { listOf(it) } ?: emptyList(),
         )
+        FormFlow {
         if (paid != null) {
-            Column(
-                Modifier.fillMaxWidth().background(Theme.wash(ProviderState.done.color, 14.0), RoundedCornerShape(Theme.boxRadius)).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Glyph("circle-check", 20.dp, tint = ProviderState.done.color)
-                    Text(LF("Paid %@", cashMoney(paid.paid, bill.currency)), style = Theme.heading(20), color = Theme.inkStrong)
-                }
-                if (paid.change > 0) {
-                    Text(LF("Change to hand back: %@", cashMoney(paid.change, bill.currency)), style = Theme.heading(24), color = Theme.inkStrong)
-                }
-                Text(
-                    if (paid.left > 0) LF("%@ still owed on %@.", cashMoney(paid.left, bill.currency), bill.invoiceNumber) else LF("%@ is paid in full.", bill.invoiceNumber),
-                    style = Theme.text(14), color = Theme.inkSoft,
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FormNotice(
+                    tone = FormNotice.Tone.good,
+                    title = LF("Paid %@", cashMoney(paid.paid, bill.currency)),
+                    message = if (paid.left > 0) LF("%@ still owed on %@.", cashMoney(paid.left, bill.currency), bill.invoiceNumber) else LF("%@ is paid in full.", bill.invoiceNumber),
                 )
+                if (paid.change > 0) {
+                    FormFacts(listOf(FormFact(L("Change"), value = cashMoney(paid.change, bill.currency), icon = "coins")))
+                }
                 // The receipt, ready (web `ReceiptReady`): where it went, its PDF, sending it now.
                 CashReceiptReady(documents = listOf(CashReceiptDocument(id = bill.id, folio = bill.invoiceNumber)), emailedTo = paid.emailedTo, clientEmail = clientEmail)
             }
         } else if (balance <= 0) {
-            Text(
-                L("Nothing is owed on this bill any more."), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong,
-                modifier = Modifier.fillMaxWidth().background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius)).padding(horizontal = 16.dp, vertical = 12.dp),
-            )
+            FormNotice(message = L("Nothing is owed on this bill any more."))
         } else {
-            CashMoneyCells(cells = listOf(
-                CashMoneyCells.Cell(label = L("Total"), value = cashMoney(CashBillRules.netTotal(bill), bill.currency)),
-                CashMoneyCells.Cell(label = L("Paid@amount"), value = cashMoney(bill.amountPaid, bill.currency), tone = if (bill.amountPaid == 0) CashMoneyCells.Tone.soft else CashMoneyCells.Tone.strong),
-                CashMoneyCells.Cell(label = L("Balance"), value = cashMoney(balance, bill.currency)),
-            ))
+            FormFacts(
+                listOf(
+                    FormFact(L("Total"), value = cashMoney(CashBillRules.netTotal(bill), bill.currency), icon = "receipt-text"),
+                    FormFact(L("Paid@amount"), value = cashMoney(bill.amountPaid, bill.currency), icon = "banknote", hue = Hue.mint),
+                    FormFact(L("Balance"), value = cashMoney(balance, bill.currency), icon = "coins", hue = Hue.peach),
+                ),
+                minimum = 150.dp,
+            )
             if (earlier.value) {
-                ModalSection(title = L("How much")) {
+                FormBlock(question = FormQuestion.price, title = L("How much")) {
                     key(seed) { MoneyField(label = L("Amount"), cents = amount, key = "amount", form = form) }
                 }
-                ModalSection(title = L("How they paid")) {
-                    FlowLayout(spacing = 6.dp) {
-                        listOf("card", "bank_transfer", "digital_wallet", "other").forEach { option ->
-                            CashMethodPill(title = CashText.method(option), isOn = method == option) { method = option }
+                FormBlock(question = FormQuestion.price, title = L("How they paid"), systemImage = "wallet") {
+                    FormField(label = L("Method"), icon = "wallet", below = true) {
+                        FlowLayout(spacing = 6.dp) {
+                            listOf("card", "bank_transfer", "digital_wallet", "other").forEach { option ->
+                                CashMethodPill(title = CashText.method(option), isOn = method == option) { method = option }
+                            }
                         }
                     }
-                    DateTimeField(
-                        label = L("Paid on"), date = paidOn, min = firstDay, max = yesterday, components = setOf(DatePickerComponent.date), key = "paidAt", form = form,
-                        hint = if (workspace.moneyLevel < MoneyLevel.finances) L("Up to 7 days back: older days need business finances.") else null, required = true,
-                    )
-                    PMTextField(L("Reference"), text = reference, prompt = L("Authorization or transfer number"))
-                    Text(
-                        L("It is recorded on that day and stays out of today’s register shift. Cash is always recorded on the day it is taken."),
-                        style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft,
-                        modifier = Modifier.fillMaxWidth().background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius)).padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
+                    FormGrid {
+                        DateTimeField(
+                            label = L("Paid on"), date = paidOn, min = firstDay, max = yesterday, components = setOf(DatePickerComponent.date), key = "paidAt", form = form,
+                            hint = if (workspace.moneyLevel < MoneyLevel.finances) L("Up to 7 days back: older days need business finances.") else null, required = true,
+                        )
+                        PMTextField(L("Reference"), text = reference, prompt = L("Authorization or transfer number"), icon = "hash")
+                    }
+                    FormNotice(message = L("It is recorded on that day and stays out of today’s register shift. Cash is always recorded on the day it is taken."))
                 }
-                ModalSection(title = L("Notes")) {
-                    PMTextField(L("Notes"), text = notes, prompt = L("Anything the team should know about this payment."), multiline = true)
+                FormBlock(question = FormQuestion.notes, title = L("Notes")) {
+                    PMTextField(L("Notes"), text = notes, prompt = L("Anything the team should know about this payment."), multiline = true, icon = "notebook-pen")
                 }
             } else {
-                ModalSection(title = L("How they pay"), subtitle = L("Split it across methods, or take a part now: the rest stays owed on this bill.")) {
+                FormBlock(
+                    question = FormQuestion.price,
+                    title = L("How they pay"),
+                    hint = L("Split it across methods, or take a part now: the rest stays owed on this bill."),
+                    systemImage = "wallet",
+                ) {
                     CashTendersView(state = tenders, registerOpen = registerOpen)
                     CashRegisterGate(device = device, wantsCash = tenders.wantsCash)
                 }
             }
             CashReceiptEmailField(clientEmail = clientEmail, automatic = true, email = email, send = sendReceipt)
-            ToggleRow(title = L("It was paid on an earlier day"), subtitle = L("A transfer or a card payment that arrived before today."), isOn = earlier)
+            ToggleRow(title = L("It was paid on an earlier day"), subtitle = L("A transfer or a card payment that arrived before today."), isOn = earlier, icon = "calendar-clock")
+        }
         }
     }
 }
@@ -1125,32 +1120,40 @@ fun CashRefundSheet(bill: CashInvoice, modifier: Modifier = Modifier, onDone: ()
         onPrimary = { submit() },
         modifier = modifier,
     ) {
-        ChoiceCards(
-            options = listOf(
-                Triple(true, L("Money back"), L("They get money back from what they paid.")),
-                Triple(false, L("Credit note"), L("They owe less; nothing is handed back.")),
-            ),
-            selection = stateOf({ moneyBack }, { next ->
-                if (next && bill.amountPaid == 0) return@stateOf
-                if (!next && bill.balanceDueAmount == 0) return@stateOf
-                moneyBack = next
-                amount.value = if (next) bill.amountPaid else bill.balanceDueAmount
-                seed += 1
-            }),
-        )
-        key(seed) { MoneyField(label = L("Amount"), cents = amount, key = "amount", form = form) }
-        if (moneyBack) {
-            val methodLabel = L("Method")
-            Box(Modifier.semantics { contentDescription = methodLabel }) {
-                FlowLayout(spacing = 8.dp) {
-                    CashText.methods.forEach { option ->
-                        CashMethodPill(title = CashText.method(option), isOn = method == option) { method = option }
+        FormFlow {
+            FormBlock(question = FormQuestion.price, title = L("Refund"), systemImage = "undo-2") {
+                FormChoices(
+                    options = listOf(
+                        OptionCard(true, title = L("Money back"), description = L("They get money back from what they paid."), icon = "banknote", hue = Hue.mint),
+                        OptionCard(false, title = L("Credit note"), description = L("They owe less; nothing is handed back."), icon = "receipt-text", hue = Hue.lavender),
+                    ),
+                    selection = stateOf<Boolean>({ moneyBack }, { next ->
+                        if (next && bill.amountPaid == 0) return@stateOf
+                        if (!next && bill.balanceDueAmount == 0) return@stateOf
+                        moneyBack = next
+                        amount.value = if (next) bill.amountPaid else bill.balanceDueAmount
+                        seed += 1
+                    }),
+                )
+                key(seed) { MoneyField(label = L("Amount"), cents = amount, key = "amount", form = form) }
+                if (moneyBack) {
+                    val methodLabel = L("Method")
+                    FormField(label = methodLabel, icon = "wallet", below = true) {
+                        Box(Modifier.semantics { contentDescription = methodLabel }) {
+                            FlowLayout(spacing = 8.dp) {
+                                CashText.methods.forEach { option ->
+                                    CashMethodPill(title = CashText.method(option), isOn = method == option) { method = option }
+                                }
+                            }
+                        }
                     }
+                    CashRegisterGate(device = device, wantsCash = method == "cash", giving = true)
                 }
             }
-            CashRegisterGate(device = device, wantsCash = method == "cash", giving = true)
+            FormBlock(question = FormQuestion.notes, title = L("Why")) {
+                CashReasonField(kind = CashReasonKind.refund, text = reason, form = form)
+            }
         }
-        CashReasonField(kind = CashReasonKind.refund, text = reason, form = form)
     }
 }
 
@@ -1193,9 +1196,10 @@ fun CashSendReceiptSheet(bill: CashInvoice, clientEmail: String?, modifier: Modi
         onPrimary = { send() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium)),
     ) {
-        PMTextField(L("Email for the receipt"), text = email, key = "email", form = form, prompt = L("name@example.com"), keyboard = KeyboardType.Email)
-        if (clientEmail.nonEmpty == null && !CashBillRules.isWalkIn(bill)) {
-            Text(L("This client has no email: the one you write is saved on the client."), style = Theme.text(12), color = Theme.inkSoft)
-        }
+        PMTextField(
+            L("Email for the receipt"), text = email, key = "email", form = form, prompt = L("name@example.com"),
+            hint = if (clientEmail.nonEmpty == null && !CashBillRules.isWalkIn(bill)) L("This client has no email: the one you write is saved on the client.") else null,
+            keyboard = KeyboardType.Email, icon = "mail",
+        )
     }
 }

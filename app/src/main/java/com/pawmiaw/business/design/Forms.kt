@@ -2,6 +2,15 @@ package com.pawmiaw.business
 
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.EaseOut
@@ -229,9 +238,81 @@ fun FieldLabel(
 }
 
 /**
- * A field's label, its control and (when invalid) its sentence. `caps`: the uppercase label
- * of the Store/Inventory/Pharmacy modals (6 to the control); `strongHint`: a hint that says a
- * result (14 semibold navy) rather than a help line.
+ * What the chromed control inside a `FormField` tells its tile (iOS `FormTileReport`): that it is
+ * there (once), and whether it is focused, invalid or several lines.
+ */
+data class FormTileReport(
+    val focused: Boolean = false,
+    val invalid: Boolean = false,
+    val multiline: Boolean = false,
+)
+
+/**
+ * A `FormField`'s tile as its controls see it (iOS `FormTileReportKey` + `formTileFocusRequest`):
+ * each chromed control reports itself here; a tap on the tile around them counts in `focusRequest`.
+ */
+@Stable
+class FormTile {
+    private val reports = mutableStateMapOf<Any, FormTileReport>()
+    val controls: Int get() = reports.size
+    val focused: Boolean get() = reports.values.any { it.focused }
+    val invalid: Boolean get() = reports.values.any { it.invalid }
+    val multiline: Boolean get() = reports.values.any { it.multiline }
+
+    /** Counts taps on the tile around the control: a text box takes the focus on each. */
+    var focusRequest: Int by mutableIntStateOf(0)
+        private set
+
+    fun report(owner: Any, report: FormTileReport) {
+        if (reports[owner] != report) reports[owner] = report
+    }
+
+    fun remove(owner: Any) {
+        reports.remove(owner)
+    }
+
+    fun tap() {
+        focusRequest += 1
+    }
+}
+
+/** The tile of the `FormField` a control is drawn in (iOS's preference key goes up to it). */
+val LocalFormTile = compositionLocalOf<FormTile?> { null }
+
+/** The control is drawn inside a `FormField` tile: the tile has the border, the control none (iOS `formTileActive`). */
+val LocalFormTileActive = compositionLocalOf { false }
+
+/** Outside any form tile: a sheet or pop-up opened from a field draws its own fields alone. */
+@Composable
+fun OutsideFormTile(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalFormTile provides null, LocalFormTileActive provides false, content = content)
+}
+
+/** The mango focus ring (or the coral one) 3 outside a rounded shape, faded by `shown` (0…1). */
+fun Modifier.outerRing(color: Color, shown: Float, radius: Dp): Modifier = drawBehind {
+    if (shown > 0f) {
+        val w = 3.dp.toPx()
+        val r = radius.toPx() + w / 2
+        drawRoundRect(
+            color = color.copy(alpha = color.alpha * shown),
+            topLeft = Offset(-w / 2, -w / 2),
+            size = Size(size.width + w, size.height + w),
+            cornerRadius = CornerRadius(r, r),
+            style = Stroke(w),
+        )
+    }
+}
+
+/**
+ * A field (web `FormField`, form-kit.css `.form-tile`). Around ONE input (anything drawn with
+ * `fieldChrome`/`FieldChrome`: a text box, a menu, a date) it is a tile: a 2 pt grey border, 16
+ * corners, at least 64 tall; the name inside it (12 semibold, grey) above the value (15 bold); an
+ * optional mark in a hue chip at the left (`icon`, `hue`); a `suffix` after the value ("MXN", "kg");
+ * the arrow of a field that opens a list (`picks`). A tap anywhere in it types in the box. Focused:
+ * a mango edge and ring; invalid: coral. Around anything else (chips, cards, several boxes) the
+ * name stays above it, as before; `below = true` puts those inside the tile too, under the name.
+ * The error and the hint both show under it. `caps`: the uppercase name of the Store/Inventory/
+ * Pharmacy modals; `strongHint`: a hint that says a result (14 semibold navy) rather than a help line.
  */
 @Composable
 fun FormField(
@@ -245,65 +326,161 @@ fun FormField(
     strongHint: Boolean = false,
     /** What the control itself can't accept (an amount that can't be read): said before the form's error. */
     problem: String? = null,
+    /** The mark at the tile's left (a Lucide name) and its hue (the block's when not given). */
+    icon: String? = null,
+    hue: Hue? = null,
+    /** After the value: "MXN", "kg". */
+    suffix: String? = null,
+    /** It opens a list or a calendar: the tile shows the arrow. */
+    picks: Boolean = false,
+    /** Several controls (chips, a stepper) inside the tile, under its name. */
+    below: Boolean = false,
     modifier: Modifier = Modifier,
     control: @Composable () -> Unit,
 ) {
+    val tile = remember { FormTile() }
     val error = problem ?: key?.let { form?.error(it) }
-    // The web's Label: 14 medium, sentence case; 8 to the control; errors 12 medium coral.
-    Column(
-        modifier.formScrollTarget(key ?: label, form),
-        verticalArrangement = Arrangement.spacedBy(if (caps) 6.dp else 8.dp),
-    ) {
-        FieldLabel(label, caps = caps, required = required, optional = optional)
-        control()
+    // One input inside: it is the tile's value.
+    val tiled = !below && tile.controls == 1
+    val framed = tiled || below
+    val invalid = error != null || tile.invalid
+    val multiline = tile.multiline
+    val shownHue = hue ?: LocalFormHue.current ?: Hue.sky
+    val mark = if (framed) icon.nonEmpty else null
+    val shape = RoundedCornerShape(Theme.boxRadius)
+    val motion = tween<Color>(160, easing = EaseOut)
+    val edge by animateColorAsState(if (invalid) Theme.coral else if (tile.focused) Theme.mango else Theme.borderSoft, motion, label = "edge")
+    val ringShown by animateFloatAsState(if (framed && (tile.focused || invalid)) 1f else 0f, tween(160, easing = EaseOut), label = "ring")
+    val ring = if (invalid) Theme.coral.copy(alpha = 0.2f) else Theme.mango.copy(alpha = 0.5f)
+
+    Column(modifier.formScrollTarget(key ?: label, form), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!framed && label.isNotEmpty()) {
+            FieldLabel(label, caps = caps, required = required, optional = optional, modifier = Modifier.padding(bottom = if (caps) 0.dp else 2.dp))
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (framed) Modifier
+                        .heightIn(min = if (tiled) (if (multiline) 112.dp else 64.dp) else 0.dp)
+                        .outerRing(ring, ringShown, Theme.boxRadius)
+                        .background(Theme.inputFill, shape)
+                        .border(Theme.borderWidth, edge, shape)
+                    else Modifier
+                )
+                // A tap anywhere on a tile reaches its box (types in it, opens its calendar); elsewhere only the controls answer.
+                .pointerInput(tiled) { if (tiled) detectTapGestures { tile.tap() } }
+                .padding(
+                    start = if (framed) (if (tiled && mark != null) 12.dp else if (below) 12.dp else 16.dp) else 0.dp,
+                    end = if (framed) (if (below) 12.dp else 14.dp) else 0.dp,
+                    top = if (framed) (if (below) 12.dp else 10.dp) else 0.dp,
+                    bottom = if (framed) (if (below) 12.dp else 10.dp) else 0.dp,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = if (tiled && !multiline) Alignment.CenterVertically else Alignment.Top,
+        ) {
+            if (mark != null && tiled) FormMark(mark, hue = shownHue)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (below) 12.dp else 3.dp)) {
+                if (framed) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (mark != null && below) FormMark(mark, hue = shownHue)
+                        TileLabel(label, caps = caps, required = required, optional = optional, modifier = Modifier.weight(1f))
+                    }
+                }
+                CompositionLocalProvider(LocalFormTile provides tile, LocalFormTileActive provides tiled) { control() }
+            }
+            if (tiled) {
+                suffix.nonEmpty?.let { Text(it, style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft, modifier = Modifier.padding(top = 14.dp)) }
+                if (picks) Glyph("chevron-down", 16.dp, tint = Theme.inkSoft, modifier = Modifier.padding(top = 14.dp))
+            }
+        }
         if (error != null) {
             Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
-        } else {
-            hint.nonEmpty?.let {
-                Text(
-                    it,
-                    style = Theme.text(if (strongHint) 14 else 12, if (strongHint) FontWeight.SemiBold else FontWeight.Normal),
-                    color = if (strongHint) Theme.inkStrong else Theme.inkSoft,
-                )
-            }
+        }
+        hint.nonEmpty?.let {
+            Text(
+                it,
+                style = Theme.text(if (strongHint) 14 else 12, if (strongHint) FontWeight.SemiBold else FontWeight.Normal),
+                color = if (strongHint) Theme.inkStrong else Theme.inkSoft,
+            )
         }
     }
 }
 
+/** The name inside a tile: 12 semibold grey (11 bold tracked uppercase with `caps`), the coral *, "· optional". */
+@Composable
+private fun TileLabel(label: String, caps: Boolean, required: Boolean, optional: Boolean, modifier: Modifier = Modifier) {
+    val soft = Theme.inkSoft
+    val coral = Theme.coral
+    val optionalWord = L("optional")
+    Text(
+        buildAnnotatedString {
+            if (caps) {
+                withStyle(Theme.text(11, FontWeight.Bold).copy(letterSpacing = (11 * 0.12).sp).toSpanStyle().copy(color = soft)) { append(label.uppercase()) }
+            } else {
+                withStyle(Theme.text(12, FontWeight.SemiBold).toSpanStyle().copy(color = soft)) { append(label) }
+            }
+            if (required) withStyle(Theme.text(12, FontWeight.Bold).toSpanStyle().copy(color = coral)) { append(" *") }
+            if (optional) withStyle(Theme.text(12).toSpanStyle().copy(color = soft)) { append(" · $optionalWord") }
+        },
+        style = Theme.text(12),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
+}
+
 /**
- * The field chrome (web `Input`) as a modifier: 48 tall (112 multiline), 16 corners, a 1 grey
- * border; while anything inside has focus the border turns mango with a 3 mango ring; invalid
- * is coral with a coral ring. Prefer `FieldChrome { … }`, which also sets the text (16, navy).
+ * The field chrome (web `Input`) as a modifier. Alone: 48 tall (112 multiline), 16 corners, a 2
+ * grey border; while anything inside has focus the border turns mango with a 3 mango ring;
+ * invalid is coral with a coral ring. Inside a `FormField` it is that tile's value: no border of
+ * its own, and it tells the tile when it is focused or invalid (and takes the focus when the tile
+ * is tapped). Prefer `FieldChrome { … }`, which also sets the text (16, navy; 15 bold in a tile).
  */
 fun Modifier.fieldChrome(invalid: Boolean = false, multiline: Boolean = false): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(Theme.fieldRadius)
-    val motion = tween<Color>(180, easing = EaseOut)
-    val edge by animateColorAsState(if (invalid) Theme.coral else if (focused) Theme.mango else Theme.borderSoft, motion, label = "edge")
-    val ring = if (invalid) Theme.coral.copy(alpha = 0.2f) else Theme.mango.copy(alpha = 0.5f)
-    val ringShown by animateFloatAsState(if (focused || invalid) 1f else 0f, tween(180, easing = EaseOut), label = "ring")
-    this
-        .onFocusChanged { focused = it.hasFocus }
-        .heightIn(min = if (multiline) 112.dp else 48.dp)
-        .drawBehind {
-            if (ringShown > 0f) {
-                val w = 3.dp.toPx()
-                val radius = Theme.fieldRadius.toPx() + w / 2
-                drawRoundRect(
-                    color = ring.copy(alpha = ring.alpha * ringShown),
-                    topLeft = Offset(-w / 2, -w / 2),
-                    size = Size(size.width + w, size.height + w),
-                    cornerRadius = CornerRadius(radius, radius),
-                    style = Stroke(w),
-                )
+    val tile = LocalFormTile.current
+    val inTile = LocalFormTileActive.current
+    val owner = remember { Any() }
+    if (tile != null) {
+        val report = FormTileReport(focused = focused, invalid = invalid, multiline = multiline)
+        SideEffect { tile.report(owner, report) }
+        DisposableEffect(tile) { onDispose { tile.remove(owner) } }
+    }
+    val requester = remember { FocusRequester() }
+    if (tile != null && inTile) {
+        val request = tile.focusRequest
+        val seen = remember { intArrayOf(request) }
+        LaunchedEffect(request) {
+            if (request != seen[0]) {
+                seen[0] = request
+                runCatching { requester.requestFocus() }
             }
         }
-        .background(Theme.inputFill, shape)
-        .border(Theme.borderWidth, edge, shape)
-        .padding(horizontal = 16.dp, vertical = if (multiline) 12.dp else 0.dp)
+    }
+    if (inTile) {
+        this
+            .onFocusChanged { focused = it.hasFocus }
+            .focusRequester(requester)
+            .heightIn(min = if (multiline) 72.dp else 24.dp)
+    } else {
+        val shape = RoundedCornerShape(Theme.fieldRadius)
+        val motion = tween<Color>(180, easing = EaseOut)
+        val edge by animateColorAsState(if (invalid) Theme.coral else if (focused) Theme.mango else Theme.borderSoft, motion, label = "edge")
+        val ring = if (invalid) Theme.coral.copy(alpha = 0.2f) else Theme.mango.copy(alpha = 0.5f)
+        val ringShown by animateFloatAsState(if (focused || invalid) 1f else 0f, tween(180, easing = EaseOut), label = "ring")
+        this
+            .onFocusChanged { focused = it.hasFocus }
+            .focusRequester(requester)
+            .heightIn(min = if (multiline) 112.dp else 48.dp)
+            .outerRing(ring, ringShown, Theme.fieldRadius)
+            .background(Theme.inputFill, shape)
+            .border(Theme.borderWidth, edge, shape)
+            .padding(horizontal = 16.dp, vertical = if (multiline) 12.dp else 0.dp)
+    }
 }
 
-/** iOS `.fieldChrome(invalid:multiline:)` on an HStack: the chrome as a full-width row, its text 16 navy. */
+/** iOS `.fieldChrome(invalid:multiline:)` on an HStack: the chrome as a full-width row, its text 16 navy (15 bold in a tile). */
 @Composable
 fun FieldChrome(
     invalid: Boolean = false,
@@ -311,12 +488,34 @@ fun FieldChrome(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val inTile = LocalFormTileActive.current
     Row(
         modifier.fillMaxWidth().fieldChrome(invalid, multiline),
         verticalAlignment = if (multiline) Alignment.Top else Alignment.CenterVertically,
     ) {
         val row = this
-        CompositionLocalProvider(LocalTextStyle provides Theme.bodyFont, LocalContentColor provides Theme.inkStrong) { row.content() }
+        CompositionLocalProvider(
+            LocalTextStyle provides (if (inTile) Theme.text(15, FontWeight.Bold) else Theme.bodyFont),
+            LocalContentColor provides Theme.inkStrong,
+        ) { row.content() }
+    }
+}
+
+/**
+ * Runs `action` when the `FormField` tile around this control is tapped outside it (iOS
+ * `.opensOnTileTap`): a calendar, the times, a list of countries.
+ */
+@Composable
+fun OpensOnTileTap(action: () -> Unit) {
+    val tile = LocalFormTile.current ?: return
+    val latest by rememberUpdatedState(action)
+    val request = tile.focusRequest
+    val seen = remember { intArrayOf(request) }
+    LaunchedEffect(request) {
+        if (request != seen[0]) {
+            seen[0] = request
+            latest()
+        }
     }
 }
 
@@ -415,13 +614,21 @@ fun PMTextField(
     number: PMTextField.Number = PMTextField.Number.none,
     suffix: String? = null,
     lines: IntRange = 3..8,
+    /** The tile's mark (a Lucide name) and its hue. */
+    icon: String? = null,
+    hue: Hue? = null,
+    /** The keyboard's return key (iOS `.onSubmit` on the field): a one-line box only. */
+    onSubmit: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val invalid = key?.let { form?.error(it) } != null
     val numberKeyboard = if (keyboard == KeyboardType.Text) KeyboardType.Number else keyboard
     val plainKeyboard = keyboard == KeyboardType.Email || keyboard == KeyboardType.Phone
     OnChange(text.value) { if (key != null) form?.clear(key) }
-    FormField(label, key = key, hint = hint, form = form, optional = optional, caps = caps, required = required, strongHint = strongHint, modifier = modifier) {
+    FormField(
+        label, key = key, hint = hint, form = form, optional = optional, caps = caps, required = required, strongHint = strongHint,
+        icon = icon, hue = hue, suffix = if (number == PMTextField.Number.none) suffix else null, modifier = modifier,
+    ) {
         val requester = remember { FocusRequester() }
         FieldChrome(
             invalid = invalid,
@@ -438,7 +645,9 @@ fun PMTextField(
                         capitalization = KeyboardCapitalization.None,
                         autocorrect = false,
                         style = Theme.text(if (number == PMTextField.Number.large) 18 else 16, FontWeight.Bold).copy(fontFeatureSettings = "tnum"),
+                        imeAction = if (onSubmit != null) ImeAction.Done else ImeAction.Default,
                         focusRequester = requester,
+                        onSubmit = onSubmit,
                     )
                     if (suffix != null) {
                         Spacer(Modifier.width(6.dp))
@@ -454,7 +663,9 @@ fun PMTextField(
                     autocorrect = !plainKeyboard,
                     secure = secure,
                     lines = if (multiline && !secure) lines else 1..1,
+                    imeAction = if (onSubmit != null && (!multiline || secure)) ImeAction.Done else ImeAction.Default,
                     focusRequester = requester,
+                    onSubmit = onSubmit,
                 )
             }
         }
@@ -475,27 +686,33 @@ fun MoneyField(
     caps: Boolean = false,
     /** The currency after the amount, when it isn't the business's saved one (setup's choice). */
     currency: String? = null,
+    /** The tile's mark (a Lucide name). */
+    icon: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val text = remember { mutableStateOf("") }
     val box = readsAmount(text, into = cents) { if (key != null) form?.clear(key) }
     FormField(
         label, key = key, hint = hint, form = form, optional = optional, caps = caps, required = required,
-        problem = if (box.unreadable) Money.unreadableMessage else null, modifier = modifier,
+        problem = if (box.unreadable) Money.unreadableMessage else null,
+        icon = icon, suffix = currency ?: Workspace.shared.currency, modifier = modifier,
     ) {
         val requester = remember { FocusRequester() }
         FieldChrome(
             invalid = box.unreadable || key?.let { form?.error(it) } != null,
             modifier = Modifier.pointerInput(Unit) { detectTapGestures { runCatching { requester.requestFocus() } } },
         ) {
-            Text("$", style = Theme.text(16, FontWeight.Bold), color = Theme.inkSoft)
+            Text("$", color = Theme.inkSoft)
             Spacer(Modifier.width(6.dp))
             PlainTextField(
                 text, "0.00", Modifier.weight(1f).semantics { contentDescription = label }.then(box.focus),
                 keyboard = KeyboardType.Decimal, autocorrect = false, focusRequester = requester,
             )
-            Spacer(Modifier.width(6.dp))
-            Text(currency ?: Workspace.shared.currency, style = Theme.captionFont, color = Theme.inkSoft)
+            // Alone (no tile around it), the currency stays after the amount.
+            if (!LocalFormTileActive.current) {
+                Spacer(Modifier.width(6.dp))
+                Text(currency ?: Workspace.shared.currency, style = Theme.captionFont, color = Theme.inkSoft)
+            }
         }
     }
 }
@@ -555,28 +772,20 @@ fun readsAmount(text: MutableState<String>, into: MutableState<Int?>, onEdit: ()
     })
 }
 
-/** A row with a label and a switch (the web's SwitchCard). */
+/**
+ * A row with a label and a switch: the web's `FormToggle` (FormKit.kt) — the whole tile is the
+ * switch, washed in its hue once on, with an optional mark.
+ */
 @Composable
 fun ToggleRow(
     title: String,
     subtitle: String? = null,
     isOn: MutableState<Boolean>,
+    icon: String? = null,
+    hue: Hue? = null,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    // The web's SwitchCard: a bordered row, the switch at the right.
-    PMSwitchStyle(
-        isOn = isOn,
-        modifier = modifier
-            .background(Theme.surface, shape)
-            .border(Theme.borderWidth, Theme.borderSoft, shape)
-            .padding(12.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong)
-            if (subtitle != null) Text(subtitle, style = Theme.text(14), color = Theme.inkSoft)
-        }
-    }
+    FormToggle(title, detail = subtitle, icon = icon, hue = hue, isOn = isOn, modifier = modifier)
 }
 
 /** iOS `ChoiceCards.Layout` and the tiles' option. */
@@ -588,9 +797,8 @@ object ChoiceCards {
 }
 
 /**
- * A choice among a few values drawn as cards, one under another (the modal's yes/no rows,
- * `.provider-modal-toggle`): radio cards, the chosen one on an aqua wash. Options are
- * (value, title, subtitle).
+ * A choice among a few values drawn as `FormChoice` cards (web `FormChoices`), the modal's yes/no
+ * rows: the cards on the form's grid. Options are (value, title, subtitle).
  */
 @Composable
 fun <Value> ChoiceCards(
@@ -598,34 +806,15 @@ fun <Value> ChoiceCards(
     selection: MutableState<Value>,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (value, title, subtitle) ->
-            val chosen = selection.value == value
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(if (chosen) Theme.wash(Theme.aqua, 18.0) else Theme.surface, shape)
-                    .border(Theme.borderWidth, if (chosen) Theme.aqua.copy(alpha = 0.7f) else Theme.borderSoft, shape)
-                    .selectable(selected = chosen, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.RadioButton) { selection.value = value }
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Glyph(if (chosen) "circle-dot" else "circle", 20.dp, tint = if (chosen) Theme.blue else Theme.inkSoft)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
-                    if (subtitle != null) Text(subtitle, style = Theme.text(13), color = Theme.inkSoft)
-                }
-            }
-        }
-    }
+    val optional = stateOf<Value?>({ selection.value }, { value -> if (value != null) selection.value = value })
+    OptionCards(
+        options = options.map { (value, title, subtitle) -> OptionCard(value, title = title, description = subtitle, icon = null, accent = Theme.aqua) },
+        selection = optional,
+        modifier = modifier,
+    )
 }
 
-/**
- * Tiles side by side (web `PetSexButton`, the kg/lb buttons): bordered, 48 tall, an optional
- * icon, the chosen one PAW Blue-edged on MIAW yellow at 24%.
- */
+/** Tiles side by side (web `PetSexButton`, the kg/lb buttons): `FormChoice` cards, each with its mark. */
 @JvmName("ChoiceCardsTiles")
 @Composable
 fun <Value> ChoiceCards(
@@ -633,31 +822,20 @@ fun <Value> ChoiceCards(
     selection: MutableState<Value>,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
         tiles.forEach { tile ->
-            val chosen = tile.value == selection.value
-            Row(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .background(if (chosen) Theme.wash(Theme.lime, 24.0) else Theme.surface, shape)
-                    .border(Theme.borderWidth, if (chosen) Theme.blue else Theme.borderSoft, shape)
-                    .selectable(selected = chosen, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.RadioButton) { selection.value = tile.value }
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CompositionLocalProvider(LocalContentColor provides Theme.inkStrong) {
-                    if (tile.icon != null) Glyph(tile.icon, 16.dp)
-                    FittedText(tile.title, Modifier.weight(1f, fill = false), style = Theme.text(14, FontWeight.SemiBold), minimumScaleFactor = 0.8f)
-                }
-            }
+            FormChoice(
+                title = tile.title,
+                icon = tile.icon,
+                selected = tile.value == selection.value,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                onSelect = { selection.value = tile.value },
+            )
         }
     }
 }
 
-/** A picker drawn as a field (a menu of the options). */
+/** A picker drawn as a field (a menu of the options): the tile with the arrow (`picks`). */
 @Composable
 fun <Value> MenuField(
     label: String,
@@ -667,28 +845,54 @@ fun <Value> MenuField(
     form: FormState? = null,
     optional: Boolean = false,
     required: Boolean = false,
+    /** The tile's mark (a Lucide name) and its hue. */
+    icon: String? = null,
+    hue: Hue? = null,
+    hint: String? = null,
+    /** A first row that empties the choice (its value and its words), shown while nothing is chosen. */
+    none: Pair<Value, String>? = null,
+    /** Rows shown but not choosable, each with why (the chosen one stays choosable). */
+    unavailable: Map<Value, String> = emptyMap(),
+    /** What the control itself says is wrong (said before the form's error). */
+    problem: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    FormField(label, key = key, form = form, optional = optional, required = required, modifier = modifier) {
+    fun pick(value: Value) {
+        selection.value = value
+        if (key != null) form?.clear(key)
+    }
+    FormField(label, key = key, hint = hint, form = form, optional = optional, required = required, problem = problem, icon = icon, hue = hue, picks = true, modifier = modifier) {
+        val expanded = remember { mutableStateOf(false) }
+        OpensOnTileTap { expanded.value = true }
+        val inTile = LocalFormTileActive.current
         AppMenu(
             label = {
-                FieldChrome(invalid = key?.let { form?.error(it) } != null) {
+                FieldChrome(invalid = problem != null || key?.let { form?.error(it) } != null) {
+                    val chosen = options.firstOrNull { it.first == selection.value }?.second
                     Text(
-                        options.firstOrNull { it.first == selection.value }?.second ?: L("Choose"),
-                        style = Theme.text(14),
-                        color = Theme.inkStrong,
+                        chosen ?: none?.second ?: L("Choose"),
+                        color = if (chosen == null) Theme.inkSoft else Theme.inkStrong,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Glyph("chevron-down", 16.dp, tint = Theme.inkSoft)
+                    // Alone (no tile around it), the arrow is the box's own.
+                    if (!inTile) Glyph("chevron-down", 16.dp, tint = Theme.inkSoft)
                 }
             },
             modifier = Modifier.fillMaxWidth(),
+            expanded = expanded,
         ) {
+            if (none != null) {
+                item(none.second) { pick(none.first) }
+                divider()
+            }
             options.forEach { (value, title) ->
-                item(title) {
-                    selection.value = value
-                    if (key != null) form?.clear(key)
+                val reason = unavailable[value].nonEmpty
+                if (reason != null && value != selection.value) {
+                    item(title, enabled = false, subtitle = reason) {}
+                } else {
+                    item(title) { pick(value) }
                 }
             }
         }

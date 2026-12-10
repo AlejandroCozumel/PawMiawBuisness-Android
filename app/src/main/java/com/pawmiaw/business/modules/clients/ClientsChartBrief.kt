@@ -113,7 +113,9 @@ private class ClientsBriefModel(language: String) {
 
     val status: String get() = brief?.status ?: ""
     val off: Boolean get() = status == "disabled" || status == "off"
-    val paused: Boolean get() = status == "queued" && brief?.errorCode == "daily_limit"
+    // Waiting for room: today's limit, or the Free plan (no Olfato summary: `plan_required`).
+    val paused: Boolean get() = status == "queued" && (brief?.errorCode == "daily_limit" || brief?.errorCode == "plan_required")
+    val planRequired: Boolean get() = status == "queued" && brief?.errorCode == "plan_required"
     val held: Boolean get() = status == "queued" && brief?.errorCode == "visit_open"
     val empty: Boolean get() = status == "empty"
     val queuedOrRunning: Boolean get() = status == "queued" || status == "running"
@@ -739,6 +741,7 @@ private fun briefStatusMessage(m: ClientsBriefModel, reading: Boolean): String? 
     if (m.loadFailed) return L("We could not load the summary. Try again.")
     val brief = m.brief ?: return null
     if (m.empty) return L("Nothing to summarize yet.")
+    if (m.planRequired) return L("Olfato's summary comes with a paid plan.")
     if (m.paused) return L("Today’s limit of Olfato AI summaries has been reached. This one will be written automatically once there is room again.")
     if (m.failed && reading) return ClientsBriefWords.failureToRead(brief.errorCode)
     if (m.failed) return ClientsBriefWords.failure(brief.errorCode, time = if (m.retryLater) DateText.time(brief.retryAt) else null)
@@ -1407,22 +1410,26 @@ private fun ClientsBriefSourceSheet(
             }
         }
         if (source.kind == "document") {
-            NoticeCard(tone = NoticeCard.Tone.warning, title = L("Document text is automatically extracted and unverified. Check the original before using doses or lab values."))
+            FormNotice(tone = FormNotice.Tone.warn, message = L("Document text is automatically extracted and unverified. Check the original before using doses or lab values."))
         }
         val lead = ClientsBriefFields.lead(source.data)
         if (lead != null) SelectionContainer { Text(lead, style = Theme.bodyFont, color = Theme.inkStrong) }
         if (fields.isEmpty() && lead == null) {
             Text(L("This source has no more details."), style = Theme.text(14), color = Theme.inkSoft)
         }
-        ClientsGrid(items = fields, minimum = 150.dp, spacing = 8.dp) { _, row ->
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(row.label.uppercase(), style = brandText(10.9, FontWeight.ExtraBold).tracking(1.1), color = Theme.inkSoft)
-                    if (row.staffOnly) Chip(text = L("Staff only@brief"), tone = Chip.Tone.warn, icon = "lock")
+        // What the source says; a staff-only field carries its chip (web `data-internal`).
+        FormFacts(
+            fields.map { row ->
+                if (row.staffOnly) FormFact(row.label, icon = "lock", hue = Hue.peach) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Chip(text = L("Staff only@brief"), tone = Chip.Tone.warn, icon = "lock")
+                        SelectionContainer { Text(row.value, style = Theme.text(14)) }
+                    }
                 }
-                Text(row.value, style = Theme.text(14), color = Theme.inkStrong)
-            }
-        }
+                else FormFact(row.label, value = row.value)
+            },
+            minimum = 150.dp,
+        )
         val attachment = source.attachmentId
         if (attachment != null || !reading) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (attachment != null) {

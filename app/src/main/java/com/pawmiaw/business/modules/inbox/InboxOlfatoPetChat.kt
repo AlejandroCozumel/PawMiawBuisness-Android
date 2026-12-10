@@ -145,7 +145,7 @@ fun OlfatoPetChatScreen(petId: String, modifier: Modifier = Modifier) {
             if (gate != InboxOlfatoGate.ready && list.ready && list.chats.isEmpty()) {
                 // Nothing to read and nothing can be asked: why, as the whole page.
                 providerPage(askTitle, modifier = modifier) {
-                    InboxOlfatoGatePage(gate = gate, canEditWorkspace = canEditWorkspace, retry = null)
+                    InboxOlfatoGatePage(gate = gate, canEditWorkspace = canEditWorkspace, retry = null, freePlan = viewer.panel?.chat?.freePlan)
                 }
             } else if (!lookedUp) {
                 providerPage(askTitle, modifier = modifier) {

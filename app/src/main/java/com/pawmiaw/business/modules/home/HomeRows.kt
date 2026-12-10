@@ -1014,14 +1014,19 @@ private fun HomeAcknowledgeSheet(arrival: HomeArrival, petName: String) {
         },
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        PMTextField(
-            L("A line for them (optional)"),
-            text = reply,
-            key = "reply",
-            form = form,
-            prompt = LF("e.g. Come in through the emergency door; keep %@ warm.", petName),
-            multiline = true,
-        )
+        FormFlow {
+            FormBlock(question = FormQuestion.contact, title = L("A line for them (optional)"), systemImage = "message-circle") {
+                PMTextField(
+                    L("A line for them (optional)"),
+                    text = reply,
+                    key = "reply",
+                    form = form,
+                    prompt = LF("e.g. Come in through the emergency door; keep %@ warm.", petName),
+                    multiline = true,
+                    icon = "message-circle",
+                )
+            }
+        }
     }
 }
 

@@ -627,7 +627,8 @@ object PlacesLocationRules {
         if (error is APIError) {
             when (error.code) {
                 "location_plan_required" ->
-                    return if (requiredPlan == "pro") L("Another location needs the Business plan.") else L("Add an extra location to your plan in Subscription.")
+                    return if (Workspace.shared.current?.plan == "free") L("The Free plan has one location. Move to Business to add another.")
+                    else if (requiredPlan == "pro") L("Another location needs the Business plan.") else L("Add an extra location to your plan in Subscription.")
                 "location_limit_reached" ->
                     return if (talkToSales) LF("Your plan holds %d active locations. For more, talk to us about Enterprise.", limit ?: 1)
                     else LF("Your plan holds %d active locations. Add an extra location in Subscription.", limit ?: 1)

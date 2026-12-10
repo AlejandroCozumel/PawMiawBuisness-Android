@@ -306,86 +306,82 @@ fun HomeProgramRequestSheet(request: StaysRequest, modifier: Modifier = Modifier
         onPrimary = if (canAnswer) ({ submit() }) else null,
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.large)),
     ) {
-        StatusChip(text = status.first, state = status.second)
-        ModalSection(title = L("What they asked for")) {
-            FactRow(label = L("Start"), value = StaysWords.requestRange(request.kind, request.startDay, request.endDay))
-            if (request.familyAcceptedAt != null) {
-                Text(L("The family accepted these dates you proposed."), style = Theme.text(12, FontWeight.SemiBold), color = Theme.blueText)
-            }
-            FactRow(label = L("Family"), value = request.clientName ?: L("A family"))
-            request.clientPhone.nonEmpty?.let { PhoneLink(phone = it) }
-            request.program.nonEmpty?.let { FactRow(label = L("What they are looking for"), value = it) }
-            request.location?.name?.let { FactRow(label = L("Location"), value = it) }
-            request.notes.nonEmpty?.let { StaysNoteBlock(label = L("Notes"), text = "“$it”") }
-        }
-        // The outcome so far.
-        when (request.status) {
-            "proposed" -> {
-                val start = request.proposedStartDay ?: request.startDay
-                NoticeCard(
-                    tone = NoticeCard.Tone.info,
-                    title = LF("You proposed %@", StaysWords.requestRange(request.kind, start, request.proposedEndDay ?: start)),
-                    message = (request.providerMessage.nonEmpty?.let { "“$it” " } ?: "") + L("Waiting for the family to accept or cancel."),
-                )
-            }
-            "declined" -> NoticeCard(tone = NoticeCard.Tone.problem, title = L("Declined"), message = request.providerMessage?.let { "“$it”" })
-            "cancelled" -> NoticeCard(tone = NoticeCard.Tone.info, title = L("The family cancelled this request"))
-            "confirmed" -> {
-                val ids = request.appointmentIds ?: emptyList()
-                NoticeCard(
-                    tone = NoticeCard.Tone.success, title = L("Confirmed"),
-                    message = if (ids.isEmpty()) null else LP(ids.size, "%d visit booked.", "%d visits booked."),
-                )
-            }
-            else -> {}
-        }
-        if (canAnswer) {
-            // The web's answer panel: the three answers as one switch (the online bookings' too), on a pale blue card.
-            val shape = RoundedCornerShape(Theme.cardRadius)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Theme.wash(Theme.blue, 5.0), shape)
-                    .border(Theme.borderWidth, Theme.borderSoft, shape)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Segmented(options = answerOptions, selection = mode, label = L("Answer"))
-                when (mode.value) {
-                    HomeAnswerMode.confirm -> {
-                        MenuField(label = L("Service"), options = serviceOptions, selection = serviceBinding)
-                        MenuField(label = L("Who goes"), options = memberOptions, selection = memberId)
-                        DayField(label = L("First session"), day = firstDay, min = StaysDay.today(), key = "firstDay", form = form)
-                        TimeField(label = L("Time"), value = time)
-                        MenuField(label = L("Weekly sessions"), options = sessionOptions, selection = sessions)
-                        MenuField(label = L("Length of each visit"), options = lengthOptions, selection = duration)
-                        PMTextField(L("A line for the family (optional)"), text = message)
-                        Text(totalLine, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
+        FormFlow {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatusChip(text = status.first, state = status.second)
+                FormBlock(question = FormQuestion.what, title = L("What they asked for")) {
+                    FormFacts(listOf(
+                        FormFact(L("Start"), value = StaysWords.requestRange(request.kind, request.startDay, request.endDay), icon = "calendar-days", hue = Hue.butter),
+                        FormFact(L("Family"), value = request.clientName ?: L("A family"), icon = "user-round", hue = Hue.sky),
+                        FormFact(L("What they are looking for"), value = request.program.nonEmpty, icon = "clipboard-list"),
+                        FormFact(L("Location"), value = request.location?.name, icon = "map-pin", hue = Hue.mint),
+                    ))
+                    if (request.familyAcceptedAt != null) {
+                        Text(L("The family accepted these dates you proposed."), style = Theme.text(12, FontWeight.SemiBold), color = Theme.blueText)
                     }
-                    HomeAnswerMode.propose -> {
-                        DayField(label = L("Start"), day = startDay, min = StaysDay.today(), key = "dates", form = form)
-                        PMTextField(
-                            L("A line for the family (optional)"), text = message,
-                            prompt = L("e.g. We are full that weekend, the next one is free."), multiline = true,
+                    request.clientPhone.nonEmpty?.let { PhoneLink(phone = it) }
+                    request.notes.nonEmpty?.let { FormNotice(title = L("Notes"), message = "“$it”", icon = "notebook-pen") }
+                }
+                // The outcome so far.
+                when (request.status) {
+                    "proposed" -> {
+                        val start = request.proposedStartDay ?: request.startDay
+                        FormNotice(
+                            tone = FormNotice.Tone.info,
+                            title = LF("You proposed %@", StaysWords.requestRange(request.kind, start, request.proposedEndDay ?: start)),
+                            message = (request.providerMessage.nonEmpty?.let { "“$it” " } ?: "") + L("Waiting for the family to accept or cancel."),
                         )
                     }
-                    HomeAnswerMode.decline -> {
-                        FlowLayout(spacing = 6.dp) {
-                            for (quick in listOf("We are full on those dates.", "We can’t take this pet.", "We don’t offer that at the moment.")) {
-                                key(quick) {
-                                    FilterChip(title = L(quick), isSelected = reason.value == L(quick)) {
-                                        reason.value = L(quick)
-                                        form.clear("reason")
-                                    }
-                                }
-                            }
-                        }
-                        PMTextField(L("Why (the family reads this)"), text = reason, key = "reason", form = form, multiline = true)
+                    "declined" -> FormNotice(tone = FormNotice.Tone.danger, title = L("Declined"), message = request.providerMessage?.let { "“$it”" })
+                    "cancelled" -> FormNotice(tone = FormNotice.Tone.info, title = L("The family cancelled this request"))
+                    "confirmed" -> {
+                        val ids = request.appointmentIds ?: emptyList()
+                        FormNotice(
+                            tone = FormNotice.Tone.good, title = L("Confirmed"),
+                            message = if (ids.isEmpty()) null else LP(ids.size, "%d visit booked.", "%d visits booked."),
+                        )
                     }
+                    else -> {}
                 }
             }
-        } else if (request.status == "pending") {
-            Text(L("Someone with access to book this can answer it."), style = Theme.smallFont, color = Theme.inkSoft)
+            if (canAnswer) {
+                // The web's answer panel: the three answers as one switch (the online bookings' too).
+                FormBlock(question = FormQuestion.save, title = L("Answer")) {
+                    Segmented(options = answerOptions, selection = mode, label = L("Answer"))
+                    when (mode.value) {
+                        HomeAnswerMode.confirm -> {
+                            FormGrid {
+                                MenuField(label = L("Service"), options = serviceOptions, selection = serviceBinding, icon = "clipboard-list")
+                                MenuField(label = L("Who goes"), options = memberOptions, selection = memberId, icon = "user-round-check")
+                                DayField(label = L("First session"), day = firstDay, min = StaysDay.today(), key = "firstDay", form = form, icon = "calendar-days")
+                                TimeField(label = L("Time"), value = time, icon = "clock-3")
+                                MenuField(label = L("Weekly sessions"), options = sessionOptions, selection = sessions, icon = "hash")
+                                MenuField(label = L("Length of each visit"), options = lengthOptions, selection = duration, icon = "hourglass")
+                            }
+                            PMTextField(L("A line for the family (optional)"), text = message, icon = "message-circle")
+                            Text(totalLine, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
+                        }
+                        HomeAnswerMode.propose -> {
+                            DayField(label = L("Start"), day = startDay, min = StaysDay.today(), key = "dates", form = form, icon = "calendar-days")
+                            PMTextField(
+                                L("A line for the family (optional)"), text = message,
+                                prompt = L("e.g. We are full that weekend, the next one is free."), multiline = true, icon = "message-circle",
+                            )
+                        }
+                        HomeAnswerMode.decline -> {
+                            val quick = listOf(L("We are full on those dates."), L("We can’t take this pet."), L("We don’t offer that at the moment."))
+                            FormChoices(
+                                options = quick.map { OptionCard(it, title = it, icon = null, hue = Hue.periwinkle) },
+                                selection = stateOf<String?>({ if (quick.contains(reason.value)) reason.value else null }, { picked -> if (picked != null) { reason.value = picked; form.clear("reason") } }),
+                                stacked = true,
+                            )
+                            PMTextField(L("Why (the family reads this)"), text = reason, key = "reason", form = form, multiline = true, icon = "notebook-pen")
+                        }
+                    }
+                }
+            } else if (request.status == "pending") {
+                Text(L("Someone with access to book this can answer it."), style = Theme.smallFont, color = Theme.inkSoft)
+            }
         }
     }
 }

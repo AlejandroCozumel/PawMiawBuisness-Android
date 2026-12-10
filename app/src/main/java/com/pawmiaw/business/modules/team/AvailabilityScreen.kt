@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -660,16 +661,13 @@ private fun BookingRules(
                 selection = stateOf({ rules.duration }, { v -> set { it.copy(duration = v) } }),
             )
             Text(L("New visits start at this length; each one can still be changed."), style = Theme.text(14), color = Theme.inkSoft)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(L("Time between visits"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                Text(L("Kept free after each visit to clean up. Double bookings and free times online count it."), style = Theme.text(14), color = Theme.inkSoft)
-                FlowLayout(spacing = 6.dp) {
-                    TeamHours.bufferOptions.forEach { minutes ->
-                        FilterChip(title = if (minutes == 0) L("None") else TeamHours.duration(minutes), isSelected = rules.buffer == minutes) {
-                            set { it.copy(buffer = minutes) }
-                        }
-                    }
-                }
+            FormField(label = L("Time between visits"), hint = L("Kept free after each visit to clean up. Double bookings and free times online count it.")) {
+                val buffer: MutableState<Int> = stateOf({ rules.buffer }, { v -> set { it.copy(buffer = v) } })
+                FormChoices(
+                    options = TeamHours.bufferOptions.map { OptionCard(it, title = if (it == 0) L("None") else TeamHours.duration(it), icon = null, hue = Hue.butter) },
+                    selection = buffer,
+                    minimum = 96.dp,
+                )
             }
             ToggleRow(
                 title = L("Families can ask for visits online"),

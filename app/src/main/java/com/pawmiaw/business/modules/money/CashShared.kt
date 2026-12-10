@@ -397,13 +397,14 @@ fun CashRegisterGate(device: CashDeviceRegister, wantsCash: Boolean, giving: Boo
     val session = device.session
     if (device.stale && session != null) {
         val canRun = cashCanRunShift(workspace)
-        NoticeCard(
-            tone = NoticeCard.Tone.warning,
+        FormNotice(
+            tone = FormNotice.Tone.warn,
             title = LF("%@ from %@ is still open — count it and close it.", register.name, CashDay.`when`(session.openedAt, zone = session.zone)),
             message = LF("Opened by %@. Today’s cash belongs in today’s shift.", session.openedByName ?: "—"),
-            actionTitle = if (canRun) L("Count and close") else null,
             modifier = modifier,
-            action = if (canRun) ({ closing = true }) else null,
+            action = if (canRun) ({
+                PMButton(L("Count and close"), variant = ButtonVariant.outline, size = ButtonSize.small) { closing = true }
+            }) else null,
         )
         if (closing) {
             AppSheet(onDismissRequest = { closing = false }) {
@@ -437,9 +438,9 @@ fun CashRegisterGate(device: CashDeviceRegister, wantsCash: Boolean, giving: Boo
                 seed += 1
             }
         } else {
-            NoticeCard(
-                tone = NoticeCard.Tone.info,
-                title = if (giving) {
+            FormNotice(
+                tone = FormNotice.Tone.info,
+                message = if (giving) {
                     L("Cash back comes out of an open register, and it’s closed. Someone who sells or takes payments can open it — card and transfer work now.")
                 } else {
                     L("Cash goes into an open register, and it’s closed. Someone who sells or takes payments can open it — card and transfer work now.")
@@ -592,23 +593,32 @@ fun CashTendersView(state: CashTenders, registerOpen: Boolean, modifier: Modifie
                             }
                         }
                     }
-                    key("$id-${tender.method}-amount") {
-                        MoneyField(
-                            label = L("Amount"),
-                            cents = stateOf({ state.tenders.firstOrNull { it.id == id }?.amount }, { value -> state.update(id) { it.apply { amount = value } } }),
-                            caps = true,
-                        )
-                    }
-                    when (tender.method) {
-                        "credit" -> Text(LF("From their deposits: %@ available.", cashMoney(state.credit, state.currency)), style = Theme.text(14), color = Theme.inkSoft)
-                        "cash" -> {
-                            key("$id-tendered-${tender.revision}") {
+                    FormGrid {
+                        key("$id-${tender.method}-amount") {
+                            MoneyField(
+                                label = L("Amount"),
+                                cents = stateOf({ state.tenders.firstOrNull { it.id == id }?.amount }, { value -> state.update(id) { it.apply { amount = value } } }),
+                            )
+                        }
+                        when (tender.method) {
+                            "credit" -> FormNotice(message = LF("From their deposits: %@ available.", cashMoney(state.credit, state.currency)))
+                            "cash" -> key("$id-tendered-${tender.revision}") {
                                 MoneyField(
                                     label = L("Handed over"),
                                     cents = stateOf({ state.tenders.firstOrNull { it.id == id }?.tendered }, { value -> state.update(id) { it.apply { tendered = value } } }),
-                                    caps = true,
+                                    icon = "banknote",
                                 )
                             }
+                            else -> PMTextField(
+                                L("Terminal reference"),
+                                text = stateOf({ state.tenders.firstOrNull { it.id == id }?.reference ?: "" }, { value -> state.update(id) { it.apply { reference = value } } }),
+                                prompt = L("Optional"),
+                                icon = "hash",
+                            )
+                        }
+                    }
+                    if (tender.method == "cash") {
+                        run {
                             val quick = CashTenders.quickCash(tender.amount ?: 0)
                             if (quick.isNotEmpty()) {
                                 FlowLayout(spacing = 8.dp) {
@@ -628,14 +638,6 @@ fun CashTendersView(state: CashTenders, registerOpen: Boolean, modifier: Modifie
                                 }
                             }
                         }
-                        else -> {
-                            PMTextField(
-                                L("Terminal reference"),
-                                text = stateOf({ state.tenders.firstOrNull { it.id == id }?.reference ?: "" }, { value -> state.update(id) { it.apply { reference = value } } }),
-                                prompt = L("Optional"),
-                                caps = true,
-                            )
-                        }
                     }
                 }
             }
@@ -643,8 +645,7 @@ fun CashTendersView(state: CashTenders, registerOpen: Boolean, modifier: Modifie
         if (state.remaining > 0) {
             PMButton(LF("Add another payment (%@ left)", cashMoney(state.remaining, state.currency)), systemImage = "plus", variant = ButtonVariant.outline, fullWidth = true) { state.add() }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(L("Summary"), style = brandHeading(16.8), color = Theme.inkStrong)
+        FormBlock(question = FormQuestion.price, title = L("Summary"), systemImage = "receipt-text") {
             Column(
                 Modifier.fillMaxWidth().background(Theme.surfaceMuted, box).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -662,7 +663,7 @@ fun CashTendersView(state: CashTenders, registerOpen: Boolean, modifier: Modifie
                 }
             }
             state.problem(registerOpen)?.let { problem ->
-                Text(problem, style = Theme.text(14, FontWeight.SemiBold), color = Theme.destructive)
+                FormNotice(tone = FormNotice.Tone.danger, message = problem)
             }
         }
     }
@@ -742,12 +743,34 @@ fun CashPrescriptionPicker(
         if (chosen != null && list != null && items.none { it.prescriptionItemId == chosen }) selection.value = null
     }
 
-    val chosenTitle: String = when {
-        !loaded -> L("Loading prescriptions…")
-        selection.value == null -> L("Choose the prescription")
-        else -> items.firstOrNull { it.prescriptionItemId == selection.value }
-            ?.let { item -> listOfNotNull(item.folio.nonEmpty, item.medicineName.nonEmpty).joinToString(" · ") }
-            ?: L("The prescription it was dispensed against")
+    // A pack sold against a line written for what it holds counts its size.
+    fun needs(item: CashDispensable): Int = quantity * maxOf(1, item.unitsPerSale ?: 1)
+    // Each line that can still fill it; a bill line keeps the one it was dispensed against.
+    val linkedElsewhere = selection.value?.let { chosen -> items.none { it.prescriptionItemId == chosen } } ?: false
+    val menuOptions: List<Pair<String?, String>> =
+        (if (linkedElsewhere) listOf(selection.value to L("The prescription it was dispensed against")) else emptyList()) +
+            items.map { item ->
+                item.prescriptionItemId to listOfNotNull(item.folio.nonEmpty, item.medicineName.nonEmpty, item.remaining?.let { LF("%d left", it) }.nonEmpty, item.prescriberName.nonEmpty).joinToString(" · ")
+            }
+    // Lines that can't cover this sale, and why.
+    val short: Map<String?, String> = items.mapNotNull { item ->
+        val left = item.remaining ?: return@mapNotNull null
+        if (needs(item) > left) item.prescriptionItemId to LF("Only %d left on this prescription.", left) else null
+    }.toMap()
+    val chosen = items.firstOrNull { it.prescriptionItemId == selection.value }
+    // The chosen line can't cover this sale.
+    val overLimit: String? = chosen?.let { item ->
+        val left = item.remaining ?: return@let null
+        if (needs(item) <= left) return@let null
+        val perSale = maxOf(1, item.unitsPerSale ?: 1)
+        if (perSale > 1) LF("Only %d left on this prescription, and each one sold counts %d.", left, perSale) else LF("Only %d left on this prescription.", left)
+    }
+    // A pack's count, or how long the prescription lasts.
+    val note: String? = if (chosen == null || overLimit != null) null else {
+        val perSale = maxOf(1, chosen.unitsPerSale ?: 1)
+        val left = chosen.remaining
+        if (perSale > 1 && left != null) LF("Each one sold counts %d of the %d left.", perSale, left)
+        else chosen.validUntil?.let { LF("Valid until %@", CashDay.long(it.take(10))) }
     }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -756,52 +779,19 @@ fun CashPrescriptionPicker(
         } else if (loaded && items.isEmpty() && selection.value == null) {
             PrescriptionWarning(L("No valid prescription for this pet — a vet prescribes it first."))
         } else {
-            AppMenu(label = {
-                // Web: a small NativeSelect (40, radius 16, grey edge, chevron at the right).
-                val shape = RoundedCornerShape(Theme.fieldRadius)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                        .background(Theme.inputFill, shape)
-                        .border(Theme.borderWidth, Theme.borderSoft, shape)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        chosenTitle,
-                        modifier = Modifier.weight(1f),
-                        style = Theme.text(14),
-                        color = if (selection.value == null) Theme.inkSoft else Theme.inkStrong,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Glyph("chevron-down", 16.dp, tint = Theme.inkSoft)
-                }
-            }) {
-                item(L("Choose the prescription")) { selection.value = null }
-                for (item in items) {
-                    val title = listOfNotNull(item.folio.nonEmpty, item.medicineName.nonEmpty, item.remaining?.let { LF("%d left", it) }.nonEmpty, item.prescriberName.nonEmpty).joinToString(" · ")
-                    item(title) { selection.value = item.prescriptionItemId }
-                }
-            }
-            val chosen = items.firstOrNull { it.prescriptionItemId == selection.value }
-            if (chosen != null) {
-                // A pack sold against a line written for what it holds counts its size.
-                val perSale = maxOf(1, chosen.unitsPerSale ?: 1)
-                val left = chosen.remaining
-                val valid = chosen.validUntil
-                if (left != null && quantity * perSale > left) {
-                    Text(
-                        if (perSale > 1) LF("Only %d left on this prescription, and each one sold counts %d.", left, perSale) else LF("Only %d left on this prescription.", left),
-                        style = Theme.text(12, FontWeight.SemiBold),
-                        color = Theme.destructive,
-                    )
-                } else if (perSale > 1 && left != null) {
-                    Text(LF("Each one sold counts %d of the %d left.", perSale, left), style = Theme.text(12), color = Theme.inkSoft)
-                } else if (valid != null) {
-                    Text(LF("Valid until %@", CashDay.long(valid.take(10))), style = Theme.text(12), color = Theme.inkSoft)
-                }
+            // One of the pet's prescriptions that can still fill it (web `PrescriptionPicker`); one
+            // that can't cover this sale is shown with why, and the one already chosen stays.
+            Disabled(!loaded) {
+                MenuField(
+                    label = L("Prescription"),
+                    options = menuOptions,
+                    selection = selection,
+                    icon = "file-text",
+                    hint = note,
+                    none = null to (if (loaded) L("Choose the prescription") else L("Loading prescriptions…")),
+                    unavailable = short,
+                    problem = overLimit,
+                )
             }
         }
     }

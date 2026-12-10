@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -173,11 +174,14 @@ fun PlacesLocationSheet(
                         form.check(listOf("timezone" to L("Choose a valid time zone.")))
                         return@launch
                     }
-                    // Past the plan's locations: close and show what to do, in the page's own words.
+                    // Past the plan's locations: close and show the plan's sheet, in the page's own words (PlanLimitSheet.kt).
                     if (e.code == "location_plan_required" || e.code == "location_limit_reached") {
-                        Toast.error(PlacesLocationRules.errorText(e))
+                        val words = PlacesLocationRules.errorText(e, limit = e.body["limit"].int, talkToSales = e.body["talkToSales"].bool ?: false, requiredPlan = e.body["requiredPlan"].string)
                         dismiss()
-                        onPlanRequired()
+                        if (!PlanLimitCenter.show(e, detail = words)) {
+                            Toast.error(words)
+                            onPlanRequired()
+                        }
                         return@launch
                     }
                 }
@@ -192,40 +196,43 @@ fun PlacesLocationSheet(
 
     @Composable
     fun place() {
-        PMTextField(
-            L("Name"), text = stateOf({ draft.name }, { draft = draft.copy(name = it) }), key = "name", form = form,
-            prompt = L("e.g. Downtown, North branch"), capitalization = KeyboardCapitalization.Words, required = true,
-        )
-        PMTextField(
-            L("Address"), text = stateOf({ draft.address }, { draft = draft.copy(address = it) }), key = "address", form = form,
-            prompt = L("Street and number, neighbourhood, city"), hint = L("Families see it on their visit, their stay and their receipt."),
-        )
-        PMTextField(L("Phone or WhatsApp"), text = stateOf({ draft.phone }, { draft = draft.copy(phone = it) }), key = "phone", form = form, keyboard = KeyboardType.Phone)
-        PMTextField(L("Email"), text = stateOf({ draft.email }, { draft = draft.copy(email = it) }), key = "email", form = form, keyboard = KeyboardType.Email)
-
-        Disabled(saving) {
-            PhotoField(
-                label = L("Photo"),
-                hint = L("The building or the entrance: families see it when they choose where to book."),
-                currentURL = location?.photoUrl,
-                draft = photo,
-                addTitle = L("Add a photo"),
-                changeTitle = L("Change photo"),
-                removedNote = L("The photo is removed when you save."),
-            )
+        FormBlock(question = FormQuestion.where, title = L("The place")) {
+            FormGrid {
+                PMTextField(
+                    L("Name"), text = stateOf({ draft.name }, { draft = draft.copy(name = it) }), key = "name", form = form,
+                    prompt = L("e.g. Downtown, North branch"), capitalization = KeyboardCapitalization.Words, required = true, icon = "tag",
+                )
+                PMTextField(
+                    L("Address"), text = stateOf({ draft.address }, { draft = draft.copy(address = it) }), key = "address", form = form,
+                    prompt = L("Street and number, neighbourhood, city"), hint = L("Families see it on their visit, their stay and their receipt."), icon = "map-pin",
+                )
+                PhoneField(L("Phone or WhatsApp"), phone = stateOf({ draft.phone }, { draft = draft.copy(phone = it) }), key = "phone", form = form)
+                PMTextField(L("Email"), text = stateOf({ draft.email }, { draft = draft.copy(email = it) }), key = "email", form = form, keyboard = KeyboardType.Email, icon = "mail")
+            }
+            Disabled(saving) {
+                PhotoField(
+                    label = L("Photo"),
+                    hint = L("The building or the entrance: families see it when they choose where to book."),
+                    currentURL = location?.photoUrl,
+                    draft = photo,
+                    addTitle = L("Add a photo"),
+                    changeTitle = L("Change photo"),
+                    removedNote = L("The photo is removed when you save."),
+                )
+            }
         }
 
         if (several) {
-            ModalSection(
+            FormBlock(
+                question = FormQuestion.settings,
                 title = L("Its receipts"),
-                subtitle = L("Optional. Leave them empty and this sede’s receipts carry the business’s name and logo. The legal details are always the business’s."),
+                hint = L("Optional. Leave them empty and this sede’s receipts carry the business’s name and logo. The legal details are always the business’s."),
                 systemImage = "receipt-text",
-                tint = Theme.borderSoft,
             ) {
                 PMTextField(
                     L("Name on receipts"), text = stateOf({ draft.receiptName }, { draft = draft.copy(receiptName = it) }),
                     prompt = Workspace.shared.current?.name ?: L("The business’s name"),
-                    hint = L("When this sede goes by its own name, e.g. a second brand."),
+                    hint = L("When this sede goes by its own name, e.g. a second brand."), icon = "receipt-text",
                 )
                 Disabled(saving) {
                     PhotoField(
@@ -248,19 +255,30 @@ fun PlacesLocationSheet(
 
     @Composable
     fun clock() {
-        ModalSection(
+        FormBlock(
+            question = FormQuestion.`when`,
             title = L("Its clock"),
-            subtitle = L("“Today”, opening hours and the day’s totals at this location follow it."),
+            hint = L("“Today”, opening hours and the day’s totals at this location follow it."),
             systemImage = "earth",
-            tint = Theme.aqua,
         ) {
-            // The web's TimezonePicker under the section's line, its label read aloud only.
-            val error = form.error("timezone")
-            Column(Modifier.formScrollTarget("timezone", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The web's TimezonePicker as a field that opens the list.
+            val zoneName = L("Time zone")
+            val zoneLabel = PlacesTimeZones.label(draft.timezone)
+            FormField(label = zoneName, key = "timezone", form = form, icon = "earth", picks = true) {
+                OpensOnTileTap { if (!saving) choosingZone = true }
                 Disabled(saving) {
-                    PlacesTimeZoneButton(zone = draft.timezone, invalid = error != null) { choosingZone = true }
+                    FieldChrome(
+                        invalid = form.error("timezone") != null,
+                        modifier = Modifier
+                            .plainButton { choosingZone = true }
+                            .semantics {
+                                contentDescription = zoneName
+                                stateDescription = zoneLabel
+                            },
+                    ) {
+                        Text(zoneLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
                 }
-                if (error != null) Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
             }
             val old = location?.timezone
             if (zoneChanged && old != null) {
@@ -286,18 +304,18 @@ fun PlacesLocationSheet(
         }
 
         if (!editing) {
-            ModalSection(title = L("Hours and booking rules"), systemImage = "clock-3", tint = Theme.butter) {
+            FormBlock(
+                question = FormQuestion.`when`,
+                title = L("Hours and booking rules"),
+                hint = if (active.size > 1) L("It starts with a copy; change them afterwards in Availability.")
+                else LF("It starts with the hours and booking rules of %@; change them afterwards in Availability.", primary?.name ?: L("the main location")),
+                systemImage = "clock-3",
+            ) {
                 if (active.size > 1) {
-                    Text(L("It starts with a copy; change them afterwards in Availability."), style = Theme.text(14), color = Theme.inkSoft)
-                    ChoiceCards(
-                        options = active.map { Triple(it.id, LF("Same as %@", it.name), null as String?) },
-                        selection = stateOf({ draft.copyFrom }, { draft = draft.copy(copyFrom = it) }),
-                    )
-                } else {
-                    Text(
-                        LF("It starts with the hours and booking rules of %@; change them afterwards in Availability.", primary?.name ?: L("the main location")),
-                        style = Theme.text(14),
-                        color = Theme.inkSoft,
+                    val copyFrom: MutableState<String> = stateOf({ draft.copyFrom }, { draft = draft.copy(copyFrom = it) })
+                    FormChoices(
+                        options = active.map { OptionCard(it.id, title = LF("Same as %@", it.name), icon = "clock-3", hue = Hue.butter) },
+                        selection = copyFrom,
                     )
                 }
             }
@@ -319,13 +337,15 @@ fun PlacesLocationSheet(
         onPrimary = { primaryAction() },
         modifier = modifier,
     ) {
-        if (editing) {
-            place()
-            clock()
-        } else if (step == PlacesLocationStep.place) {
-            place()
-        } else {
-            clock()
+        FormFlow {
+            if (editing) {
+                place()
+                clock()
+            } else if (step == PlacesLocationStep.place) {
+                place()
+            } else {
+                clock()
+            }
         }
     }
 
@@ -352,33 +372,6 @@ private fun logoError(error: Throwable): String = when ((error as? APIError)?.co
 }
 
 // MARK: - Time zone
-
-/** The web's TimezonePicker trigger: a 48 field with the blue globe, the zone and a chevron. */
-@Composable
-fun PlacesTimeZoneButton(
-    zone: String,
-    invalid: Boolean = false,
-    modifier: Modifier = Modifier,
-    action: () -> Unit,
-) {
-    val label = PlacesTimeZones.label(zone)
-    val name = L("Time zone")
-    FieldChrome(
-        invalid = invalid,
-        modifier = modifier
-            .plainButton { action() }
-            .semantics {
-                contentDescription = name
-                stateDescription = label
-            },
-    ) {
-        Glyph("earth", 16.dp, tint = Theme.blue)
-        Spacer(Modifier.width(12.dp))
-        Text(label, style = Theme.text(14), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        Glyph("chevron-down", 16.dp, tint = Theme.inkSoft)
-    }
-}
 
 /**
  * Choose a time zone (web `TimezonePicker`): the zone in use, the suggestions (the main

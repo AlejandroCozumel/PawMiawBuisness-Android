@@ -429,13 +429,10 @@ fun Avatar(name: String?, imageURL: String? = null, size: Dp = 40.dp, tint: Colo
     }
 }
 
-/**
- * A pet's face (web `PetAvatar`): its photo, else the species' line icon in cocoa on the
- * warm pet-face circle, half the size. Same in dark.
- */
-@Composable
-fun PetAvatar(name: String?, species: String? = null, photoURL: String? = null, size: Dp = 40.dp, modifier: Modifier = Modifier) {
-    val glyph = when (species?.lowercase()) {
+/** iOS `PetAvatar.glyph(for:)`. */
+object PetAvatar {
+    /** The species' line icon (a paw when unknown). */
+    fun glyph(species: String?): String = when (species?.lowercase()) {
         "cat" -> "cat"
         "bird" -> "bird"
         "fish" -> "fish"
@@ -445,6 +442,15 @@ fun PetAvatar(name: String?, species: String? = null, photoURL: String? = null, 
         "dog" -> "dog"
         else -> "paw-print"
     }
+}
+
+/**
+ * A pet's face (web `PetAvatar`): its photo, else the species' line icon in cocoa on the
+ * warm pet-face circle, half the size. Same in dark.
+ */
+@Composable
+fun PetAvatar(name: String?, species: String? = null, photoURL: String? = null, size: Dp = 40.dp, modifier: Modifier = Modifier) {
+    val glyph = PetAvatar.glyph(species)
     Box(modifier.size(size).clip(CircleShape).background(Theme.petFace), contentAlignment = Alignment.Center) {
         Glyph(glyph, size * 0.5f, tint = Theme.petFaceInk)
         val url = APIConfig.assetURL(photoURL)

@@ -128,14 +128,6 @@ private fun EvenGrid(columns: Int, spacing: Dp, cells: List<@Composable () -> Un
     }
 }
 
-@Composable
-private fun AdaptiveGrid(minimum: Dp, spacing: Dp, cells: List<@Composable () -> Unit>) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = max(1, ((maxWidth + spacing) / (minimum + spacing)).toInt())
-        EvenGrid(columns, spacing, cells)
-    }
-}
-
 /** Swift `try?`. */
 private inline fun <T> attempt(block: () -> T): T? = try {
     block()
@@ -431,29 +423,15 @@ fun CashOpenShiftSheet(register: CashRegister, modifier: Modifier = Modifier, on
         MoneyField(
             label = L("Starting cash"), cents = amount, key = "amount", form = form,
             hint = suggested?.let { LF("The last close left %@ in the drawer. Count it and change it if it isn’t there.", cashMoney(it)) } ?: L("Count what is in the drawer now; the close is checked against it."),
-            caps = true,
         )
         val typed = amount.value
         if (suggested != null && typed != null && typed != suggested) {
-            // The web's mango box: the difference, then why (optional).
-            NoticeCard(tone = NoticeCard.Tone.warning, icon = "triangle-alert", content = {
-                Text(
-                    if (typed < suggested) LF("%@ less than the last close left.", cashMoney(suggested - typed)) else LF("%@ more than the last close left.", cashMoney(typed - suggested)),
-                    style = Theme.text(12, FontWeight.Bold), color = Theme.inkStrong,
-                )
-                Box(
-                    Modifier
-                        .padding(top = 4.dp)
-                        .fillMaxWidth()
-                        .height(36.dp)
-                        .background(Theme.surface, CapsuleShape)
-                        .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    PlainTextField(note, L("Why (optional): taken to the bank, change brought in…"), Modifier.fillMaxWidth(), style = Theme.text(14).copy(color = Theme.inkStrong))
-                }
-            })
+            // The web's mango notice: the difference, then why (optional).
+            FormNotice(
+                tone = FormNotice.Tone.warn,
+                message = if (typed < suggested) LF("%@ less than the last close left.", cashMoney(suggested - typed)) else LF("%@ more than the last close left.", cashMoney(typed - suggested)),
+            )
+            PMTextField(L("Note"), text = note, prompt = L("Why (optional): taken to the bank, change brought in…"), optional = true, icon = "notebook-pen")
         }
     }
 }
@@ -510,20 +488,14 @@ fun CashMoveSheet(session: CashSession, kind: String, modifier: Modifier = Modif
         onPrimary = { save() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        MoneyField(label = L("Amount"), cents = amount, key = "amount", form = form, caps = true)
-        PMTextField(L("Why (required)"), text = reason, key = "reason", form = form, prompt = if (out) L("Paid the water delivery") else L("Change from the bank"), caps = true)
+        FormGrid {
+            MoneyField(label = L("Amount"), cents = amount, key = "amount", form = form)
+            PMTextField(L("Why (required)"), text = reason, key = "reason", form = form, prompt = if (out) L("Paid the water delivery") else L("Change from the bank"), icon = "notebook-pen")
+        }
         // What the drawer should hold once this is recorded.
         val value = amount.value
         if (value != null && value > 0 && !(out && value > max(0, session.expectedCash))) {
-            Row(
-                Modifier.fillMaxWidth().background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius)).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(L("Cash expected after this"), style = Theme.text(14), color = Theme.inkSoft)
-                Spacer(Modifier.weight(1f))
-                Text(cashMoney(session.expectedCash + (if (out) -value else value)), style = Theme.heading(16).monospacedDigit(), color = Theme.inkStrong)
-            }
+            FormFacts(listOf(FormFact(L("Cash expected after this"), value = cashMoney(session.expectedCash + (if (out) -value else value)), icon = "wallet")))
         }
     }
 }
@@ -633,6 +605,7 @@ fun CashCloseShiftSheet(session: CashSession, modifier: Modifier = Modifier, onC
         onPrimary = { if (reviewing) submit() else review() },
         modifier = modifier,
     ) {
+        FormFlow {
         if (reviewing) {
             if (counted != null && difference != null) {
                 val threshold = session.alertThreshold ?: 0
@@ -661,46 +634,38 @@ fun CashCloseShiftSheet(session: CashSession, modifier: Modifier = Modifier, onC
                         )
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FieldLabel(L("This shift"), caps = true)
+                FormBlock(question = FormQuestion.`when`, title = L("This shift"), systemImage = "clock-3") {
                     CashShiftFigures(session = session, showExpected = false, showCash = true)
                     Text(cardLine(session, terminal.value), style = Theme.text(12), color = Theme.inkSoft)
                 }
-                // The web's checkbox row.
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .plainButton { keepAll = !keepAll }
-                        .semantics { selected = keepAll },
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Tick(on = keepAll, modifier = Modifier.padding(top = 1.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(L("Leave all of it in the drawer for the next shift"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                        Text(L("The next shift starts with it. Untick if some goes to the safe or the bank."), style = Theme.text(12), color = Theme.inkSoft)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ToggleRow(
+                        title = L("Leave all of it in the drawer for the next shift"),
+                        subtitle = L("The next shift starts with it. Turn it off if some goes to the safe or the bank."),
+                        isOn = stateOf({ keepAll }, { keepAll = it }),
+                        icon = "wallet",
+                    )
+                    AnimatedVisibility(visible = !keepAll, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(200))) {
+                        MoneyField(label = L("Left in the drawer"), cents = left, key = "left", form = form)
                     }
-                }
-                AnimatedVisibility(visible = !keepAll, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(200))) {
-                    MoneyField(label = L("Left in the drawer"), cents = left, key = "left", form = form, caps = true)
-                }
-                if (difference != 0) {
-                    CashReasonField(kind = CashReasonKind.cashDifference, text = note, key = "note", form = form, hint = LF("The count is off by %@: the owner sees why.", cashMoney(abs(difference))))
-                } else {
-                    PMTextField(L("Note"), text = note, key = "note", form = form, prompt = L("Anything that explains a difference"), multiline = true, caps = true)
-                }
-                if (threshold > 0 && abs(difference) > threshold) {
-                    Text(LF("The difference is over %@: say what happened. The owner is told.", cashMoney(threshold)), style = Theme.text(12, FontWeight.Bold), color = Theme.destructive)
+                    if (difference != 0) {
+                        CashReasonField(kind = CashReasonKind.cashDifference, text = note, key = "note", form = form, hint = LF("The count is off by %@: the owner sees why.", cashMoney(abs(difference))))
+                    } else {
+                        PMTextField(L("Note"), text = note, key = "note", form = form, prompt = L("Anything that explains a difference"), multiline = true, icon = "notebook-pen")
+                    }
+                    if (threshold > 0 && abs(difference) > threshold) {
+                        FormNotice(tone = FormNotice.Tone.danger, message = LF("The difference is over %@: say what happened. The owner is told.", cashMoney(threshold)))
+                    }
                 }
             }
         } else {
+          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (helper != null) {
-                FormField(label = L("Cash counted"), key = "counted", hint = L("From the bills and coins below."), form = form, caps = true) {
+                FormField(label = L("Cash counted"), key = "counted", hint = L("From the bills and coins below."), form = form, icon = "banknote") {
                     Text(cashMoney(helper.total), style = Theme.text(20, FontWeight.Bold).monospacedDigit(), color = Theme.inkStrong, modifier = Modifier.fillMaxWidth().fieldChrome())
                 }
             } else {
-                MoneyField(label = L("Cash counted"), cents = typed, key = "counted", form = form, hint = L("What the drawer should hold shows in the next step, after the count."), caps = true)
+                MoneyField(label = L("Cash counted"), cents = typed, key = "counted", form = form, hint = L("What the drawer should hold shows in the next step, after the count."), icon = "banknote")
             }
             if (pieces != null) {
                 CountHelper(
@@ -711,7 +676,9 @@ fun CashCloseShiftSheet(session: CashSession, modifier: Modifier = Modifier, onC
                 )
             }
             // The label says "(optional)" itself, as the web's does.
-            MoneyField(label = L("Card terminal total (optional)"), cents = terminal, hint = L("What the terminal’s own report says for this shift. It is noted with the close, never blocks it."), caps = true)
+            MoneyField(label = L("Card terminal total (optional)"), cents = terminal, hint = L("What the terminal’s own report says for this shift. It is noted with the close, never blocks it."), icon = "credit-card")
+          }
+        }
         }
     }
 }
@@ -728,7 +695,6 @@ private fun CountHelper(
     clear: () -> Unit,
 ) {
     val box = RoundedCornerShape(Theme.boxRadius)
-    val chip = RoundedCornerShape(Theme.chipRadius)
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(200), label = "helper chevron")
     Column(
         Modifier
@@ -758,36 +724,23 @@ private fun CountHelper(
                     listOf(true, false).forEach { bills ->
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text((if (bills) L("Banknotes") else L("Coins")).uppercase(), style = microCaps, color = Theme.inkSoft)
-                            AdaptiveGrid(minimum = 152.dp, spacing = 8.dp, cells = pieces.filter { it.isBill == bills }.map { piece ->
-                                @Composable {
+                            FormGrid(minimum = 140.dp) {
+                                pieces.filter { it.isBill == bills }.forEach { piece ->
+                                    // A tile per piece: its face as the name, how many as the value.
                                     val face = CashDenominations.face(piece.value)
                                     val label = LF("How many of %@", face)
-                                    Row(
-                                        Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, chip).padding(horizontal = 8.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(face, style = Theme.text(14, FontWeight.ExtraBold).monospacedDigit(), color = Theme.inkStrong, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 56.dp))
-                                        Text("×", style = Theme.text(12), color = Theme.inkSoft)
-                                        Box(
-                                            Modifier
-                                                .weight(1f)
-                                                .height(32.dp)
-                                                .background(Theme.inputFill, chip)
-                                                .border(Theme.borderWidth, Theme.borderSoft, chip)
-                                                .padding(horizontal = 8.dp)
-                                                .semantics { contentDescription = label },
-                                            contentAlignment = Alignment.CenterEnd,
-                                        ) {
+                                    FormField(label = face, suffix = "×") {
+                                        FieldChrome {
                                             PlainTextField(
-                                                stateOf({ counts[piece.id] ?: "" }, { setCount(piece.id, it) }), "0", Modifier.fillMaxWidth(),
+                                                stateOf({ counts[piece.id] ?: "" }, { setCount(piece.id, it) }), "0",
+                                                Modifier.weight(1f).semantics { contentDescription = label },
                                                 keyboard = KeyboardType.Number,
-                                                style = Theme.text(14).monospacedDigit().copy(textAlign = TextAlign.End, color = Theme.inkStrong),
+                                                style = Theme.bodyFont.monospacedDigit(),
                                             )
                                         }
                                     }
                                 }
-                            })
+                            }
                         }
                     }
                     RowDivider()
@@ -884,19 +837,7 @@ fun CashRegisterTab(device: CashDeviceRegister, modifier: Modifier = Modifier) {
         if (canManage) {
             if (adding) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val label = L("Register name")
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .background(Theme.inputFill, CapsuleShape)
-                            .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
-                            .padding(horizontal = 16.dp)
-                            .semantics { contentDescription = label },
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        PlainTextField(newName, L("Name, e.g. Caja estética"), Modifier.fillMaxWidth(), style = Theme.bodyFont.copy(color = Theme.inkStrong))
-                    }
+                    PMTextField(L("Register name"), text = newName, prompt = L("Name, e.g. Caja estética"), icon = "wallet", modifier = Modifier.weight(1f))
                     PMButton(L("Add"), isWorking = addingWorking, enabled = newName.value.nonEmpty != null) { add() }
                     PMButton(L("Cancel"), variant = ButtonVariant.outline) {
                         adding = false

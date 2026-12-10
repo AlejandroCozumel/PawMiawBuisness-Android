@@ -241,56 +241,74 @@ fun SchedAdmitSheet(
             }
         }
         if (step == 0) {
-            ModalSection(title = L("Why"), required = true) {
-                SchedBareField(prompt = L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"), text = reason, key = "reason", form = form)
-                ToggleRow(title = L("Emergency"), subtitle = L("A critical emergency is never held back by the deposit."), isOn = emergency)
-                if (emergency.value) {
-                    PillPicker(options = HospWords.priorities.map { it to HospWords.triage(it) }, choice = priority)
-                }
-            }
-            ModalSection(title = L("Where and who")) {
-                if (wards.isEmpty()) {
-                    NoticeCard(
-                        tone = NoticeCard.Tone.info, title = L("No wards set up yet"),
-                        message = L("Admit them without a place and place them from the ward later. Write the cage or bed below if you know it."),
-                        icon = "bed-double",
+            FormFlow {
+                FormBlock(question = FormQuestion.health, title = L("Why"), required = true) {
+                    PMTextField(
+                        L("Why"), text = reason, key = "reason", form = form,
+                        prompt = L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"), multiline = true, icon = "stethoscope",
                     )
-                } else {
-                    MenuField(
-                        label = L("Ward or cage"),
-                        options = listOf("" to L("Not placed yet")) + wards.map { ward ->
-                            ward.id to LF("%@ · %@ of %@", ward.name ?: "", (occupied[ward.id] ?: 0).toString(), (ward.capacity ?: 0).toString())
-                        },
-                        selection = roomId,
-                    )
-                    if (room != null && (occupied[room.id] ?: 0) >= (room.capacity ?: 0)) {
-                        Text(LF("%@ is full.", room.name ?: ""), style = Theme.text(12, FontWeight.Bold), color = Theme.goldText)
-                    }
-                }
-                PMTextField(L("Cage or bed"), text = cageLabel, prompt = L("e.g. C3"))
-                MenuField(label = L("Attending vet"), options = attendingOptions, selection = attendingId)
-            }
-        } else {
-            ModalSection(
-                title = L("Estimate and deposit"),
-                subtitle = L("The family signs the estimate before the patient is admitted; the deposit stays as credit and is spent on the bill."),
-            ) {
-                MoneyField(label = L("Estimate"), cents = estimate, key = "estimate", form = form)
-                MoneyField(label = L("Deposit"), cents = deposit, key = "deposit", form = form)
-                if (hasEstimate) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(LF("The family signs an estimate of %@.", Money.format(estimate.value ?: 0, null)), style = Theme.text(12), color = Theme.inkSoft)
-                        PillPicker(
-                            options = (if (preset.familyOnApp) listOf("family" to L("Send it to the family’s app")) else emptyList()) + listOf("here" to L("Sign here, on this device")),
-                            choice = stateOf<String?>({ if (signHere) "here" else "family" }) { signHere = it == "here" },
+                    // An emergency is a switch; the triage opens under it.
+                    ToggleRow(title = L("Emergency"), subtitle = L("A critical emergency is never held back by the deposit."), isOn = emergency, icon = "siren", hue = Hue.peach)
+                    if (emergency.value) {
+                        FormChoices(
+                            options = HospWords.priorities.map { OptionCard(it, title = HospWords.triage(it), icon = null, accent = HospTone.triage(it)) },
+                            selection = priority, minimum = 96.dp,
                         )
                     }
-                } else {
-                    Text(L("No estimate: nothing to sign."), style = Theme.text(12), color = Theme.inkSoft)
+                }
+                FormBlock(question = FormQuestion.where, title = L("Where and who")) {
+                    if (wards.isEmpty()) {
+                        FormNotice(
+                            tone = FormNotice.Tone.info, title = L("No wards set up yet"),
+                            message = L("Admit them without a place and place them from the ward later. Write the cage or bed below if you know it."),
+                            icon = "bed-double",
+                        )
+                    }
+                    FormGrid {
+                        if (wards.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                MenuField(
+                                    label = L("Ward or cage"),
+                                    options = listOf("" to L("Not placed yet")) + wards.map { ward ->
+                                        ward.id to LF("%@ · %@ of %@", ward.name ?: "", (occupied[ward.id] ?: 0).toString(), (ward.capacity ?: 0).toString())
+                                    },
+                                    selection = roomId, icon = "bed-double",
+                                )
+                                if (room != null && (occupied[room.id] ?: 0) >= (room.capacity ?: 0)) {
+                                    Text(LF("%@ is full.", room.name ?: ""), style = Theme.text(12, FontWeight.Bold), color = Theme.goldText)
+                                }
+                            }
+                        }
+                        PMTextField(L("Cage or bed"), text = cageLabel, prompt = L("e.g. C3"), icon = "bed-double")
+                        MenuField(label = L("Attending vet"), options = attendingOptions, selection = attendingId, icon = "user-round")
+                    }
                 }
             }
-            ToggleRow(title = L("Admit now"), subtitle = admitNowHint, isOn = admitNow)
-            PMTextField(L("Internal note"), text = internalNote, prompt = L("Only the team sees it."), multiline = true)
+        } else {
+            FormFlow {
+                FormBlock(
+                    question = FormQuestion.price,
+                    title = L("Estimate and deposit"),
+                    hint = L("The family signs the estimate before the patient is admitted; the deposit stays as credit and is spent on the bill."),
+                ) {
+                    FormGrid {
+                        MoneyField(label = L("Estimate"), cents = estimate, key = "estimate", form = form)
+                        MoneyField(label = L("Deposit"), cents = deposit, key = "deposit", form = form)
+                    }
+                    if (hasEstimate) {
+                        Text(LF("The family signs an estimate of %@.", Money.format(estimate.value ?: 0, null)), style = Theme.text(12), color = Theme.inkSoft)
+                        FormChoices(
+                            options = (if (preset.familyOnApp) listOf(OptionCard("family", title = L("Send it to the family’s app"), icon = "send", hue = Hue.peach)) else emptyList()) +
+                                listOf(OptionCard("here", title = L("Sign here, on this device"), icon = "pen-line", hue = Hue.peach)),
+                            selection = stateOf<String>({ if (signHere) "here" else "family" }) { signHere = it == "here" },
+                        )
+                    } else {
+                        Text(L("No estimate: nothing to sign."), style = Theme.text(12), color = Theme.inkSoft)
+                    }
+                }
+                ToggleRow(title = L("Admit now"), subtitle = admitNowHint, isOn = admitNow, icon = "bed-double")
+                PMTextField(L("Internal note"), text = internalNote, prompt = L("Only the team sees it."), multiline = true, icon = "notebook-pen")
+            }
         }
     }
 

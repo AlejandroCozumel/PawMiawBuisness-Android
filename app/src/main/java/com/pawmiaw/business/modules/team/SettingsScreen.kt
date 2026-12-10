@@ -225,6 +225,8 @@ private object TeamSettingsAccess {
             "canceled" -> L("Cancelled")
             "expired" -> L("Expired")
             "grace_period" -> L("Grace period")
+            // The Free plan: open with no end date, nothing charged.
+            "free" -> L("No charges")
             else -> L("No plan")
         }
         return plan?.let { LF("%1\$@ plan · %2\$@", it, status) } ?: status
@@ -871,7 +873,7 @@ private fun TeamContactSection(model: TeamSettingsModel) {
             Disabled(!canEdit || saving) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     PMTextField(L("Email"), text = email, key = "email", form = form, prompt = "hola@veterinarialuna.mx", keyboard = KeyboardType.Email)
-                    PMTextField(L("Phone"), text = phone, key = "phone", form = form, keyboard = KeyboardType.Phone)
+                    PhoneField(L("Phone"), phone = phone, key = "phone", form = form)
                     PMTextField(
                         L("Address or area you serve"),
                         text = address,

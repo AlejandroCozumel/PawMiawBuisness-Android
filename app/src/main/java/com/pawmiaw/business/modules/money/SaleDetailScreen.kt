@@ -440,7 +440,8 @@ fun CashReturnSheet(sale: CashSale, onDone: suspend () -> Unit, modifier: Modifi
         if (!sale.walkIn && customer != null) {
             CashContextPills(client = customer, pets = sale.petName?.let { listOf(it) } ?: emptyList())
         }
-        ModalSection(title = L("What comes back"), modifier = Modifier.formScrollTarget("lines", form)) {
+        FormFlow {
+        FormBlock(question = FormQuestion.stock, title = L("What comes back"), systemImage = "rotate-ccw", modifier = Modifier.formScrollTarget("lines", form)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 lines.forEach { line ->
                     key(line.id) {
@@ -487,7 +488,7 @@ fun CashReturnSheet(sale: CashSale, onDone: suspend () -> Unit, modifier: Modifi
             form.error("lines")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
         }
         if (refund > 0) {
-            ModalSection(title = LF("Refund %@ by", cashMoney(refund, sale.currency)), modifier = Modifier.formScrollTarget("method", form)) {
+            FormBlock(question = FormQuestion.price, title = LF("Refund %@ by", cashMoney(refund, sale.currency)), systemImage = "wallet", modifier = Modifier.formScrollTarget("method", form)) {
                 FlowLayout(spacing = 8.dp) {
                     methods.forEach { option ->
                         CashMethodPill(title = CashText.method(option), isOn = method == option) {
@@ -497,29 +498,20 @@ fun CashReturnSheet(sale: CashSale, onDone: suspend () -> Unit, modifier: Modifi
                     }
                 }
                 if (method != paidBy) {
-                    Text(
-                        LF("It was paid by %@: giving it back another way goes on the day’s exceptions.", CashText.method(paidBy).lowercase()),
-                        style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft,
-                    )
+                    FormNotice(tone = FormNotice.Tone.warn, message = LF("It was paid by %@: giving it back another way goes on the day’s exceptions.", CashText.method(paidBy).lowercase()))
                 }
                 form.error("method")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
                 if (method != "cash" && method != "credit") {
-                    PMTextField(L("Terminal reference (optional)"), text = reference, optional = true)
+                    PMTextField(L("Terminal reference (optional)"), text = reference, icon = "hash")
                 }
                 CashRegisterGate(device = device, wantsCash = method == "cash", giving = true)
             }
         } else if (value > 0) {
-            Text(
-                L("Nothing to give back: it comes off what the client still owes."),
-                style = Theme.text(14), color = Theme.inkSoft,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
-                    .padding(12.dp),
-            )
+            FormNotice(message = L("Nothing to give back: it comes off what the client still owes."))
         }
-        ModalSection(title = L("Why")) {
+        FormBlock(question = FormQuestion.notes, title = L("Why"), systemImage = "notebook-pen") {
             CashReasonField(kind = CashReasonKind.`return`, text = reason, form = form)
+        }
         }
     }
 }

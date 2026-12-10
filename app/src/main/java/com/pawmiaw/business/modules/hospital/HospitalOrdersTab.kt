@@ -301,93 +301,91 @@ private fun HospOrderSheet(model: HospDetailModel, detail: HospDetail, order: Ho
         primaryIcon = "save",
         onPrimary = { save() },
     ) {
-        ModalSection(title = L("What")) {
-            PillPicker(options = HospWords.kinds.map { it to HospWords.kind(it) }, choice = kind, modifier = Modifier.hospLabel(L("Kind")))
-            val chosen = item
-            if (chosen != null) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Theme.wash(Theme.aqua, 14.0), RoundedCornerShape(Theme.chipRadius))
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(chosen.name ?: "", style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong)
-                        HospHint(text = L("From the Catalog: charged and taken from stock when given"))
+        val kindName = L("Kind")
+        val scheduleName = L("Schedule")
+        FormFlow {
+            FormBlock(question = FormQuestion.what, title = L("What")) {
+                FormChoices(
+                    options = HospWords.kinds.map { OptionCard(it, title = HospWords.kind(it), icon = null, hue = Hue.lavender) },
+                    selection = kind, minimum = 140.dp, modifier = Modifier.hospLabel(kindName),
+                )
+                val chosen = item
+                if (chosen != null) {
+                    FormNotice(title = chosen.name, message = L("From the Catalog: charged and taken from stock when given"), icon = "package") {
+                        IconCircleButton(systemImage = "x", label = L("Remove item")) { item = null }
                     }
-                    IconCircleButton(systemImage = "x", label = L("Remove item")) { item = null }
+                } else {
+                    HospCatalogSearch(
+                        prompt = L("Search the Catalog: medicines, supplies, services"),
+                        emptyText = L("Nothing in the Catalog by that name. Name the order below: it won’t be charged."),
+                    ) { entry ->
+                        item = HospCatalogRef(id = entry.id, name = entry.name, itemType = entry.itemType, unitAmount = entry.defaultUnitAmount)
+                    }
                 }
-            } else {
-                HospCatalogSearch(
-                    prompt = L("Search the Catalog: medicines, supplies, services"),
-                    emptyText = L("Nothing in the Catalog by that name. Name the order below: it won’t be charged."),
-                ) { entry ->
-                    item = HospCatalogRef(id = entry.id, name = entry.name, itemType = entry.itemType, unitAmount = entry.defaultUnitAmount)
-                }
-            }
-            PMTextField(
-                L("Name on the sheet"), text = label, key = "label", form = form,
-                prompt = item?.name ?: L("e.g. Maropitant, Lactated Ringer’s, Walk and check the wound"), required = item == null,
-            )
-        }
-        ModalSection(title = L("How much and how")) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                 PMTextField(
-                    L("Dose"), text = dose, key = "dose", form = form, keyboard = KeyboardType.Decimal,
-                    required = kind.value == "medication", number = PMTextField.Number.plain, modifier = Modifier.weight(1f),
-                )
-                PMTextField(L("Unit"), text = unit, key = "unit", form = form, prompt = "mg, ml, tab", required = kind.value == "medication", modifier = Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                MenuField(
-                    label = L("Route"),
-                    options = listOf("" to "—") + HospWords.routes.map { it to HospWords.route(it) },
-                    selection = route,
-                    modifier = Modifier.weight(1f),
-                )
-                PMTextField(
-                    L("Rate (ml/h)"), text = rate, key = "rate", form = form, prompt = if (kind.value == "fluid") "40" else null,
-                    keyboard = KeyboardType.Decimal, required = kind.value == "fluid", modifier = Modifier.weight(1f),
+                    L("Name on the sheet"), text = label, key = "label", form = form,
+                    prompt = item?.name ?: L("e.g. Maropitant, Lactated Ringer’s, Walk and check the wound"), required = item == null, icon = "clipboard-list",
                 )
             }
-        }
-        ModalSection(title = L("When"), required = true) {
-            PillPicker(options = HospWords.schedules.map { it to HospWords.schedule(it) }, choice = scheduleKind, modifier = Modifier.hospLabel(L("Schedule")))
-            when (scheduleKind.value) {
-                "times" -> {
-                    val parsed = HospFmt.parseTimesOfDay(times.value)
+            FormBlock(question = FormQuestion.health, title = L("How much and how")) {
+                FormGrid {
                     PMTextField(
-                        LF("Times of day (%@)", detail.zone.id), text = times, key = "times", form = form, prompt = "08:00, 14:00, 20:00",
-                        hint = parsed?.let { list -> if (list.isEmpty()) null else list.joinToString(" · ") { HospFmt.timeOfDay(it) } }
-                            ?: L("24-hour times or with a.m. / p.m., separated by commas."),
-                        // iOS `.numbersAndPunctuation`: digits, the colon and a.m. / p.m.
-                        keyboard = KeyboardType.Ascii,
-                        required = true,
+                        L("Dose"), text = dose, key = "dose", form = form, keyboard = KeyboardType.Decimal,
+                        required = kind.value == "medication", number = PMTextField.Number.plain, icon = "pill",
+                    )
+                    PMTextField(L("Unit"), text = unit, key = "unit", form = form, prompt = "mg, ml, tab", required = kind.value == "medication", icon = "ruler")
+                    MenuField(
+                        label = L("Route"),
+                        options = listOf("" to "—") + HospWords.routes.map { it to HospWords.route(it) },
+                        selection = route, icon = "route",
+                    )
+                    PMTextField(
+                        L("Rate (ml/h)"), text = rate, key = "rate", form = form, prompt = if (kind.value == "fluid") "40" else null,
+                        keyboard = KeyboardType.Decimal, required = kind.value == "fluid", icon = "droplets",
                     )
                 }
-                "every" -> PMTextField(L("Every (hours)"), text = everyHours, key = "every", form = form, hint = L("hours, from the start"), keyboard = KeyboardType.Number)
-                "once" -> DateTimeField(label = L("At"), date = onceAt, zone = detail.zone, required = true)
-                else -> HospHint(text = L("No set times: it is given with “Give now” when needed."))
             }
-            DateTimeField(label = L("Starts"), date = startsAt, zone = detail.zone, required = true)
-            OptionalDateField(
-                label = L("Ends (optional)"), date = endsAt, placeholder = L("No end date"), zone = detail.zone, min = startsAt.value,
-                components = setOf(DatePickerComponent.date, DatePickerComponent.hourAndMinute), defaultDate = startsAt.value.plusSeconds(86_400),
-            )
-            form.error("ends")?.let { message ->
-                Text(message, Modifier.formScrollTarget("ends", form), style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+            FormBlock(question = FormQuestion.`when`, title = L("When"), required = true) {
+                FormChoices(
+                    options = HospWords.schedules.map { OptionCard(it, title = HospWords.schedule(it), icon = null, hue = Hue.butter) },
+                    selection = scheduleKind, minimum = 140.dp, modifier = Modifier.hospLabel(scheduleName),
+                )
+                when (scheduleKind.value) {
+                    "times" -> {
+                        val parsed = HospFmt.parseTimesOfDay(times.value)
+                        PMTextField(
+                            LF("Times of day (%@)", detail.zone.id), text = times, key = "times", form = form, prompt = "08:00, 14:00, 20:00",
+                            hint = parsed?.let { list -> if (list.isEmpty()) null else list.joinToString(" · ") { HospFmt.timeOfDay(it) } }
+                                ?: L("24-hour times or with a.m. / p.m., separated by commas."),
+                            // iOS `.numbersAndPunctuation`: digits, the colon and a.m. / p.m.
+                            keyboard = KeyboardType.Ascii,
+                            required = true,
+                            icon = "clock-3",
+                        )
+                    }
+                    "every" -> PMTextField(L("Every (hours)"), text = everyHours, key = "every", form = form, hint = L("hours, from the start"), keyboard = KeyboardType.Number, icon = "repeat-2")
+                    "once" -> DateTimeField(label = L("At"), date = onceAt, zone = detail.zone, required = true, icon = "clock-3")
+                    else -> HospHint(text = L("No set times: it is given with “Give now” when needed."))
+                }
+                DateTimeField(label = L("Starts"), date = startsAt, zone = detail.zone, required = true, icon = "calendar-clock")
+                OptionalDateField(
+                    label = L("Ends (optional)"), date = endsAt, placeholder = L("No end date"), zone = detail.zone, min = startsAt.value,
+                    components = setOf(DatePickerComponent.date, DatePickerComponent.hourAndMinute), defaultDate = startsAt.value.plusSeconds(86_400),
+                    key = "ends", form = form, icon = "calendar-clock",
+                )
             }
-        }
-        if (item != null) {
-            ToggleRow(title = L("Charge each dose"), subtitle = L("A line on the running bill for every dose given."), isOn = chargeable)
-            if (chargeable.value) {
-                PMTextField(L("Quantity per dose"), text = chargeQuantity, key = "quantity", form = form, keyboard = KeyboardType.Number)
+            if (item != null) {
+                FormGrid {
+                    ToggleRow(title = L("Charge each dose"), subtitle = L("A line on the running bill for every dose given."), isOn = chargeable, icon = "receipt")
+                    if (chargeable.value) {
+                        PMTextField(L("Quantity per dose"), text = chargeQuantity, key = "quantity", form = form, keyboard = KeyboardType.Number, icon = "package")
+                    }
+                }
             }
-        }
-        PMTextField(L("Instructions"), text = instructions, prompt = L("e.g. Give slowly over 2 minutes; hold if vomiting"), multiline = true)
-        if (order != null) {
-            PMTextField(L("Why it changes"), text = reason, prompt = L("e.g. Dose adjusted to the new weight"))
+            PMTextField(L("Instructions"), text = instructions, prompt = L("e.g. Give slowly over 2 minutes; hold if vomiting"), multiline = true, icon = "notebook-pen")
+            if (order != null) {
+                PMTextField(L("Why it changes"), text = reason, prompt = L("e.g. Dose adjusted to the new weight"), icon = "pencil-line")
+            }
         }
     }
 }
@@ -469,8 +467,12 @@ private fun HospOrderHistorySheet(detail: HospDetail, order: HospOrder) {
             LoadingState()
         }
         StitchedDivider()
-        FactRow(label = L("Written by"), value = order.createdByName ?: "—")
-        FactRow(label = L("Last changed by"), value = order.updatedByName ?: "—")
+        FormFacts(
+            listOf(
+                FormFact(L("Written by"), value = order.createdByName ?: "—", icon = "pen-line", hue = Hue.sky),
+                FormFact(L("Last changed by"), value = order.updatedByName ?: "—", icon = "pencil-line", hue = Hue.sky),
+            ),
+        )
     }
 }
 

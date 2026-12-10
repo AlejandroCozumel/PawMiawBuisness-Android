@@ -85,6 +85,7 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
     val legacy = title == null || text == null
     var ownerName by remember(workspace.clinicId) { mutableStateOf<String?>(null) }
     var choosingPlan by remember { mutableStateOf(false) }
+    var continuingFree by remember { mutableStateOf(false) }
 
     if (!manages) {
         // The owner's name, when the server still lets this person read the team.
@@ -150,6 +151,10 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
                         }
                     }
                 }
+                // The owner may go on alone on the Free plan once a plan or a trial ended (FreePlanSheet.kt).
+                if (PlanAccess.offersFree(workspace)) {
+                    PMButton(L("Continue on Free"), systemImage = "sparkles", variant = ButtonVariant.outline, fullWidth = true) { continuingFree = true }
+                }
                 if (PlanAccess.offersReadOnly(workspace)) {
                     PMButton(L("See it read-only"), systemImage = "eye", variant = ButtonVariant.outline, fullWidth = true) { store.enterReadOnly() }
                 }
@@ -171,6 +176,11 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
     if (choosingPlan) {
         AppSheet(onDismissRequest = { choosingPlan = false }) {
             OnboardPlansScreen(workspace = workspace, modifier = Modifier.sheetPresentation(setOf(PresentationDetent.large))) { choosingPlan = false }
+        }
+    }
+    if (continuingFree) {
+        AppSheet(onDismissRequest = { continuingFree = false }) {
+            ContinueOnFreeSheet()
         }
     }
 }
@@ -231,10 +241,13 @@ fun PlanBanners(workspace: ProviderWorkspace) {
         val days = PlanAccess.daysLeft(until, PlanAccess.zone(workspace))
         when (r.phase) {
             "trial" -> if (days in 1..3) {
+                // A trial started with no card: nothing is charged, and it moves to Free (or pauses) unless one is added.
+                val noCard = workspace.billingHasPaymentMethod == false
                 NoticeCard(
                     tone = NoticeCard.Tone.info,
-                    title = LF("Your free trial ends on %@.", PlanAccess.longDate(until, workspace)),
-                    message = L("Then the plan is charged to your card."),
+                    title = if (noCard) LF("Your free trial ends on %@. Add a card before then to keep your plan; if you don't, nothing is charged and the business moves to the Free plan (one person and one location), or pauses if your team is bigger.", PlanAccess.longDate(until, workspace))
+                    else LF("Your free trial ends on %@.", PlanAccess.longDate(until, workspace)),
+                    message = if (noCard) null else L("Then the plan is charged to your card."),
                     icon = "clock",
                     look = NoticeCard.Look.banner,
                     actionTitle = L("Review plan"),

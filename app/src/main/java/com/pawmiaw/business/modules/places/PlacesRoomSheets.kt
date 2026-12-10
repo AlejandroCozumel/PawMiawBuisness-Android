@@ -198,14 +198,16 @@ fun PlacesRoomSheetView(
     /** What kind of place (web `OptionCardGrid`): a card per kind with its icon, name and line, in the web's order. */
     @Composable
     fun kindStep() {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.formScrollTarget("kind", form), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(L("What kind of place is it?"), style = Theme.heading(16.8), color = Theme.inkStrong)
-                Text(L("Visits are booked into consult rooms, tables and baths. Wards and cages hold hospitalized patients only."), style = Theme.text(14), color = Theme.inkSoft)
-            }
-            OptionCards(
+        FormBlock(
+            question = FormQuestion.where,
+            title = L("What kind of place is it?"),
+            hint = L("Visits are booked into consult rooms, tables and baths. Wards and cages hold hospitalized patients only."),
+            systemImage = "door-open",
+            modifier = Modifier.formScrollTarget("kind", form),
+        ) {
+            FormChoices(
                 options = PlacesRoomKind.entries.map { kind ->
-                    OptionCard(kind, title = kind.label, description = kind.hint, icon = kind.systemImage, accent = kind.hue.color)
+                    OptionCard(kind, title = kind.label, description = kind.hint, icon = kind.systemImage, hue = kind.hue)
                 },
                 selection = stateOf<PlacesRoomKind?>({ draft.kind }, { next -> if (next != null) choose(next) }),
                 invalid = form.error("kind") != null,
@@ -244,58 +246,45 @@ fun PlacesRoomSheetView(
         }
 
         if (editing) {
-            ModalSection(title = L("What kind of place"), systemImage = "door-open", tint = Theme.borderSoft) {
-                PlacesGrid(
-                    minimum = 140.dp,
-                    spacing = 8.dp,
-                    cells = PlacesRoomKind.entries.map { kind ->
-                        @Composable {
-                            val on = draft.kind == kind
-                            val box = RoundedCornerShape(Theme.boxRadius)
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .semantics { selected = on }
-                                    .plainButton(enabled = !saving) { choose(kind) }
-                                    .background(Theme.surface, box)
-                                    .border(Theme.borderWidth, if (on) Theme.inkStrong else Theme.borderSoft, box)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                PlacesIconBadge(systemImage = kind.systemImage, hue = kind.hue, size = 32.dp, washPercent = if (on) 38.0 else 20.0)
-                                Text(kind.label, style = Theme.text(14, FontWeight.Bold), color = if (on) Theme.inkStrong else Theme.inkSoft, maxLines = 2, modifier = Modifier.weight(1f))
-                            }
-                        }
-                    },
-                )
+            FormBlock(question = FormQuestion.where, title = L("What kind of place"), systemImage = "door-open") {
+                Disabled(saving) {
+                    FormChoices(
+                        options = PlacesRoomKind.entries.map { OptionCard(it, title = it.label, icon = it.systemImage, hue = it.hue) },
+                        selection = stateOf<PlacesRoomKind?>({ draft.kind }, { next -> if (next != null) choose(next) }),
+                        minimum = 160.dp,
+                    )
+                }
             }
         }
 
-        PMTextField(
-            L("Name"), text = stateOf({ draft.name }, { draft = draft.copy(name = it) }), key = "name", form = form,
-            prompt = if (hospital) L("e.g. Ward A, Cage 3") else L("e.g. Consult room 1, Grooming table"),
-            capitalization = KeyboardCapitalization.Words, required = true,
-        )
-
-        FormField(
-            label = if (hospital) L("Patients at once") else L("Visits at once"),
-            hint = if (hospital) {
-                L("How many hospitalized patients it holds. A cage holds one; a ward holds as many as it has places.")
-            } else {
-                L("How many pets can be seen in it at the same time. A consult room holds one; a big grooming area may hold two or three.")
-            },
-        ) {
-            PlacesCountStepper(
-                label = if (hospital) L("Patients at once") else L("Visits at once"),
-                value = stateOf({ draft.capacity }, { draft = draft.copy(capacity = it) }),
-                range = 1..PlacesRoomRules.capacityMax,
-                modifier = Modifier.heightIn(min = 48.dp),
-            )
+        FormBlock(question = FormQuestion.what, title = L("Details")) {
+            FormGrid {
+                PMTextField(
+                    L("Name"), text = stateOf({ draft.name }, { draft = draft.copy(name = it) }), key = "name", form = form,
+                    prompt = if (hospital) L("e.g. Ward A, Cage 3") else L("e.g. Consult room 1, Grooming table"),
+                    capitalization = KeyboardCapitalization.Words, required = true, icon = "tag",
+                )
+                FormField(
+                    label = if (hospital) L("Patients at once") else L("Visits at once"),
+                    hint = if (hospital) {
+                        L("How many hospitalized patients it holds. A cage holds one; a ward holds as many as it has places.")
+                    } else {
+                        L("How many pets can be seen in it at the same time. A consult room holds one; a big grooming area may hold two or three.")
+                    },
+                    icon = "users-round",
+                    below = true,
+                ) {
+                    PlacesCountStepper(
+                        label = if (hospital) L("Patients at once") else L("Visits at once"),
+                        value = stateOf({ draft.capacity }, { draft = draft.copy(capacity = it) }),
+                        range = 1..PlacesRoomRules.capacityMax,
+                    )
+                }
+            }
         }
 
         if (!editing) {
-            ModalSection(title = L("How many like this"), systemImage = "users-round", tint = Theme.butter) {
+            FormBlock(question = FormQuestion.stock, title = L("How many like this"), systemImage = "copy") {
                 PlacesCountStepper(
                     label = L("How many like this"),
                     value = stateOf({ draft.count }, { draft = draft.copy(count = it) }),
@@ -306,42 +295,25 @@ fun PlacesRoomSheetView(
         }
 
         if (hospital) {
-            Text(
-                L("Wards and cages hold hospitalized patients only: they never show in the schedule or when placing a visit."),
-                style = Theme.text(14),
-                color = Theme.inkStrong,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Theme.wash(Theme.pink, 14.0), RoundedCornerShape(Theme.boxRadius))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            )
+            FormNotice(message = L("Wards and cages hold hospitalized patients only: they never show in the schedule or when placing a visit."))
         } else if (services.isNotEmpty() || gone.isNotEmpty()) {
-            ModalSection(
+            FormBlock(
+                question = FormQuestion.health,
                 title = L("Used for"),
-                subtitle = L("Pick the services that happen here and it is chosen first for them. Leave it empty if anything can happen here."),
+                hint = L("Pick the services that happen here and it is chosen first for them. Leave it empty if anything can happen here."),
                 systemImage = "stethoscope",
-                tint = Theme.borderSoft,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    (services + gone.map { PlacesService(id = it, label = L("A service you no longer offer")) }).forEach { service ->
-                        val id = service.id
-                        val on = draft.serviceIds.contains(id)
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 40.dp)
-                                .semantics { selected = on }
-                                .plainButton(enabled = !saving) {
-                                    draft = draft.copy(serviceIds = if (on) draft.serviceIds.filter { it != id } else draft.serviceIds + id)
-                                }
-                                .padding(horizontal = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Tick(on = on)
-                            Text(service.label, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
-                        }
-                    }
+                Disabled(saving) {
+                    FormChoices(
+                        options = (services + gone.map { PlacesService(id = it, label = L("A service you no longer offer")) }).map {
+                            OptionCard(it.id, title = it.label, icon = null, hue = Hue.teal)
+                        },
+                        selection = stateOf<Set<String>>({ draft.serviceIds.toSet() }, { picked ->
+                            // Keeps the order they were chosen in.
+                            draft = draft.copy(serviceIds = draft.serviceIds.filter { it in picked } + picked.filter { it !in draft.serviceIds }.sorted())
+                        }),
+                        stacked = true,
+                    )
                 }
                 Text(
                     if (draft.serviceIds.isEmpty()) L("Any service") else LP(draft.serviceIds.size, "%d service chosen", "%d services chosen"),
@@ -351,10 +323,12 @@ fun PlacesRoomSheetView(
             }
         }
 
-        PMTextField(
-            L("Note for the team"), text = stateOf({ draft.notes }, { draft = draft.copy(notes = it) }), key = "notes", form = form,
-            prompt = L("e.g. The big scale is here. Keep the door closed for cats."), multiline = true,
-        )
+        FormBlock(question = FormQuestion.notes, title = L("Note for the team")) {
+            PMTextField(
+                L("Note for the team"), text = stateOf({ draft.notes }, { draft = draft.copy(notes = it) }), key = "notes", form = form,
+                prompt = L("e.g. The big scale is here. Keep the door closed for cats."), multiline = true, icon = "notebook-pen",
+            )
+        }
     }
 
     ProviderModal(
@@ -373,7 +347,9 @@ fun PlacesRoomSheetView(
         onPrimary = { primary() },
         modifier = modifier,
     ) {
-        if (step == PlacesRoomStep.kind) kindStep() else details()
+        FormFlow {
+            if (step == PlacesRoomStep.kind) kindStep() else details()
+        }
     }
 }
 
@@ -470,60 +446,8 @@ fun PlacesRoomOutSheet(
         }
     }
 
-    ProviderModal(
-        title = if (current != null) LF("%@ is out of service", room.name) else LF("Take %@ out of service", room.name),
-        subtitle = L("For maintenance or a repair. Nothing is cancelled: visits already booked in it stay, and booking into it those days asks first."),
-        systemImage = "wrench",
-        accent = ModalAccent.lime,
-        isDirty = touched,
-        primaryTitle = if (current != null) L("Save days") else L("Take out of service"),
-        isWorking = saving,
-        secondaryActions = if (current != null) listOf(ModalAction(L("Put back in service"), icon = "rotate-ccw", isWorking = saving) { putBack() }) else emptyList(),
-        primaryIcon = "wrench",
-        onPrimary = { save() },
-        modifier = modifier,
-    ) {
-        DateTimeField(
-            label = L("From"),
-            date = stateOf({ fromDate }, {
-                fromDate = it
-                if (untilDate < it) untilDate = it
-                touched = true
-            }),
-            min = minFrom,
-            components = setOf(DatePickerComponent.date),
-        )
-        if (!openEnded) {
-            DateTimeField(
-                label = L("Until"),
-                date = stateOf({ untilDate }, {
-                    untilDate = it
-                    touched = true
-                }),
-                min = fromDate,
-                components = setOf(DatePickerComponent.date),
-                hint = if (dayCount == 1) L("1 day") else LF("%d days", dayCount),
-            )
-        }
-
-        ToggleRow(
-            title = L("No return date yet"),
-            subtitle = L("It stays out until you put it back in service."),
-            isOn = stateOf({ openEnded }, {
-                openEnded = it
-                touched = true
-            }),
-        )
-
-        PMTextField(
-            L("Why (optional)"),
-            text = stateOf({ reason }, {
-                reason = it
-                touched = true
-            }),
-            prompt = L("e.g. Painting, the table is being repaired"),
-        )
-
+    @Composable
+    fun VisitsNotice() {
         // What is still booked in it then: said and linked, never moved for anyone.
         val found = visits
         val count = found?.count
@@ -545,6 +469,72 @@ fun PlacesRoomOutSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Glyph("calendar-check-2", 16.dp, tint = ProviderState.done.color)
                 Text(L("Nothing is booked in it those days."), style = Theme.text(14), color = Theme.inkSoft)
+            }
+        }
+    }
+
+    ProviderModal(
+        title = if (current != null) LF("%@ is out of service", room.name) else LF("Take %@ out of service", room.name),
+        subtitle = L("For maintenance or a repair. Nothing is cancelled: visits already booked in it stay, and booking into it those days asks first."),
+        systemImage = "wrench",
+        accent = ModalAccent.lime,
+        isDirty = touched,
+        primaryTitle = if (current != null) L("Save days") else L("Take out of service"),
+        isWorking = saving,
+        secondaryActions = if (current != null) listOf(ModalAction(L("Put back in service"), icon = "rotate-ccw", isWorking = saving) { putBack() }) else emptyList(),
+        primaryIcon = "wrench",
+        onPrimary = { save() },
+        modifier = modifier,
+    ) {
+        FormFlow {
+            FormBlock(question = FormQuestion.`when`, title = L("Out of service")) {
+                FormGrid {
+                    DateTimeField(
+                        label = L("From"),
+                        date = stateOf({ fromDate }, {
+                            fromDate = it
+                            if (untilDate < it) untilDate = it
+                            touched = true
+                        }),
+                        min = minFrom,
+                        components = setOf(DatePickerComponent.date),
+                        icon = "calendar-days",
+                    )
+                    if (!openEnded) {
+                        DateTimeField(
+                            label = L("Until"),
+                            date = stateOf({ untilDate }, {
+                                untilDate = it
+                                touched = true
+                            }),
+                            min = fromDate,
+                            components = setOf(DatePickerComponent.date),
+                            hint = if (dayCount == 1) L("1 day") else LF("%d days", dayCount),
+                            icon = "calendar-days",
+                        )
+                    }
+                }
+                ToggleRow(
+                    title = L("No return date yet"),
+                    subtitle = L("It stays out until you put it back in service."),
+                    isOn = stateOf({ openEnded }, {
+                        openEnded = it
+                        touched = true
+                    }),
+                    icon = "calendar-off",
+                )
+                VisitsNotice()
+            }
+            FormBlock(question = FormQuestion.notes, title = L("Why (optional)")) {
+                PMTextField(
+                    L("Why (optional)"),
+                    text = stateOf({ reason }, {
+                        reason = it
+                        touched = true
+                    }),
+                    prompt = L("e.g. Painting, the table is being repaired"),
+                    icon = "notebook-pen",
+                )
             }
         }
     }

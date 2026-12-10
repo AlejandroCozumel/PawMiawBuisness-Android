@@ -129,24 +129,26 @@ fun StaysDatesSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: () -
         onPrimary = { save() },
         modifier = modifier,
     ) {
-        ModalSection(title = L("When")) {
-            if (inHouse) {
-                Text(
-                    LF("Arrived %@. The room stays held to the new day, if it is free.", StaysDay.short(stay.checkInDay)),
-                    style = Theme.text(14), color = Theme.inkSoft,
-                )
-                DayField(label = L("Leaving on"), day = checkOutDay, min = today, key = "dates", form = form)
-            } else {
-                DayField(
-                    label = if (stay.isDaycare) L("Day") else L("Check-in"), day = checkInDay,
-                    min = minOf(today, stay.checkInDay), key = "dates", form = form,
-                )
-                if (!stay.isDaycare) {
-                    DayField(label = L("Check-out"), day = checkOutDay, min = checkInDay.value)
+        FormFlow {
+            FormBlock(question = FormQuestion.`when`, title = L("When")) {
+                if (inHouse) {
+                    FormNotice(message = LF("Arrived %@. The room stays held to the new day, if it is free.", StaysDay.short(stay.checkInDay)))
+                    DayField(label = L("Leaving on"), day = checkOutDay, min = today, key = "dates", form = form, icon = "calendar-days")
+                } else {
+                    DateRangeField(
+                        start = checkInDay, end = checkOutDay,
+                        startLabel = if (stay.isDaycare) L("Day") else L("Check-in"), endLabel = L("Check-out"),
+                        lengthLabel = { StaysWords.units(stay.kind, it) }, single = stay.isDaycare,
+                        min = minOf(today, stay.checkInDay), key = "dates", form = form,
+                    )
                 }
-                TimeField(label = L("Arrival time"), value = checkInTime)
+                FormGrid {
+                    if (!inHouse) {
+                        TimeField(label = L("Arrival time"), value = checkInTime, icon = "log-in")
+                    }
+                    TimeField(label = L("Pickup time"), value = checkOutTime, icon = "log-out")
+                }
             }
-            TimeField(label = L("Pickup time"), value = checkOutTime)
         }
     }
 
@@ -248,62 +250,54 @@ fun StaysReportCardSheet(
         onPrimary = { send() },
         modifier = modifier,
     ) {
-        // Something went wrong is an incident, not a report card: its own sheet tells the family and the owners properly.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .dashedBorder(Theme.borderWidth, Theme.mix(Theme.pink, 55.0, Theme.borderSoft), Theme.boxRadius, on = 6.dp, off = 4.dp)
-                .plainButton { recordingIncident = true }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Glyph("shield-alert", 20.dp, tint = Theme.pink)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(L("Something happened? Record an incident"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                Text(L("A bite, an injury, an escape: with how serious it was and what you did."), style = Theme.text(12), color = Theme.inkSoft)
-            }
-        }
-        if (pets.size > 1) {
-            ModalSection(title = L("About")) {
-                FlowLayout(spacing = 8.dp) {
-                    FilterChip(title = L("Everyone"), isSelected = petId == null) { petId = null }
-                    for (pet in pets) {
-                        FilterChip(title = pet.petName, isSelected = petId == pet.id) { petId = pet.id }
-                    }
+        FormFlow {
+            // Something went wrong is an incident, not a report card: its own sheet tells the family and the owners properly.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .dashedBorder(Theme.borderWidth, Theme.mix(Theme.pink, 55.0, Theme.borderSoft), Theme.boxRadius, on = 6.dp, off = 4.dp)
+                    .plainButton { recordingIncident = true }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Glyph("shield-alert", 20.dp, tint = Theme.pink)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(L("Something happened? Record an incident"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
+                    Text(L("A bite, an injury, an escape: with how serious it was and what you did."), style = Theme.text(12), color = Theme.inkSoft)
                 }
             }
-        }
-        ModalSection(title = L("How was the day?")) {
-            val shape = RoundedCornerShape(Theme.boxRadius)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (option in StaysWords.moods) {
-                    val chosen = mood == option.value
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .background(if (chosen) Theme.wash(Theme.lime, 30.0) else Theme.surface, shape)
-                            .border(Theme.borderWidth, if (chosen) Theme.blue else Theme.borderSoft, shape)
-                            .plainButton { mood = if (chosen) null else option.value }
-                            .semantics { selected = chosen }
-                            .padding(vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(option.emoji, fontSize = 24.sp)
-                        FittedText(L(option.label), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft, minimumScaleFactor = 0.7f)
-                    }
+            if (pets.size > 1) {
+                FormBlock(question = FormQuestion.who, title = L("About"), systemImage = "paw-print") {
+                    // "" = every pet of the stay.
+                    val about: MutableState<String> = stateOf({ petId ?: "" }, { petId = it.nonEmpty })
+                    FormChoices(
+                        options = listOf(OptionCard("", title = L("Everyone"), icon = "users-round", hue = Hue.sky)) +
+                            pets.map { OptionCard(it.id, title = it.petName, icon = "paw-print", hue = Hue.sky) },
+                        selection = about,
+                        minimum = 140.dp,
+                    )
                 }
             }
-        }
-        ModalSection(title = L("A line for the family")) {
-            StaysPlainField(
-                prompt = LF("e.g. %@ played ball all afternoon and ate everything", if (petName.isEmpty()) L("Luna") else petName),
-                text = message, key = "message", form = form, multiline = true,
-            )
-        }
-        ModalSection(title = L("Photo")) {
-            PhotoField(label = L("Photo"), hint = L("Owners love seeing their pet mid-stay."), draft = photo, allowsRemove = false)
+            FormBlock(question = FormQuestion.what, title = L("How was the day?"), systemImage = "smile") {
+                // One mood or none: the face is the mark, and a second tap clears it.
+                FormChoices(
+                    options = StaysWords.moods.map { OptionCard(it.value, title = L(it.label), icon = null, hue = Hue.teal, emoji = it.emoji) },
+                    selection = stateOf<String?>({ mood }, { mood = it }),
+                    allowsClear = true,
+                    minimum = 140.dp,
+                )
+            }
+            FormBlock(question = FormQuestion.notes, title = L("A line for the family")) {
+                PMTextField(
+                    L("Report card"), text = message, key = "message", form = form,
+                    prompt = LF("e.g. %@ played ball all afternoon and ate everything", if (petName.isEmpty()) L("Luna") else petName),
+                    multiline = true, icon = "message-square-heart",
+                )
+            }
+            FormBlock(question = FormQuestion.notes, title = L("Photo"), systemImage = "camera") {
+                PhotoField(label = L("Photo"), hint = L("Owners love seeing their pet mid-stay."), draft = photo, allowsRemove = false)
+            }
         }
     }
 
@@ -388,27 +382,35 @@ fun StaysCarePlanSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: (
         modifier = modifier,
     ) {
         if (!loaded) LoadingState()
-        drafts.forEachIndexed { index, draft ->
-            key(draft.id) {
-                val pet = stay.petList.firstOrNull { it.id == draft.id }
-                val known = intake?.pets?.firstOrNull { it.stayPetId == draft.id }
-                Card(padding = 20.dp, spacing = 16.dp, flat = true) {
-                    Text(pet?.petName ?: "", style = brandHeading(24), color = Theme.inkStrong)
-                    StaysAllergies(allergies = known?.allergies ?: emptyList())
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(L("Care plan"), style = brandHeading(16.8), color = Theme.inkStrong)
-                            Text(L("Medicines from your records and the owner’s routines are suggested below."), style = Theme.text(14), color = Theme.inkSoft)
+        FormFlow {
+            drafts.forEachIndexed { index, draft ->
+                key(draft.id) {
+                    val pet = stay.petList.firstOrNull { it.id == draft.id }
+                    val known = intake?.pets?.firstOrNull { it.stayPetId == draft.id }
+                    Card(padding = 20.dp, spacing = 16.dp, flat = true) {
+                        FormFlow {
+                            Text(pet?.petName ?: "", style = brandHeading(24), color = Theme.inkStrong)
+                            val allergies = known?.allergies ?: emptyList()
+                            if (allergies.isNotEmpty()) {
+                                FormNotice(tone = FormNotice.Tone.danger, message = L("Allergies") + ": " + allergies.joinToString(", "))
+                            }
+                            FormBlock(
+                                question = FormQuestion.health,
+                                title = L("Care plan"),
+                                hint = L("Medicines from your records and the owner’s routines are suggested below."),
+                                systemImage = "clipboard-list",
+                            ) {
+                                StaysCarePlanEditor(
+                                    items = stateOf({ drafts.getOrNull(index)?.items ?: emptyList() }, { value ->
+                                        drafts = drafts.toMutableList().also { if (index in it.indices) it[index] = it[index].copy(items = value) }
+                                    }),
+                                    notes = stateOf({ drafts.getOrNull(index)?.notes ?: "" }, { value ->
+                                        drafts = drafts.toMutableList().also { if (index in it.indices) it[index] = it[index].copy(notes = value) }
+                                    }),
+                                    suggestions = known?.suggestedCare ?: emptyList(),
+                                )
+                            }
                         }
-                        StaysCarePlanEditor(
-                            items = stateOf({ drafts.getOrNull(index)?.items ?: emptyList() }, { value ->
-                                drafts = drafts.toMutableList().also { if (index in it.indices) it[index] = it[index].copy(items = value) }
-                            }),
-                            notes = stateOf({ drafts.getOrNull(index)?.notes ?: "" }, { value ->
-                                drafts = drafts.toMutableList().also { if (index in it.indices) it[index] = it[index].copy(notes = value) }
-                            }),
-                            suggestions = known?.suggestedCare ?: emptyList(),
-                        )
                     }
                 }
             }
@@ -467,13 +469,11 @@ fun StaysCarePlanEditor(
                                     item(StaysWords.task(kind), icon = StaysWords.taskIcon(kind)) { update(entry.key) { it.copy(kind = kind) } }
                                 }
                             }
-                            FieldChrome(modifier = Modifier.weight(1f)) {
-                                PlainTextField(
-                                    stateOf({ items.value.firstOrNull { it.key == entry.key }?.label ?: "" }, { value -> update(entry.key) { it.copy(label = value) } }),
-                                    prompt = L("What"),
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
+                            PMTextField(
+                                L("What"),
+                                text = stateOf({ items.value.firstOrNull { it.key == entry.key }?.label ?: "" }, { value -> update(entry.key) { it.copy(label = value) } }),
+                                modifier = Modifier.weight(1f),
+                            )
                             IconCircleButton(systemImage = "trash-2", label = L("Remove"), tint = Theme.inkSoft) {
                                 items.value = items.value.filter { it.key != entry.key }
                             }
@@ -511,7 +511,7 @@ fun StaysCarePlanEditor(
         }
         PMTextField(
             L("Anything else the team should know"), text = notes,
-            prompt = L("e.g. Loves tennis balls, eats slowly, pulls on the leash"), multiline = true,
+            prompt = L("e.g. Loves tennis balls, eats slowly, pulls on the leash"), multiline = true, icon = "notebook-pen",
         )
     }
 }

@@ -45,6 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.time.Instant
+import java.time.ZoneId
 
 //
 //  TeamOlfatoSettings.kt (iOS TeamOlfatoSettings.swift)
@@ -430,19 +431,27 @@ fun TeamOlfatoTeamUseSection(modifier: Modifier = Modifier) {
         }
         FormField(label = L("Dates")) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DateFilter(L("From"), model.from) { value ->
-                        model.from = value
-                        val to = model.to
-                        if (to != null && value != null && to < value) model.to = value
-                        reload()
-                    }
-                    DateFilter(L("To"), model.to) { value ->
-                        model.to = value
-                        val from = model.from
-                        if (from != null && value != null && value < from) model.from = value
-                        reload()
-                    }
+                FormGrid(minimum = 150.dp) {
+                    OptionalDateField(
+                        label = L("From"),
+                        date = stateOf({ model.from }, { value ->
+                            model.from = value
+                            val to = model.to
+                            if (to != null && value != null && to < value) model.to = value
+                            reload()
+                        }),
+                        placeholder = L("Choose a day"), zone = ZoneId.systemDefault(), max = Instant.now(), icon = "calendar-days",
+                    )
+                    OptionalDateField(
+                        label = L("To"),
+                        date = stateOf({ model.to }, { value ->
+                            model.to = value
+                            val from = model.from
+                            if (from != null && value != null && value < from) model.from = value
+                            reload()
+                        }),
+                        placeholder = L("Choose a day"), zone = ZoneId.systemDefault(), max = Instant.now(), icon = "calendar-days",
+                    )
                 }
                 if (model.from != null || model.to != null) {
                     PMButton(L("Clear the dates"), systemImage = "x", variant = ButtonVariant.outline, size = ButtonSize.compact) {
@@ -481,23 +490,6 @@ fun TeamOlfatoTeamUseSection(modifier: Modifier = Modifier) {
             onPickMember = { id -> model.memberId = id; reload() },
             onClear = { model.clear(); reload() },
         )
-    }
-}
-
-/** "From" / "To" and the day, or "Choose a day" until one is chosen (no later than today). */
-@Composable
-private fun DateFilter(label: String, value: Instant?, set: (Instant?) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = Theme.text(13, FontWeight.Bold), color = Theme.inkSoft)
-        if (value != null) {
-            CompactDatePicker(
-                selection = stateOf({ value }, { set(it) }),
-                max = Instant.now(),
-                components = setOf(DatePickerComponent.date),
-            )
-        } else {
-            PillField(text = L("Choose a day"), icon = "calendar-days", placeholder = true, modifier = Modifier.plainButton { set(Instant.now()) })
-        }
     }
 }
 

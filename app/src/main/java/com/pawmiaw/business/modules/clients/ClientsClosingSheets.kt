@@ -231,44 +231,50 @@ fun ClientsClosingSheet(target: ClientsClosingTarget, onDone: (ClientsClosingRes
         onPrimary = if (ready) ({ submit() }) else null,
         modifier = modifier,
     ) {
-        ClientsClosingConsequences(target, preview = preview, previewFailed = previewFailed)
-        if (blocked.isNotEmpty()) {
-            NoticeCard(tone = NoticeCard.Tone.problem, title = L("It can’t be done yet"), message = blocked.joinToString("\n") { ClientsText.blocker(it.second, name = it.first) })
+        FormFlow {
+            FormBlock(question = FormQuestion.what, title = L("What happens")) {
+                ClientsClosingConsequences(target, preview = preview, previewFailed = previewFailed)
+            }
+            if (blocked.isNotEmpty()) {
+                FormNotice(tone = FormNotice.Tone.danger, title = L("It can’t be done yet"), message = blocked.joinToString("\n") { ClientsText.blocker(it.second, name = it.first) })
+            }
         }
         if (ready) {
-            if (target.isDeath) {
-                DateTimeField(label = L("Day it happened"), date = day, zone = ZoneId.systemDefault(), max = Instant.now(), components = setOf(DatePickerComponent.date), key = "day", form = form, required = true)
-            } else {
-                FormField(label = L("Reason"), key = "reason", form = form, required = true) {
-                    FlowLayout(spacing = 8.dp) {
-                        reasons.forEach { value ->
-                            FilterChip(title = ClientsText.closingReason(value) ?: value, isSelected = reason == value, tone = Theme.blue) {
-                                reason = value
-                                form.clear("reason")
-                            }
-                        }
+            StitchedDivider()
+            FormFlow {
+                if (target.isDeath) {
+                    DateTimeField(label = L("Day it happened"), date = day, zone = ZoneId.systemDefault(), max = Instant.now(), components = setOf(DatePickerComponent.date), key = "day", form = form, required = true, icon = "calendar-days")
+                } else {
+                    FormField(label = L("Reason"), key = "reason", form = form, required = true, icon = "list-checks", below = true) {
+                        FormChoices(
+                            options = reasons.map { OptionCard(it, title = ClientsText.closingReason(it) ?: it, icon = null) },
+                            selection = stateOf<String?>({ reason }, { reason = it; form.clear("reason") }),
+                            invalid = form.error("reason") != null,
+                            minimum = 150.dp,
+                        )
                     }
                 }
-            }
-            PMTextField(
-                if (reason == "other" && !target.isDeath) L("Note") else L("Note (optional)"),
-                text = note,
-                key = "note",
-                form = form,
-                prompt = if (target.isDeath) L("e.g. The family called to let us know") else L("e.g. Moved to Monterrey"),
-                multiline = true,
-                required = reason == "other" && !target.isDeath,
-                lines = 2..6,
-            )
-            // The stamp: whose name the change stays under, shown before it is made.
-            ClientsStamp(signed = signs)
-            if (signs) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FieldLabel(L("Your signature"), required = true)
-                    SignatureCapture(modes = SignatureCaptureMode.savedOrDrawn, draft = signature, saved = savedSignature, savedHint = L("Your saved signature goes on this record."), label = null, form = form)
+                PMTextField(
+                    if (reason == "other" && !target.isDeath) L("Note") else L("Note (optional)"),
+                    text = note,
+                    key = "note",
+                    form = form,
+                    prompt = if (target.isDeath) L("e.g. The family called to let us know") else L("e.g. Moved to Monterrey"),
+                    multiline = true,
+                    required = reason == "other" && !target.isDeath,
+                    lines = 2..6,
+                    icon = "notebook-pen",
+                )
+                // The stamp: whose name the change stays under, shown before it is made.
+                ClientsStamp(signed = signs)
+                if (signs) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FieldLabel(L("Your signature"), required = true)
+                        SignatureCapture(modes = SignatureCaptureMode.savedOrDrawn, draft = signature, saved = savedSignature, savedHint = L("Your saved signature goes on this record."), label = null, form = form)
+                    }
                 }
+                PMTextField(LF("Type %@ to confirm", target.confirmName), text = typed, key = "typed", form = form, prompt = target.confirmName, capitalization = KeyboardCapitalization.None, required = true, icon = "pen-line")
             }
-            PMTextField(LF("Type %@ to confirm", target.confirmName), text = typed, key = "typed", form = form, prompt = target.confirmName, capitalization = KeyboardCapitalization.None, required = true)
         }
     }
     LaunchedEffect(Unit) { loadPreview() }
@@ -277,7 +283,6 @@ fun ClientsClosingSheet(target: ClientsClosingTarget, onDone: (ClientsClosingRes
 @Composable
 private fun ClientsClosingConsequences(target: ClientsClosingTarget, preview: ClientsClosingPreview?, previewFailed: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(L("What happens").uppercase(), style = brandText(11.2, FontWeight.ExtraBold).tracking(1.34), color = Theme.inkSoft)
         if (preview != null) {
             val visits = preview.upcomingVisits ?: emptyList()
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -324,7 +329,7 @@ private fun ClientsClosingConsequences(target: ClientsClosingTarget, preview: Cl
                 )
             }
         } else if (previewFailed) {
-            Text(L("Could not check what is booked. Close and try again."), style = Theme.text(14, FontWeight.Bold), color = Theme.destructive)
+            FormNotice(tone = FormNotice.Tone.danger, message = L("Could not check what is booked. Close and try again."))
         } else {
             ClientsSmallSpinner(L("Checking what is booked…"))
         }

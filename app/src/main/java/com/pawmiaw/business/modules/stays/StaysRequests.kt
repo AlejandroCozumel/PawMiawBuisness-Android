@@ -554,226 +554,256 @@ private fun StaysRequestSheet(request: StaysRequest, onOpenStay: (String) -> Uni
         primaryIcon = answerIcon,
         onPrimary = if (canAnswer) ({ submit() }) else null,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusChip(text = status.first, state = status.second)
-            request.createdAt?.let { created ->
-                Text(LF("Asked %@", StaysDay.short(created.take(10))), style = Theme.text(12), color = Theme.inkSoft)
+        FormFlow {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                StatusChip(text = status.first, state = status.second)
+                request.createdAt?.let { created ->
+                    Text(LF("Asked %@", StaysDay.short(created.take(10))), style = Theme.text(12), color = Theme.inkSoft)
+                }
             }
-        }
 
-        // MARK: What was asked
-        ModalSection(title = L("What they asked for")) {
-            FactRow(
-                label = if (request.kind == "program") L("Start") else L("Dates"),
-                value = StaysWords.requestRange(request.kind, request.startDay, request.endDay) +
-                    (StaysWords.requestLength(request.kind, request.startDay, request.endDay)?.let { " · $it" } ?: ""),
-            )
-            if (request.familyAcceptedAt != null) {
-                Text(L("The family accepted these dates you proposed."), style = Theme.text(12, FontWeight.SemiBold), color = Theme.blueText)
+            // MARK: What was asked
+            FormBlock(question = FormQuestion.what, title = L("What they asked for"), systemImage = "paw-print") {
+                val deposit = request.depositPercent ?: 0
+                FormFacts(
+                    listOf(
+                        FormFact(
+                            if (request.kind == "program") L("Start") else L("Dates"),
+                            value = StaysWords.requestRange(request.kind, request.startDay, request.endDay) +
+                                (StaysWords.requestLength(request.kind, request.startDay, request.endDay)?.let { " · $it" } ?: ""),
+                            icon = "calendar-range", hue = Hue.butter,
+                        ),
+                        FormFact(L("Family"), value = request.clientName ?: L("A family"), icon = "phone", hue = Hue.sky),
+                        FormFact(L("Where"), value = request.address, icon = "map-pin", hue = Hue.mint),
+                        FormFact(L("What they are looking for"), value = request.program, icon = "graduation-cap"),
+                        if (deposit > 0) {
+                            FormFact(L("Deposit"), value = LF("%d%% of the stay, as your store settings ask. Take it from the stay once it is confirmed.", deposit), icon = "wallet", hue = Hue.peach)
+                        } else null,
+                        FormFact(L("Location"), value = request.location?.name, icon = "map-pin", hue = Hue.mint),
+                    ),
+                )
+                if (request.familyAcceptedAt != null) {
+                    Text(L("The family accepted these dates you proposed."), style = Theme.text(12, FontWeight.SemiBold), color = Theme.blueText)
+                }
+                request.clientPhone.nonEmpty?.let { PhoneLink(phone = it) }
+                request.notes.nonEmpty?.let { FormNotice(message = "“$it”", icon = "notebook-pen") }
             }
-            FactRow(label = L("Family"), value = request.clientName ?: L("A family"))
-            request.clientPhone.nonEmpty?.let { PhoneLink(phone = it) }
-            request.address.nonEmpty?.let { FactRow(label = L("Where"), value = it) }
-            request.program.nonEmpty?.let { FactRow(label = L("What they are looking for"), value = it) }
-            val deposit = request.depositPercent
-            if (deposit != null && deposit > 0) {
-                FactRow(label = L("Deposit"), value = LF("%d%% of the stay, as your store settings ask. Take it from the stay once it is confirmed.", deposit))
-            }
-            request.location?.name?.let { FactRow(label = L("Location"), value = it) }
-            request.notes.nonEmpty?.let { StaysNoteBlock(label = L("Notes"), text = "“$it”") }
-        }
 
-        if (request.isStayKind && (request.pets ?: emptyList()).any { !(it.vaccines ?: emptyList()).isEmpty() }) {
-            ModalSection(
-                title = L("Vaccines"),
-                subtitle = L("Against your stay rules, from what the family and your records show. You can confirm a paper certificate at check-in."),
-            ) {
-                for (pet in request.pets ?: emptyList()) {
+            if (request.isStayKind && (request.pets ?: emptyList()).any { !(it.vaccines ?: emptyList()).isEmpty() }) {
+                FormBlock(
+                    question = FormQuestion.health,
+                    title = L("Vaccines"),
+                    hint = L("Against your stay rules, from what the family and your records show. You can confirm a paper certificate at check-in."),
+                    systemImage = "syringe",
+                ) {
+                    for (pet in request.pets ?: emptyList()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(pet.name ?: "", style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
+                            if ((pet.vaccines ?: emptyList()).isEmpty()) Text(L("None required for this pet."), style = Theme.text(12), color = Theme.inkSoft)
+                            for (vaccine in pet.vaccines ?: emptyList()) {
+                                val shape = RoundedCornerShape(Theme.boxRadius)
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .border(Theme.borderWidth, Theme.borderSoft, shape)
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(StaysWords.vaccine(vaccine.key), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
+                                        Text(
+                                            vaccine.matchedName?.let { name ->
+                                                name + (vaccine.validUntil?.let { " · " + LF("valid until %@", StaysDay.format(it.take(10), "dMMMyyyy")) } ?: "")
+                                            } ?: L("No record found"),
+                                            style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    StatusChip(text = StaysWords.vaccineStatus(vaccine.status), state = ProviderState.vaccine(vaccine.status))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // The outcome
+            when (request.status) {
+                "proposed" -> {
+                    val start = request.proposedStartDay ?: request.startDay
+                    NoticeCard(
+                        tone = NoticeCard.Tone.info,
+                        title = LF("You proposed %@", StaysWords.requestRange(request.kind, start, request.proposedEndDay ?: start)),
+                        message = (request.providerMessage.nonEmpty?.let { "“$it” " } ?: "") + L("Waiting for the family to accept or cancel."),
+                    )
+                }
+                "declined" -> NoticeCard(tone = NoticeCard.Tone.problem, title = L("Declined"), message = request.providerMessage?.let { "“$it”" })
+                "cancelled" -> NoticeCard(tone = NoticeCard.Tone.info, title = L("The family cancelled this request"))
+                "confirmed" -> {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(pet.name ?: "", style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                        if ((pet.vaccines ?: emptyList()).isEmpty()) Text(L("None required for this pet."), style = Theme.text(12), color = Theme.inkSoft)
-                        for (vaccine in pet.vaccines ?: emptyList()) {
-                            val shape = RoundedCornerShape(Theme.boxRadius)
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .border(Theme.borderWidth, Theme.borderSoft, shape)
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text(StaysWords.vaccine(vaccine.key), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
-                                    Text(
-                                        vaccine.matchedName?.let { name ->
-                                            name + (vaccine.validUntil?.let { " · " + LF("valid until %@", StaysDay.format(it.take(10), "dMMMyyyy")) } ?: "")
-                                        } ?: L("No record found"),
-                                        style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        val appointments = request.appointmentIds ?: emptyList()
+                        NoticeCard(
+                            tone = NoticeCard.Tone.success, title = L("Confirmed"),
+                            message = if (appointments.isEmpty()) null else LP(appointments.size, "%d visit booked.", "%d visits booked."),
+                        )
+                        val stayIds = request.stayIds ?: emptyList()
+                        FlowLayout(spacing = 6.dp) {
+                            stayIds.forEachIndexed { index, stayId ->
+                                PMButton(
+                                    if (stayIds.size == 1) L("Open the stay") else LF("Day %d", index + 1),
+                                    systemImage = "bed-double", variant = ButtonVariant.outline, size = ButtonSize.compact,
+                                ) {
+                                    dismiss()
+                                    onOpenStay(stayId)
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {}
+            }
+
+            if (canAnswer) {
+                // The three answers as one switch (web AnswerModeSwitch): icons on a phone, words beside them on the chosen one.
+                FormBlock(question = FormQuestion.save, title = L("Answer")) {
+                    Segmented(
+                        options = (if (expired) emptyList() else listOf(Segmented.Option(StaysAnswerMode.confirm, if (mode.value == StaysAnswerMode.confirm) L("Confirm") else "", icon = "check"))) +
+                            listOf(
+                                Segmented.Option(StaysAnswerMode.propose, if (mode.value == StaysAnswerMode.propose) L("Other dates") else "", icon = "calendar-clock"),
+                                Segmented.Option(StaysAnswerMode.decline, if (mode.value == StaysAnswerMode.decline) L("Decline") else "", icon = "circle-x"),
+                            ),
+                        selection = mode,
+                        label = L("Answer"),
+                    )
+                    when (mode.value) {
+                        StaysAnswerMode.confirm -> {
+                            if (request.isStayKind) {
+                                FormField(label = L("Room")) {
+                                    // A room that doesn't fit says why and can't be chosen.
+                                    FormChoices(
+                                        options = listOf(OptionCard<String?>(null, title = L("Decide later"), description = L("Assign a room before arrival"), icon = "clock-3", hue = Hue.grey)) +
+                                            roomChoices.map { choice ->
+                                                OptionCard<String?>(
+                                                    choice.unit.id, title = choice.unit.name,
+                                                    description = if (choice.available) choice.detail else StaysWords.unitKind(choice.unit.kind),
+                                                    icon = "door-open", unavailableReason = if (choice.available) null else choice.detail, hue = Hue.mint,
+                                                )
+                                            },
+                                        selection = stateOf({ unitId }, { unitId = it }),
                                     )
                                 }
-                                Spacer(Modifier.width(8.dp))
-                                StatusChip(text = StaysWords.vaccineStatus(vaccine.status), state = ProviderState.vaccine(vaccine.status))
+                                FormGrid {
+                                    MoneyField(
+                                        label = if (request.kind == "daycare") L("Price per pet per day") else L("Price per pet per night"),
+                                        cents = rate, hint = L("The room’s rate"),
+                                    )
+                                    PMTextField(L("A line for the family (optional)"), text = message, prompt = L("e.g. See you on Friday!"), icon = "message-circle")
+                                }
+                                if (request.kind == "daycare" && request.startDay != request.endDay) {
+                                    Text(L("Daycare is booked as one day stay per day."), style = Theme.text(12), color = Theme.inkSoft)
+                                }
+                            } else if (request.kind == "homestay") {
+                                MenuField(
+                                    label = L("Sitter"), options = listOf("" to L("Decide later")) + sitters.map { it.id to it.label },
+                                    selection = sitterId, key = "sitter", form = form, icon = "user-round", hue = Hue.teal,
+                                )
+                                if (request.address.nonEmpty == null) {
+                                    FormNotice(
+                                        tone = FormNotice.Tone.warn,
+                                        message = L("The family didn’t say where. The home stay uses the family’s default address; add one on the client if they have none."),
+                                    )
+                                }
+                                StaysHomePlanForm(plan = plan, lockDays = true, form = form)
+                                PMTextField(L("A line for the family (optional)"), text = message, icon = "message-circle")
+                                if (conflict) StaysHomeTeam.conflictNotice(confirmed = bookAnyway)
+                                ToggleRow(title = L("Send as a quote"), subtitle = L("The family accepts it in the app"), isOn = sendQuote, icon = "send")
+                            } else {
+                                FormGrid {
+                                    MenuField(
+                                        label = L("Service"),
+                                        options = if (services.isEmpty()) listOf("" to StaysWords.requestKind(request.kind)) else services.map { it.id to (it.label ?: "") },
+                                        selection = stateOf({ serviceId }, { id ->
+                                            serviceId = id
+                                            val minutes = services.firstOrNull { it.id == id }?.defaultDurationMinutes.int
+                                            if (minutes != null && minutes > 0) duration = minutes
+                                        }),
+                                        icon = "paw-print",
+                                    )
+                                    MenuField(
+                                        label = L("Who goes"), options = listOf("" to L("Decide later")) + members.map { it.id to it.label }, selection = memberId,
+                                        icon = "user-round", hue = Hue.teal,
+                                    )
+                                }
+                                FormGrid {
+                                    DayField(label = L("First session"), day = firstDay, min = StaysDay.today(), key = "firstSession", form = form, icon = "calendar-days")
+                                    TimeField(label = L("Time"), value = sessionTime, from = "06:00", to = "22:00", icon = "clock-3")
+                                    MenuField(
+                                        label = L("Weekly sessions"), options = (1..12).map { it to "$it" },
+                                        selection = stateOf({ sessions.intValue }, { sessions.intValue = it }),
+                                    )
+                                }
+                                MenuField(
+                                    label = L("Length of each visit"),
+                                    options = (listOf(30, 45, 60, 90, 120, 180, 240, 480, 720) + duration).toSortedSet().map { it to StaysHomePlanForm.minutesText(it) },
+                                    selection = stateOf({ duration }, { duration = it }),
+                                    icon = "hourglass",
+                                )
+                                PMTextField(L("A line for the family (optional)"), text = message, icon = "message-circle")
+                                val total = programVisits().size * max(1, (request.pets ?: emptyList()).size)
+                                val soft = Theme.inkSoft
+                                Text(
+                                    buildAnnotatedString {
+                                        append(if (total == 1) L("1 visit will be booked.") else LF("%d visits will be booked.", total))
+                                        withStyle(SpanStyle(color = soft)) {
+                                            append(if ((request.pets ?: emptyList()).size > 1) " " + L("One per pet, at the same time.") else "")
+                                        }
+                                    },
+                                    style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong,
+                                )
                             }
                         }
-                    }
-                }
-            }
-        }
-
-        // The outcome
-        when (request.status) {
-            "proposed" -> {
-                val start = request.proposedStartDay ?: request.startDay
-                NoticeCard(
-                    tone = NoticeCard.Tone.info,
-                    title = LF("You proposed %@", StaysWords.requestRange(request.kind, start, request.proposedEndDay ?: start)),
-                    message = (request.providerMessage.nonEmpty?.let { "“$it” " } ?: "") + L("Waiting for the family to accept or cancel."),
-                )
-            }
-            "declined" -> NoticeCard(tone = NoticeCard.Tone.problem, title = L("Declined"), message = request.providerMessage?.let { "“$it”" })
-            "cancelled" -> NoticeCard(tone = NoticeCard.Tone.info, title = L("The family cancelled this request"))
-            "confirmed" -> {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val appointments = request.appointmentIds ?: emptyList()
-                    NoticeCard(
-                        tone = NoticeCard.Tone.success, title = L("Confirmed"),
-                        message = if (appointments.isEmpty()) null else LP(appointments.size, "%d visit booked.", "%d visits booked."),
-                    )
-                    val stayIds = request.stayIds ?: emptyList()
-                    FlowLayout(spacing = 6.dp) {
-                        stayIds.forEachIndexed { index, stayId ->
-                            PMButton(
-                                if (stayIds.size == 1) L("Open the stay") else LF("Day %d", index + 1),
-                                systemImage = "bed-double", variant = ButtonVariant.outline, size = ButtonSize.compact,
-                            ) {
-                                dismiss()
-                                onOpenStay(stayId)
-                            }
-                        }
-                    }
-                }
-            }
-            else -> {}
-        }
-
-        if (canAnswer) {
-            // The answer in its own bordered box (web: a card under the facts), the three answers as one
-            // switch (web AnswerModeSwitch): icons on a phone, words beside them on the chosen one.
-            Card(padding = 16.dp, spacing = 20.dp, flat = true) {
-                Segmented(
-                    options = (if (expired) emptyList() else listOf(Segmented.Option(StaysAnswerMode.confirm, if (mode.value == StaysAnswerMode.confirm) L("Confirm") else "", icon = "check"))) +
-                        listOf(
-                            Segmented.Option(StaysAnswerMode.propose, if (mode.value == StaysAnswerMode.propose) L("Other dates") else "", icon = "calendar-clock"),
-                            Segmented.Option(StaysAnswerMode.decline, if (mode.value == StaysAnswerMode.decline) L("Decline") else "", icon = "circle-x"),
-                        ),
-                    selection = mode,
-                    label = L("Answer"),
-                )
-                when (mode.value) {
-                    StaysAnswerMode.confirm -> {
-                        if (request.isStayKind) {
-                            FormField(label = L("Room")) {
-                                // A room that doesn't fit says why and stays unchosen.
-                                ChoiceCards(
-                                    options = listOf(Triple<String?, String, String?>(null, L("Decide later"), L("Assign a room before arrival"))) +
-                                        roomChoices.map { Triple<String?, String, String?>(it.unit.id, it.unit.name, it.detail) },
-                                    selection = stateOf({ unitId }, { id ->
-                                        val choice = if (id != null) roomChoices.firstOrNull { it.unit.id == id } else null
-                                        if (choice != null && !choice.available) Toast.error(choice.detail) else unitId = id
+                        StaysAnswerMode.propose -> {
+                            val single = request.kind == "program"
+                            FormGrid {
+                                DayField(
+                                    label = if (single) L("Start") else if (request.kind == "boarding") L("Check-in") else L("From"),
+                                    day = stateOf({ startDay }, { value ->
+                                        startDay = value
+                                        val gap = if (request.kind == "boarding") 1 else 0
+                                        if (endDay.value < value || (request.kind == "boarding" && endDay.value <= value)) endDay.value = StaysDay.add(value, gap)
+                                        form.clear("dates")
                                     }),
+                                    min = StaysDay.today(), key = "dates", form = form, icon = "calendar-days",
                                 )
-                            }
-                            MoneyField(
-                                label = if (request.kind == "daycare") L("Price per pet per day") else L("Price per pet per night"),
-                                cents = rate, hint = L("The room’s rate"),
-                            )
-                            PMTextField(L("A line for the family (optional)"), text = message, prompt = L("e.g. See you on Friday!"))
-                            if (request.kind == "daycare" && request.startDay != request.endDay) {
-                                Text(L("Daycare is booked as one day stay per day."), style = Theme.text(12), color = Theme.inkSoft)
-                            }
-                        } else if (request.kind == "homestay") {
-                            MenuField(
-                                label = L("Sitter"), options = listOf("" to L("Decide later")) + sitters.map { it.id to it.label },
-                                selection = sitterId, key = "sitter", form = form,
-                            )
-                            if (request.address.nonEmpty == null) {
-                                NoticeCard(
-                                    tone = NoticeCard.Tone.warning,
-                                    title = L("The family didn’t say where. The home stay uses the family’s default address; add one on the client if they have none."),
-                                )
-                            }
-                            StaysHomePlanForm(plan = plan, lockDays = true, form = form)
-                            PMTextField(L("A line for the family (optional)"), text = message)
-                            if (conflict) StaysHomeTeam.conflictNotice(confirmed = bookAnyway)
-                            ToggleRow(title = L("Send as a quote"), subtitle = L("The family accepts it in the app"), isOn = sendQuote)
-                        } else {
-                            MenuField(
-                                label = L("Service"),
-                                options = if (services.isEmpty()) listOf("" to StaysWords.requestKind(request.kind)) else services.map { it.id to (it.label ?: "") },
-                                selection = stateOf({ serviceId }, { id ->
-                                    serviceId = id
-                                    val minutes = services.firstOrNull { it.id == id }?.defaultDurationMinutes.int
-                                    if (minutes != null && minutes > 0) duration = minutes
-                                }),
-                            )
-                            MenuField(label = L("Who goes"), options = listOf("" to L("Decide later")) + members.map { it.id to it.label }, selection = memberId)
-                            DayField(label = L("First session"), day = firstDay, min = StaysDay.today(), key = "firstSession", form = form)
-                            TimeField(label = L("Time"), value = sessionTime, from = "06:00", to = "22:00")
-                            MenuField(
-                                label = L("Weekly sessions"), options = (1..12).map { it to "$it" },
-                                selection = stateOf({ sessions.intValue }, { sessions.intValue = it }),
-                            )
-                            MenuField(
-                                label = L("Length of each visit"),
-                                options = (listOf(30, 45, 60, 90, 120, 180, 240, 480, 720) + duration).toSortedSet().map { it to StaysHomePlanForm.minutesText(it) },
-                                selection = stateOf({ duration }, { duration = it }),
-                            )
-                            PMTextField(L("A line for the family (optional)"), text = message)
-                            val total = programVisits().size * max(1, (request.pets ?: emptyList()).size)
-                            val soft = Theme.inkSoft
-                            Text(
-                                buildAnnotatedString {
-                                    append(if (total == 1) L("1 visit will be booked.") else LF("%d visits will be booked.", total))
-                                    withStyle(SpanStyle(color = soft)) {
-                                        append(if ((request.pets ?: emptyList()).size > 1) " " + L("One per pet, at the same time.") else "")
-                                    }
-                                },
-                                style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong,
-                            )
-                        }
-                    }
-                    StaysAnswerMode.propose -> {
-                        val single = request.kind == "program"
-                        DayField(
-                            label = if (single) L("Start") else if (request.kind == "boarding") L("Check-in") else L("From"),
-                            day = stateOf({ startDay }, { value ->
-                                startDay = value
-                                val gap = if (request.kind == "boarding") 1 else 0
-                                if (endDay.value < value || (request.kind == "boarding" && endDay.value <= value)) endDay.value = StaysDay.add(value, gap)
-                                form.clear("dates")
-                            }),
-                            min = StaysDay.today(), key = "dates", form = form,
-                        )
-                        if (!single) {
-                            DayField(label = if (request.kind == "boarding") L("Check-out") else L("Last day"), day = endDay, min = startDay)
-                        }
-                        PMTextField(L("A line for the family (optional)"), text = message, prompt = L("e.g. We are full that weekend, the next one is free."), multiline = true)
-                    }
-                    StaysAnswerMode.decline -> {
-                        FlowLayout(spacing = 6.dp) {
-                            for (quick in listOf("We are full on those dates.", "We can’t take this pet.", "We don’t offer that at the moment.")) {
-                                FilterChip(title = L(quick), isSelected = reason.value == L(quick)) {
-                                    reason.value = L(quick)
-                                    form.clear("reason")
+                                if (!single) {
+                                    DayField(label = if (request.kind == "boarding") L("Check-out") else L("Last day"), day = endDay, min = startDay, icon = "calendar-days")
                                 }
                             }
+                            PMTextField(
+                                L("A line for the family (optional)"), text = message, prompt = L("e.g. We are full that weekend, the next one is free."), multiline = true,
+                                icon = "message-circle",
+                            )
                         }
-                        PMTextField(L("Why (the family reads this)"), text = reason, key = "reason", form = form, multiline = true)
+                        StaysAnswerMode.decline -> {
+                            // A quick reason fills the words; they can still be changed.
+                            FormChoices(
+                                options = listOf("We are full on those dates.", "We can’t take this pet.", "We don’t offer that at the moment.").map {
+                                    OptionCard(L(it), title = L(it), icon = null, hue = Hue.grey)
+                                },
+                                selection = stateOf<String?>({ reason.value.nonEmpty }, { picked ->
+                                    reason.value = picked ?: reason.value
+                                    form.clear("reason")
+                                }),
+                                stacked = true,
+                            )
+                            PMTextField(L("Why (the family reads this)"), text = reason, key = "reason", form = form, multiline = true, icon = "notebook-pen")
+                        }
                     }
                 }
+            } else if (request.status == "pending") {
+                Text(L("Someone with access to book this can answer it."), style = Theme.text(14), color = Theme.inkSoft)
             }
-        } else if (request.status == "pending") {
-            Text(L("Someone with access to book this can answer it."), style = Theme.text(14), color = Theme.inkSoft)
         }
     }
 

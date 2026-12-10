@@ -58,6 +58,8 @@ def to_path(el):
 icons = {}
 for folder in sorted(glob.glob(os.path.join(ASSETS, 'lucide-*.imageset'))):
     name = os.path.basename(folder)[len('lucide-'):-len('.imageset')]
+    # iOS names "…-image" sets "…-image-icon" (Xcode drops a trailing "Image"): the icon's own name here.
+    if name.endswith('-image-icon'): name = name[:-len('-icon')]
     svg = glob.glob(os.path.join(folder, '*.svg'))[0]
     root = ET.parse(svg).getroot()
     paths = [p for p in (to_path(el) for el in root.iter() if el is not root) if p]

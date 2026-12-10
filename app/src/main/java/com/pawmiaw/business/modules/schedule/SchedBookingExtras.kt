@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,6 +39,7 @@ import com.pawmiaw.business.*
 import com.pawmiaw.business.clients.ClientsAddress
 import com.pawmiaw.business.clients.ClientsAddressSheet
 import com.pawmiaw.business.clients.ClientsHome
+import com.pawmiaw.business.hospital.HospTone
 import com.pawmiaw.business.hospital.HospVitalsDraft
 import com.pawmiaw.business.hospital.HospVitalsError
 import com.pawmiaw.business.hospital.HospVitalsFields
@@ -159,7 +161,6 @@ fun SchedRepeatFields(
     /** The first visit's day. */
     firstDay: String,
     category: String?,
-    invalid: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val shown = 8
@@ -181,81 +182,76 @@ fun SchedRepeatFields(
         )
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FlowLayout(spacing = 8.dp) {
-            FilterChip(title = L("Does not repeat"), isSelected = choice == "none") { draft.value = draft.value.copy(on = false) }
-            presets.forEach { preset ->
-                FilterChip(title = preset.label, isSelected = choice == preset.id) { pick(preset) }
-            }
-            FilterChip(title = L("Other…"), isSelected = choice == "custom") { draft.value = draft.value.copy(on = true, choice = "custom") }
+    fun pickChoice(picked: String) {
+        when (picked) {
+            "none" -> draft.value = draft.value.copy(on = false)
+            "custom" -> draft.value = draft.value.copy(on = true, choice = "custom")
+            else -> presets.firstOrNull { it.id == picked }?.let { pick(it) }
         }
+    }
+
+    val choiceOptions = listOf(OptionCard("none", title = L("Does not repeat"), icon = null, hue = Hue.butter)) +
+        presets.map { OptionCard(it.id, title = it.label, icon = null, hue = Hue.butter) } +
+        listOf(OptionCard("custom", title = L("Other…"), icon = null, hue = Hue.butter))
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FormChoices(options = choiceOptions, selection = stateOf<String>({ choice }, { pickChoice(it) }), minimum = 150.dp)
         if (value.on) {
-            val shape = RoundedCornerShape(Theme.boxRadius)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .border(if (invalid) 2.dp else 1.dp, if (invalid) Theme.coral else Theme.borderSoft, shape)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (choice == "custom") {
-                    Segmented(
-                        options = listOf(
-                            Segmented.Option("weeks", L("Every N weeks")),
-                            Segmented.Option("weekdays", L("On these days")),
-                        ),
-                        selection = stateOf({ draft.value.mode }, { draft.value = draft.value.copy(mode = it) }),
-                        look = Segmented.Look.raised,
-                        label = L("Repeat"),
+            if (choice == "custom") {
+                Segmented(
+                    options = listOf(
+                        Segmented.Option("weeks", L("Every N weeks")),
+                        Segmented.Option("weekdays", L("On these days")),
+                    ),
+                    selection = stateOf({ draft.value.mode }, { draft.value = draft.value.copy(mode = it) }),
+                    look = Segmented.Look.raised,
+                    label = L("Repeat"),
+                )
+                if (value.mode == "weekdays") SchedWeekdayChips(draft, firstDay)
+                FormStepper(
+                    L("Every"), value = stateOf({ draft.value.everyWeeks }, { draft.value = draft.value.copy(everyWeeks = it) }),
+                    range = 1..SchedRepeat.maxWeeks, icon = "repeat",
+                ) { "$it ${L("week(s)")}" }
+            }
+            if (value.mode == "weeks") {
+                FormStepper(
+                    L("How many times"), value = stateOf({ draft.value.occurrences }, { draft.value = draft.value.copy(occurrences = it) }),
+                    range = 2..52, icon = "hash",
+                ) { "$it ${L("visits in all")}" }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    DayField(
+                        label = L("Until"),
+                        day = stateOf({ until }, { draft.value = draft.value.copy(until = it) }),
+                        min = firstDay,
+                        max = SchedRepeat.lastUntil(firstDay),
                     )
-                    if (value.mode == "weekdays") SchedWeekdayChips(draft, firstDay)
-                    SchedStepper(value = value.everyWeeks, range = 1..SchedRepeat.maxWeeks, onChange = { draft.value = draft.value.copy(everyWeeks = it) }) {
-                        Text("${L("Every")} ${value.everyWeeks} ${L("week(s)")}", style = Theme.text(15, FontWeight.SemiBold), color = Theme.inkStrong)
+                    if (SchedRepeat.untilProblem(firstDay, until)) {
+                        Text(L("Choose an end date within 26 weeks of the first visit"), style = Theme.text(13, FontWeight.SemiBold), color = Theme.coralText)
+                    } else if (value.mode == "weekdays") {
+                        val days = SchedRepeat.weekdays(value.weekdays, first = firstDay).joinToString(", ") { SchedRepeat.weekdayLabel(it) }
+                        Text(LF("%@ visits · %@ · until %@", dates.size.toString(), days, SchedDay.shortLabel(until)), style = Theme.captionFont, color = Theme.inkSoft)
                     }
                 }
-                if (value.mode == "weeks") {
-                    SchedStepper(value = value.occurrences, range = 2..52, onChange = { draft.value = draft.value.copy(occurrences = it) }) {
-                        Text(
-                            if (choice == "custom") "${value.occurrences} ${L("visits in all")}" else "${L("How many times")}: ${value.occurrences}",
-                            style = Theme.text(15, FontWeight.SemiBold),
-                            color = Theme.inkStrong,
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        DayField(
-                            label = L("Until"),
-                            day = stateOf({ until }, { draft.value = draft.value.copy(until = it) }),
-                            min = firstDay,
-                            max = SchedRepeat.lastUntil(firstDay),
-                        )
-                        if (SchedRepeat.untilProblem(firstDay, until)) {
-                            Text(L("Choose an end date within 26 weeks of the first visit"), style = Theme.text(13, FontWeight.SemiBold), color = Theme.coralText)
-                        } else if (value.mode == "weekdays") {
-                            val days = SchedRepeat.weekdays(value.weekdays, first = firstDay).joinToString(", ") { SchedRepeat.weekdayLabel(it) }
-                            Text(LF("%@ visits · %@ · until %@", dates.size.toString(), days, SchedDay.shortLabel(until)), style = Theme.captionFont, color = Theme.inkSoft)
+            }
+            if (dates.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowLayout(spacing = 6.dp) {
+                        dates.take(shown).forEach { day ->
+                            Text(
+                                SchedDay.shortLabel(day),
+                                style = Theme.text(12, FontWeight.SemiBold),
+                                color = Theme.inkStrong,
+                                modifier = Modifier
+                                    .background(Theme.blueWash, RoundedCornerShape(50))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                        if (dates.size > shown) {
+                            Text(LF("and %@ more", (dates.size - shown).toString()), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
                         }
                     }
-                }
-                if (dates.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FlowLayout(spacing = 6.dp) {
-                            dates.take(shown).forEach { day ->
-                                Text(
-                                    SchedDay.shortLabel(day),
-                                    style = Theme.text(12, FontWeight.SemiBold),
-                                    color = Theme.inkStrong,
-                                    modifier = Modifier
-                                        .background(Theme.blueWash, RoundedCornerShape(50))
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                )
-                            }
-                            if (dates.size > shown) {
-                                Text(LF("and %@ more", (dates.size - shown).toString()), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
-                            }
-                        }
-                        Text(LF("%@ visits are booked now. Days that are closed or already taken are skipped.", dates.size.toString()), style = Theme.captionFont, color = Theme.inkSoft)
-                    }
+                    Text(LF("%@ visits are booked now. Days that are closed or already taken are skipped.", dates.size.toString()), style = Theme.captionFont, color = Theme.inkSoft)
                 }
             }
         }
@@ -264,54 +260,16 @@ fun SchedRepeatFields(
 
 @Composable
 private fun SchedWeekdayChips(draft: MutableState<SchedRepeatDraft>, firstDay: String) {
-    val chosen = SchedRepeat.weekdays(draft.value.weekdays, first = firstDay)
     val locked = SchedRepeat.isoWeekday(firstDay)
-    FlowLayout(spacing = 6.dp) {
-        for (weekday in 1..7) {
-            FilterChip(title = SchedRepeat.weekdayLabel(weekday), isSelected = chosen.contains(weekday)) {
-                if (weekday != locked) {
-                    val next = if (chosen.contains(weekday)) chosen - weekday else chosen + weekday
-                    draft.value = draft.value.copy(weekdays = SchedRepeat.weekdays(next, first = firstDay))
-                }
-            }
-        }
-    }
-}
-
-/** SwiftUI's `Stepper`: the label, then − and + in one rounded pill. */
-@Composable
-private fun SchedStepper(value: Int, range: IntRange, onChange: (Int) -> Unit, label: @Composable () -> Unit) {
-    val pill = RoundedCornerShape(8.dp)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { label() }
-        Row(
-            Modifier
-                .height(32.dp)
-                .background(Theme.surfaceMuted, pill)
-                .border(Theme.borderWidth, Theme.borderSoft, pill),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val canLower = value > range.first
-            val canRaise = value < range.last
-            Box(
-                Modifier
-                    .width(47.dp)
-                    .height(32.dp)
-                    .alpha(if (canLower) 1f else 0.35f)
-                    .plainButton(enabled = canLower, label = "−") { onChange(maxOf(range.first, value - 1)) },
-                contentAlignment = Alignment.Center,
-            ) { Glyph("minus", 16.dp, tint = Theme.inkStrong) }
-            Box(Modifier.width(1.dp).height(18.dp).background(Theme.borderSoft))
-            Box(
-                Modifier
-                    .width(47.dp)
-                    .height(32.dp)
-                    .alpha(if (canRaise) 1f else 0.35f)
-                    .plainButton(enabled = canRaise, label = "+") { onChange(minOf(range.last, value + 1)) },
-                contentAlignment = Alignment.Center,
-            ) { Glyph("plus", 16.dp, tint = Theme.inkStrong) }
-        }
-    }
+    FormChoices(
+        options = (1..7).map { OptionCard(it, title = SchedRepeat.weekdayLabel(it), icon = if (it == locked) "lock" else null, hue = Hue.butter) },
+        selection = stateOf<Set<Int>>(
+            { SchedRepeat.weekdays(draft.value.weekdays, first = firstDay).toSet() },
+            // The first visit's day is always one of them.
+            { draft.value = draft.value.copy(weekdays = SchedRepeat.weekdays(it.toList(), first = firstDay)) },
+        ),
+        minimum = 96.dp,
+    )
 }
 
 // MARK: - Where a home visit happens
@@ -326,6 +284,8 @@ fun SchedAddressPicker(
     addressId: MutableState<String?>,
     accessNotes: MutableState<String>,
     error: String? = null,
+    /** Its own "Where" title; false inside a sheet's "Where" block, which has it. */
+    titled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val workspace = Workspace.shared
@@ -368,40 +328,34 @@ fun SchedAddressPicker(
 
     LaunchedEffect(clientId) { load(selectNew = false) }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(L("Where"), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
-            if (canEdit && addresses.isNotEmpty()) {
-                Row(
-                    Modifier.plainButton { adding = true },
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Glyph("plus", 14.dp, tint = Theme.blue)
-                    Text(L("New address"), style = Theme.text(13, FontWeight.Bold), color = Theme.blue)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (titled || (canEdit && addresses.isNotEmpty())) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (titled) Text(L("Where"), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
+                Spacer(Modifier.weight(1f))
+                if (canEdit && addresses.isNotEmpty()) {
+                    PMButton(L("New address"), systemImage = "plus", variant = ButtonVariant.link, size = ButtonSize.slim) { adding = true }
                 }
             }
         }
         if (failed && home == null) {
-            NoticeCard(tone = NoticeCard.Tone.warning, title = L("Couldn’t load the addresses."), actionTitle = L("Try again")) {
-                scope.launch { load(selectNew = false) }
+            FormNotice(tone = FormNotice.Tone.warn, title = L("Couldn’t load the addresses.")) {
+                PMButton(L("Try again"), variant = ButtonVariant.link, size = ButtonSize.slim) { scope.launch { load(selectNew = false) } }
             }
         } else if (home == null) {
             SchedProgressView()
         } else if (addresses.isEmpty()) {
-            NoticeCard(
-                tone = NoticeCard.Tone.info,
+            FormNotice(
+                tone = FormNotice.Tone.info,
                 title = L("No address yet"),
                 message = if (canEdit) L("A home visit needs the client’s address. Add it here.") else L("Ask someone who can edit clients to add the address."),
-                actionTitle = if (canEdit) L("Add address") else null,
-                action = if (canEdit) ({ adding = true }) else null,
+                icon = "map-pin",
+                action = if (canEdit) ({ PMButton(L("Add address"), systemImage = "plus", size = ButtonSize.small) { adding = true } }) else null,
             )
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                addresses.forEach { address -> SchedAddressOption(address, active = addressId.value == address.id) { addressId.value = address.id } }
-            }
+            FormChoices(options = addresses.map { schedAddressOption(it) }, selection = addressId, invalid = error != null, stacked = true)
         }
-        if (error != null) Text(error, style = Theme.text(13, FontWeight.SemiBold), color = Theme.coral)
+        if (error != null) Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
         PMTextField(
             L("Arrival & access notes"),
             text = accessNotes,
@@ -409,6 +363,7 @@ fun SchedAddressPicker(
             hint = L("Travels with this visit. Codes and keys go in the address’s access details."),
             optional = true,
             multiline = true,
+            icon = "notebook-pen",
         )
     }
 
@@ -419,37 +374,15 @@ fun SchedAddressPicker(
     }
 }
 
-@Composable
-private fun SchedAddressOption(address: ClientsAddress, active: Boolean, onPick: () -> Unit) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(if (active) Theme.wash(Theme.aqua, 18.0) else Theme.surface, shape)
-            .border(Theme.borderWidth, if (active) Theme.aqua.copy(alpha = 0.7f) else Theme.borderSoft, shape)
-            .plainButton(role = Role.RadioButton) { onPick() }
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Glyph(if (active) "circle-dot" else "circle", 20.dp, tint = if (active) Theme.blue else Theme.inkSoft)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(address.label.nonEmpty ?: L("Address"), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
-                if (address.isDefault == true) Chip(text = L("Default"), tone = Chip.Tone.good, icon = "star")
-                if (address.source == "family") Chip(text = L("From the family"), tone = Chip.Tone.online)
-            }
-            Text(address.formatted ?: address.line1 ?: "—", style = Theme.smallFont, color = Theme.inkStrong)
-            val reference = address.reference.nonEmpty
-            if (reference != null) Text(reference, style = Theme.captionFont, color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (address.vault?.hasVault == true) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph("key-round", 12.dp, tint = Theme.inkSoft)
-                    Text(L("Access details written"), style = Theme.captionFont, color = Theme.inkSoft)
-                }
-            }
-        }
-    }
+/** An address as a choice card: its name, the address and its reference, its tags, whether its access details are written. */
+private fun schedAddressOption(address: ClientsAddress): OptionCard<String> {
+    val tags = listOfNotNull(if (address.isDefault == true) L("Default") else null, if (address.source == "family") L("From the family") else null)
+    val detail = listOfNotNull(address.formatted ?: address.line1 ?: "—", address.reference.nonEmpty).joinToString("\n")
+    return OptionCard(
+        address.id, title = address.label.nonEmpty ?: L("Address"), description = detail, icon = "map-pin",
+        badge = if (tags.isEmpty()) null else tags.joinToString(" · "), hue = Hue.mint,
+        footer = if (address.vault?.hasVault == true) L("Access details written") else null,
+    )
 }
 
 // MARK: - Emergency triage
@@ -504,40 +437,41 @@ fun SchedTriageFields(
     var showVitals by remember { mutableStateOf(false) }
     val shown = draft.value.on || lockOn
     val vitalInvalid = (invalid as? SchedTriageDraft.Missing.vital)?.field
-    val shape = RoundedCornerShape(Theme.boxRadius)
 
     Column(
         modifier
             .formScrollTarget("triage", form)
-            .fillMaxWidth()
-            .background(if (shown) Theme.wash(Theme.pink, 14.0) else Color.Transparent, shape)
-            .padding(if (shown) 12.dp else 0.dp),
+            .fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (!lockOn) {
+        if (lockOn) {
+            FormNotice(tone = FormNotice.Tone.danger, title = L("Emergency"), icon = "siren")
+        } else {
             ToggleRow(
                 title = L("Emergency"),
                 subtitle = L("Triage it: the waiting room goes by priority."),
                 isOn = stateOf({ draft.value.on }, { draft.value = draft.value.copy(on = it) }),
+                icon = "siren", hue = Hue.peach,
             )
         }
         if (shown) {
-            FormField(label = L("Triage")) {
-                PillPicker(
-                    options = HospWords.priorities.map { Pair(it, HospWords.triage(it)) },
-                    choice = stateOf({ draft.value.priority }, { draft.value = draft.value.copy(priority = it, on = true) }),
-                )
-            }
+            FormChoices(
+                options = HospWords.priorities.map { OptionCard(it, title = HospWords.triage(it), icon = null, accent = HospTone.triage(it)) },
+                selection = stateOf<String?>({ draft.value.priority }, { draft.value = draft.value.copy(priority = it, on = true) }),
+                invalid = invalid == SchedTriageDraft.Missing.priority,
+                minimum = 96.dp,
+            )
             if (invalid == SchedTriageDraft.Missing.priority) {
-                Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.priority), style = Theme.text(13, FontWeight.SemiBold), color = Theme.coral)
+                Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.priority), style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
             }
             PMTextField(
                 L("Why"),
                 text = stateOf({ draft.value.reason }, { draft.value = draft.value.copy(reason = it, on = true) }),
                 prompt = L("Why they came, e.g. Hit by a car, breathing fast"),
+                icon = "stethoscope",
             )
             if (invalid == SchedTriageDraft.Missing.reason) {
-                Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.reason), style = Theme.text(13, FontWeight.SemiBold), color = Theme.coral)
+                Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.reason), style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
             }
             SchedDisclosure(
                 title = L("Quick vitals"),

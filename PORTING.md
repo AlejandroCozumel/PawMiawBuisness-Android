@@ -152,6 +152,14 @@ the web's Stripe checkout (`PlanPurchase.start`, the one place Google Play Billi
 Once paid, setup's four steps run natively (`onboarding/Setup*.kt`) on the same `/provider-setup` endpoints
 as the web. Not in it yet (as on iOS): closed days, several stay spaces, the Olfato card.
 
+The Free plan (`free`: one person, one location, 1 GB, no card, no end date; paw-miaw-backend
+lib/provider-free-plan.ts): `access.phase == "free"` is open with no banners; Subscription shows it
+(`modules/money/BillingScreen.kt`). Refusals at the plan's edge (`seat_limit_reached`, the location
+codes, `storage_limit_reached`, Olfato's `olfato_plan_required` / `olfato_plan_quota`) open one sheet,
+`workspace/PlanLimitSheet.kt` (`PlanLimitCenter.show`, hosted on the root; uploads past the storage open it
+from `API.data` itself). The owner of a paused business can "Continue on Free" (`app/FreePlanSheet.kt`).
+Not ported yet: **TODO(free-plan)** a Free card on the plans screen (`onboarding/PlansScreen.kt`).
+
 Team invitations sent to the account are joined from the app (`WorkspaceInvitations`, in
 `auth/WorkspaceChooserView.kt`): with no business yet, in the chooser, and from the account menu.
 

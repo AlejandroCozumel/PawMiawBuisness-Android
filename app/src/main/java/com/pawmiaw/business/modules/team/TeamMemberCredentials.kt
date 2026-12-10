@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -603,18 +604,16 @@ fun TeamCredentialSheet(
         onPrimary = { save() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.large)),
     ) {
-        if (reason != null) NoticeCard(tone = NoticeCard.Tone.info, title = reason)
+        if (reason != null) FormNotice(title = reason)
         if (!editing) {
             if (offered.size > 1) {
                 FormField(L("Type"), key = "type", form = form) {
-                    FlowLayout(spacing = 6.dp) {
-                        offered.forEach { value ->
-                            FilterChip(title = TeamCredentialRules.label(value), isSelected = type == value) {
-                                type = value
-                                form.errors = emptyMap()
-                            }
-                        }
-                    }
+                    val chosen: MutableState<String> = stateOf({ type }, { type = it; form.errors = emptyMap() })
+                    FormChoices(
+                        options = offered.map { OptionCard(it, title = TeamCredentialRules.label(it), icon = "id-card", hue = Hue.teal) },
+                        selection = chosen,
+                        minimum = 160.dp,
+                    )
                 }
             }
             TeamCredentialRules.note(type)?.let { note ->
@@ -622,8 +621,8 @@ fun TeamCredentialSheet(
             }
         }
         if (type == "certification") {
-            PMTextField(L("Certification"), text = title, key = "title", form = form, prompt = L("e.g. Fear Free Certified, Certified Master Groomer"), capitalization = KeyboardCapitalization.Words)
-            PMTextField(L("Issued by"), text = issuer, key = "issuer", form = form, prompt = L("e.g. NDGAA, Fear Free, CCPDT"), hint = L("Optional."))
+            PMTextField(L("Certification"), text = title, key = "title", form = form, prompt = L("e.g. Fear Free Certified, Certified Master Groomer"), capitalization = KeyboardCapitalization.Words, icon = "award")
+            PMTextField(L("Issued by"), text = issuer, key = "issuer", form = form, prompt = L("e.g. NDGAA, Fear Free, CCPDT"), hint = L("Optional."), icon = "landmark")
         }
         if (type == "vet_tech_license") {
             MenuField(
@@ -632,6 +631,7 @@ fun TeamCredentialSheet(
                 selection = stateOf({ designation }, { issuer.value = it }),
                 key = "designation",
                 form = form,
+                icon = "award",
             )
         }
         PMTextField(
@@ -642,6 +642,7 @@ fun TeamCredentialSheet(
             prompt = if (type == "cedula_profesional") "1234567" else if (type == "dea") "AB1234563" else null,
             keyboard = if (type == "cedula_profesional") KeyboardType.Number else KeyboardType.Ascii,
             capitalization = KeyboardCapitalization.Characters,
+            icon = "id-card",
         )
         if (hasState) {
             MenuField(
@@ -650,10 +651,11 @@ fun TeamCredentialSheet(
                 selection = region,
                 key = "region",
                 form = form,
+                icon = "map-pin",
             )
         }
         if (type == "other_license") {
-            PMTextField(L("Issued by"), text = issuer, key = "issuer", form = form, prompt = L("e.g. Colegio de Médicos Veterinarios"))
+            PMTextField(L("Issued by"), text = issuer, key = "issuer", form = form, prompt = L("e.g. Colegio de Médicos Veterinarios"), icon = "landmark")
         }
         OptionalDateField(
             label = L("Expires"),
@@ -664,9 +666,10 @@ fun TeamCredentialSheet(
             key = "expires",
             form = form,
             hint = L("Optional. An expired credential stops counting."),
+            icon = "calendar-days",
         )
         if (type == "dea") {
-            PMTextField(L("Address of the DEA registration"), text = address, key = "address", form = form, hint = L("Printed with the DEA number on controlled prescriptions."))
+            PMTextField(L("Address of the DEA registration"), text = address, key = "address", form = form, hint = L("Printed with the DEA number on controlled prescriptions."), icon = "map-pin")
         }
         TeamCredentialRules.registry(type)?.let { (url, label) ->
             Row(
@@ -679,25 +682,18 @@ fun TeamCredentialSheet(
             }
         }
         if (!editing && isSelf) {
-            val box = RoundedCornerShape(Theme.boxRadius)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .formScrollTarget("declare", form)
-                    .semantics { stateDescription = if (declare) L("On") else L("Off") }
-                    .plainButton { declare = !declare; form.clear("declare") }
-                    .border(Theme.borderWidth, Theme.borderSoft, box)
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Tick(on = declare, modifier = Modifier.padding(top = 2.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(L("I declare this credential is mine and in force"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                    Text(L("Your declaration is kept in the audit log. It shows as verified once someone checks it in the official registry."), style = Theme.text(12), color = Theme.inkSoft)
-                }
+            FormField(label = "", key = "declare", form = form) {
+                FormChoice(
+                    title = L("I declare this credential is mine and in force"),
+                    detail = L("Your declaration is kept in the audit log. It shows as verified once someone checks it in the official registry."),
+                    icon = "shield-check",
+                    hue = Hue.teal,
+                    selected = declare,
+                    multiple = true,
+                    invalid = form.error("declare") != null,
+                    onSelect = { declare = !declare; form.clear("declare") },
+                )
             }
-            form.error("declare")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
         } else if (!editing) {
             Text(
                 LF("%@ declares it is theirs from their own account; until then it shows as not declared.", memberName.nonEmpty ?: L("The professional")),

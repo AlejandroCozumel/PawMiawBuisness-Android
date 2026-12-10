@@ -181,7 +181,27 @@ data class InboxOlfatoChatGateStatus(
     val canSend: Boolean? = null,
     val refusal: String? = null,
     val maxMessageChars: Int? = null,
+    /** The Free plan's questions this month (null on a paid plan). */
+    val freePlan: InboxOlfatoFreePlan? = null,
 )
+
+/** `chat.freePlan`: the Free plan's Olfato AI questions (lib/provider-free-plan.ts `freeOlfatoState`). */
+@Serializable
+data class InboxOlfatoFreePlan(
+    val allowed: Boolean? = null,
+    val monthlyLimit: Int? = null,
+    val used: Int? = null,
+    val resetsAt: String? = null,
+) {
+    /** What the plan's sheet says for a gate of the plan. */
+    fun limit(gate: InboxOlfatoGate): PlanLimit = PlanLimit(
+        code = if (gate == InboxOlfatoGate.planQuota) "olfato_plan_quota" else "olfato_plan_required",
+        plan = "free",
+        limit = monthlyLimit?.toLong(),
+        used = used?.toLong(),
+        resetsAt = resetsAt,
+    )
+}
 
 @Serializable
 data class InboxOlfatoPanel(
@@ -205,10 +225,15 @@ data class InboxOlfatoPanel(
 
 /** What stands before the chat (lib/olfato-business-refusals.ts `olfatoChatGate`). */
 enum class InboxOlfatoGate {
-    loading, error, unavailable, privateSession, offForYou, notice, off, ready;
+    loading, error, unavailable, privateSession, offForYou, notice, off, ready,
+    /** The Free plan: no Olfato AI (`olfato_plan_required`), or this month's questions used (`olfato_plan_quota`). */
+    planRequired, planQuota;
 
     /** Earlier chats stay readable; nothing new can be asked. */
-    val readable: Boolean get() = this == ready || this == off || this == offForYou || this == unavailable
+    val readable: Boolean get() = this == ready || this == off || this == offForYou || this == unavailable || isPlan
+
+    /** A gate of the plan: "See plans" is the way on. */
+    val isPlan: Boolean get() = this == planRequired || this == planQuota
 
     val sentence: String
         get() = when (this) {
@@ -218,6 +243,8 @@ enum class InboxOlfatoGate {
             privateSession -> InboxOlfatoRefusal.sentence("olfato_private")
             offForYou -> InboxOlfatoRefusal.sentence("olfato_chat_off_for_you")
             off -> InboxOlfatoRefusal.sentence("olfato_off")
+            planRequired -> InboxOlfatoRefusal.sentence("olfato_plan_required")
+            planQuota -> InboxOlfatoRefusal.sentence("olfato_plan_quota")
             loading, ready -> ""
         }
 
@@ -230,6 +257,8 @@ enum class InboxOlfatoGate {
                 "olfato_chat_off_for_you" -> offForYou
                 "olfato_notice_required" -> notice
                 "olfato_off" -> if (chat.noticeOutdated == true) notice else off
+                "olfato_plan_required" -> planRequired
+                "olfato_plan_quota" -> planQuota
                 else -> if (chat.canSend == true) ready else unavailable
             }
         }
@@ -431,7 +460,10 @@ class InboxOlfatoRefusal(
     val isForm: Boolean get() = code in formCodes
 
     companion object {
-        val gateCodes: Set<String> = setOf("olfato_unavailable", "olfato_private", "olfato_chat_off_for_you", "olfato_off", "olfato_notice_required")
+        val gateCodes: Set<String> = setOf(
+            "olfato_unavailable", "olfato_private", "olfato_chat_off_for_you", "olfato_off", "olfato_notice_required",
+            "olfato_plan_required", "olfato_plan_quota",
+        )
         val formCodes: Set<String> = setOf("olfato_too_long", "olfato_empty")
 
         fun network(): InboxOlfatoRefusal = InboxOlfatoRefusal(0, "network", emptyMap())
@@ -473,6 +505,8 @@ class InboxOlfatoRefusal(
             "olfato_chat_off_for_you" -> L("Your access doesn’t include Olfato AI. Ask an owner or an admin.")
             "olfato_off" -> L("Olfato AI is turned off for this business.")
             "olfato_notice_required" -> L("Your business has to accept the Olfato AI notice.")
+            "olfato_plan_required" -> L("Olfato AI comes with a paid plan")
+            "olfato_plan_quota" -> L("You've used this month's questions")
             "olfato_empty" -> L("Write a question first.")
             "olfato_busy" -> L("Olfato AI is still answering. Wait for it to finish.")
             "olfato_chat_not_found" -> L("That chat is not here any more.")

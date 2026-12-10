@@ -126,6 +126,20 @@ object ClientSearch {
     }
 }
 
+/**
+ * What a sheet says about one client in the picker's list (web `ClientRowState`): left out (the
+ * client a pet is already with), shown but not choosable, and a line under the contact.
+ */
+data class ClientRowState(
+    val hidden: Boolean = false,
+    val disabled: Boolean = false,
+    val note: String? = null,
+) {
+    companion object {
+        val hidden = ClientRowState(hidden = true)
+    }
+}
+
 /** `ClientPetPicker.Pets`. */
 object ClientPetPicker {
     enum class Pets { none, one, several }
@@ -139,6 +153,12 @@ private val pickerEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
  * - `petNote`: a line under a pet (why a room won't take it) and whether it can't be chosen,
  *   as (text, disabled).
  * - `petHint`: a line under "For {name}" (how booking several pets together works).
+ * - `rowState`: each client's row: hidden, disabled, a note (web `rowState`). Hidden ones leave the count too.
+ * - `canAdd`: offer "Add “Laura”" (web `canAdd`): off where the client must already exist.
+ * - `emptyText`: what the list says when nobody is there and nothing was searched.
+ * - `unlinked`: only clients whose family isn't on PawMiaw (web `unlinked`).
+ * - `staysOpen`: the list stays open once a client is chosen (a sheet that goes on with
+ *   "Continue"): the chosen row is ticked, and a second tap on it un-chooses.
  */
 @Composable
 fun ClientPetPicker(
@@ -153,6 +173,11 @@ fun ClientPetPicker(
     assignedMemberId: String? = null,
     petNote: ((PickedPet) -> Pair<String, Boolean>?)? = null,
     petHint: String? = null,
+    rowState: ((PickedClient) -> ClientRowState?)? = null,
+    canAdd: Boolean = true,
+    emptyText: String? = null,
+    unlinked: Boolean = false,
+    staysOpen: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val search = remember { mutableStateOf("") }
@@ -163,7 +188,7 @@ fun ClientPetPicker(
     var asked by remember { mutableStateOf<String?>(null) }
     // The list is open (choosing); once a client is chosen it folds to that client so the pets
     // show. A client handed in (a pet's page, a follow-up) starts folded.
-    var listOpen by remember { mutableStateOf(client.value == null) }
+    var listOpen by remember { mutableStateOf(client.value == null || staysOpen) }
     // "Add “Marta”": the new-client form over this sheet, started with what was typed.
     var adding by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -185,6 +210,7 @@ fun ClientPetPicker(
                         "offset" to offset.toString(),
                         "search" to text,
                         "assignedOrganizationMemberId" to assignedMemberId,
+                        "unlinked" to (if (unlinked) "true" else null),
                     ),
                 )
             } catch (e: CancellationException) {
@@ -205,7 +231,16 @@ fun ClientPetPicker(
 
     fun choose(entry: PickedClient) {
         form?.clear(key)
-        listOpen = false
+        if (staysOpen) {
+            // Open lists choose and un-choose (web: `current?.id === entry.id ? null : entry`).
+            if (entry.id == client.value?.id) {
+                client.value = null
+                petIds.value = emptyList()
+                return
+            }
+        } else {
+            listOpen = false
+        }
         if (entry.id == client.value?.id) return
         client.value = entry
         val available = entry.activePets.filter { petNote?.invoke(it)?.second != true }
@@ -235,7 +270,7 @@ fun ClientPetPicker(
     }
 
     LaunchedEffect(chosenClient?.id) { if (chosenClient?.id == null) listOpen = true }
-    LaunchedEffect(query ?: "", assignedMemberId ?: "") {
+    LaunchedEffect(query ?: "", assignedMemberId ?: "", unlinked) {
         if (asked != null) delay(ClientSearch.debounce)
         load(reset = true)
     }
@@ -266,18 +301,25 @@ fun ClientPetPicker(
                     FormField(label = label, key = key, form = form, required = true) {
                         SearchField(prompt = L("Search by name, email, phone, or pet"), text = search, shape = SearchField.Shape.field)
                     }
+                    // The chosen client first, then what the search found; hidden rows left out.
+                    val visible = found.filter { rowState?.invoke(it)?.hidden != true }
+                    // The server's count, less the rows a sheet hides (web: `total - hiddenCount`).
+                    val hiddenCount = found.size - visible.size
                     ClientList(
                         key = key,
                         form = form,
-                        shown = chosenClient?.takeIf { c -> found.none { it.id == c.id } }?.let { listOf(it) + found } ?: found,
+                        shown = chosenClient?.takeIf { c -> found.none { it.id == c.id } }?.let { listOf(it) + visible } ?: visible,
                         chosenId = chosenClient?.id,
                         pinned = query != null && chosenClient != null && found.none { it.id == chosenClient.id },
                         foundIsEmpty = found.isEmpty(),
-                        resultCount = total ?: found.size,
+                        resultCount = ((total ?: found.size) - hiddenCount).coerceAtLeast(0),
                         loading = loading,
                         hasMore = hasMore,
                         query = query,
                         narrowed = assignedMemberId != null,
+                        rowState = rowState,
+                        canAdd = canAdd,
+                        emptyText = emptyText,
                         clientError = form?.error(key),
                         onChoose = { choose(it) },
                         onAdd = { adding = query ?: "" },
@@ -331,6 +373,9 @@ private fun ClientList(
     query: String?,
     /** Only one person's clients are listed. */
     narrowed: Boolean,
+    rowState: ((PickedClient) -> ClientRowState?)?,
+    canAdd: Boolean,
+    emptyText: String?,
     clientError: String?,
     onChoose: (PickedClient) -> Unit,
     onAdd: () -> Unit,
@@ -360,6 +405,7 @@ private fun ClientList(
             PickerEmpty(
                 when {
                     query != null -> L("No clients matched that search.")
+                    emptyText != null -> emptyText
                     Workspace.shared.businessHasNoClients(0, narrowed = narrowed) -> L("No clients exist yet. Add a client and their pet first.")
                     else -> L("You have no clients of your own yet.")
                 }
@@ -371,7 +417,11 @@ private fun ClientList(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(shown, key = { it.id }) { entry ->
-                    ClientTile(client = entry, chosen = entry.id == chosenId, pinned = pinned && entry.id == chosenId) { onChoose(entry) }
+                    val state = rowState?.invoke(entry)
+                    ClientTile(
+                        client = entry, chosen = entry.id == chosenId, pinned = pinned && entry.id == chosenId, query = query ?: "",
+                        disabled = state?.disabled == true && entry.id != chosenId, note = state?.note,
+                    ) { onChoose(entry) }
                     // The next 20 when the last row shows.
                     LaunchedEffect(entry.id, loading) {
                         if (entry.id == shown.lastOrNull()?.id && hasMore && !loading) onLoadMore()
@@ -392,9 +442,9 @@ private fun ClientList(
         // Someone new (a walk-in): added here, without leaving what is being made.
         // The client list's own rule: it makes a pet too, and someone takes care of them.
         val workspace = Workspace.shared
-        val canAdd = workspace.can(Permission.clientsCreate) && workspace.can(Permission.petsCreate) &&
+        val mayAdd = canAdd && workspace.can(Permission.clientsCreate) && workspace.can(Permission.petsCreate) &&
             (workspace.can(Permission.clientsAssignSelf) || workspace.can(Permission.clientsAssignAnyone))
-        if (canAdd && !loading && (query != null || shown.isEmpty())) {
+        if (mayAdd && !loading && (query != null || shown.isEmpty())) {
             PMButton(
                 query?.let { LF("Add “%@”", it) } ?: L("Add client"),
                 systemImage = "user-round-plus", variant = ButtonVariant.outline, size = ButtonSize.compact, fullWidth = true, action = onAdd,
@@ -420,7 +470,7 @@ private fun ChosenRow(chosen: PickedClient, key: String, form: FormState?, onOpe
                 Glyph("chevron-down", 14.dp, tint = Theme.blue)
             }
         }
-        ClientTile(client = chosen, chosen = true, pinned = false, hint = L("Opens the list to choose another client"), action = onOpen)
+        ClientTile(client = chosen, chosen = true, pinned = false, query = "", hint = L("Opens the list to choose another client"), action = onOpen)
     }
 }
 
@@ -457,9 +507,11 @@ private fun PetChoice(
             .then(if (petError != null) Modifier.border(Theme.borderWidth, Theme.destructive.copy(alpha = 0.7f), box).padding(12.dp) else Modifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // One pet: it is already chosen, so the heading names it plainly, without the mark (web).
+        val only = list.size == 1
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                requiredLabel(if (several) L("Choose pets") else L("Choose pet"), required = petRequired),
+                requiredLabel(if (only) L("Pet") else if (several) L("Choose pets") else L("Choose pet"), required = petRequired && !only),
                 style = Theme.text(14, FontWeight.SemiBold),
                 color = Theme.inkStrong,
             )
@@ -473,17 +525,9 @@ private fun PetChoice(
         if (list.isEmpty()) {
             PickerEmpty(L("This client has no pets yet."))
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FormGridLayout(minimum = PetTile.grid, stretch = true) {
                 for (pet in list) {
-                    val note = petNote?.invoke(pet)
-                    val isChosen = pet.id in petIds
-                    PetTile(
-                        pet = pet,
-                        chosen = isChosen,
-                        several = several,
-                        note = note,
-                        enabled = !(note?.second == true && !isChosen),
-                    ) { onToggle(pet.id) }
+                    PetTile(pet = pet, chosen = pet.id in petIds, several = several, note = petNote?.invoke(pet)) { onToggle(pet.id) }
                 }
             }
         }
@@ -496,16 +540,29 @@ private fun PetChoice(
  * yellow 16%, a check; the face ringed in blue).
  */
 @Composable
-private fun ClientTile(client: PickedClient, chosen: Boolean, pinned: Boolean, hint: String? = null, action: () -> Unit) {
+private fun ClientTile(
+    client: PickedClient,
+    chosen: Boolean,
+    pinned: Boolean,
+    /** What was searched: marked in the name, the phone and the email. */
+    query: String,
+    hint: String? = null,
+    /** The sheet's row state: can't be chosen, and why (web `ClientRowState`). */
+    disabled: Boolean = false,
+    note: String? = null,
+    action: () -> Unit,
+) {
     val petCount = client.petCount ?: client.activePets.size
-    val contact = client.ownerEmail.nonEmpty ?: client.ownerPhone.nonEmpty ?: L("No contact yet")
+    // The phone and the email, both when there are both (web `clientContact`).
+    val contact = listOfNotNull(client.ownerPhone.nonEmpty?.let(PhoneText::display), client.ownerEmail.nonEmpty).joinToString(" · ").nonEmpty
     val box = RoundedCornerShape(Theme.boxRadius)
     Row(
         Modifier
             .fillMaxWidth()
             // iOS `.accessibilityHint`: the tap's own words.
             .then(if (hint != null) Modifier.semantics { onClick(label = hint) { action(); true } } else Modifier)
-            .plainButton(onClick = action)
+            .alpha(if (disabled) 0.55f else 1f)
+            .plainButton(enabled = !disabled, onClick = action)
             .semantics { selected = chosen }
             .background(if (chosen) Theme.wash(Theme.lime, 16.0) else Theme.surface, box)
             .border(Theme.borderWidth, if (chosen) Theme.blue else Theme.borderSoft, box)
@@ -528,8 +585,13 @@ private fun ClientTile(client: PickedClient, chosen: Boolean, pinned: Boolean, h
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(client.name, style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(contact, style = Theme.text(14), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MatchText(client.name, query, style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong, maxLines = 1)
+            if (contact != null) {
+                MatchText(contact, query, style = Theme.text(14), color = Theme.inkSoft, maxLines = 2)
+            } else {
+                Text(L("No contact yet"), style = Theme.text(14), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            note.nonEmpty?.let { Text(it, style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkStrong) }
             Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     (if (petCount == 1) LF("%@ pet", "1") else LF("%@ pets", petCount.toString())).uppercase(),
@@ -555,53 +617,6 @@ private fun ClientTile(client: PickedClient, chosen: Boolean, pinned: Boolean, h
         }
         Spacer(Modifier.width(4.dp))
         if (chosen) Glyph("check", 20.dp, tint = Theme.blue)
-    }
-}
-
-/** A pet in the picker: chosen = PAW Blue edge on Sky Blue 18%; several = a tick. */
-@Composable
-private fun PetTile(pet: PickedPet, chosen: Boolean, several: Boolean, note: Pair<String, Boolean>?, enabled: Boolean, action: () -> Unit) {
-    val box = RoundedCornerShape(Theme.boxRadius)
-    // iOS `@Environment(\.isEnabled)`: its own `.disabled` or the sheet's.
-    val isEnabled = enabled && LocalIsEnabled.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .plainButton(enabled = enabled, onClick = action)
-            .semantics { selected = chosen }
-            .alpha(if (isEnabled) 1f else 0.5f)
-            .background(if (chosen) Theme.wash(Theme.aqua, 18.0) else Theme.surface, box)
-            .border(Theme.borderWidth, if (chosen) Theme.blue else Theme.borderSoft, box)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PetAvatar(name = pet.name, species = pet.petSpecies, photoURL = pet.photoUrl, size = 48.dp, modifier = Modifier.border(Theme.borderWidth, Theme.blue, CircleShape))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(pet.name, style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOfNotNull(PickerSpecies.label(pet.petSpecies), pet.petBreed.nonEmpty).joinToString(" · ").nonEmpty ?: L("Pet profile"),
-                style = Theme.text(14),
-                color = Theme.inkSoft,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (note != null) {
-                Text(
-                    note.first,
-                    style = Theme.text(12, FontWeight.SemiBold),
-                    color = if (note.second) Theme.destructive else Theme.inkSoft,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.width(4.dp))
-        if (several) {
-            Tick(on = chosen)
-        } else if (chosen) {
-            Glyph("check", 20.dp, tint = Theme.blue)
-        }
     }
 }
 
@@ -632,4 +647,79 @@ object PickerSpecies {
         null, "" -> null
         else -> L("Other")
     }
+}
+
+/**
+ * A text split where the searched words are, to mark them (web `lib/match-parts.ts`): without
+ * accents or case, as the server searches ("jose" marks "José"), and always in the text's own
+ * letters. Each folded letter remembers the letter it came from, since folding can change how
+ * many there are.
+ */
+fun matchParts(text: String, query: String): List<Pair<String, Boolean>> {
+    fun fold(value: String): String = CountryPicker.fold(value)
+    val words = query.split(Regex("\\s+")).map { fold(it) }.filter { it.isNotEmpty() }
+    if (words.isEmpty() || text.isEmpty()) return listOf(text to false)
+
+    // Letters as whole code points (an emoji stays one).
+    val letters = mutableListOf<String>()
+    var i = 0
+    while (i < text.length) {
+        val next = text.offsetByCodePoints(i, 1)
+        letters.add(text.substring(i, next))
+        i = next
+    }
+    val folded = StringBuilder()
+    val from = mutableListOf<Int>()
+    letters.forEachIndexed { index, letter ->
+        val plain = fold(letter)
+        folded.append(plain)
+        repeat(plain.length) { from.add(index) }
+    }
+
+    val hits = mutableSetOf<Int>()
+    for (word in words) {
+        if (word.length > folded.length) continue
+        var at = 0
+        while (at + word.length <= folded.length) {
+            if (folded.regionMatches(at, word, 0, word.length)) {
+                for (index in from[at]..from[at + word.length - 1]) hits.add(index)
+                at += word.length
+            } else {
+                at += 1
+            }
+        }
+    }
+
+    val parts = mutableListOf<Pair<String, Boolean>>()
+    letters.forEachIndexed { index, letter ->
+        val hit = index in hits
+        val last = parts.lastOrNull()
+        if (last != null && last.second == hit) parts[parts.lastIndex] = (last.first + letter) to hit else parts.add(letter to hit)
+    }
+    return parts
+}
+
+/** The text with what was searched for marked on butter (web `Match`). */
+@Composable
+fun MatchText(
+    text: String,
+    query: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current,
+    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    val mark = Hue.butter.color.copy(alpha = 0.55f)
+    Text(
+        buildAnnotatedString {
+            for ((part, hit) in matchParts(text, query)) {
+                if (hit) withStyle(SpanStyle(background = mark)) { append(part) } else append(part)
+            }
+        },
+        modifier = modifier,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

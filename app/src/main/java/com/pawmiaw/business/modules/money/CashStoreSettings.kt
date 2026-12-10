@@ -232,22 +232,15 @@ fun CashStoreSettingsTab(settings: CashStoreSettings, onSaved: (CashStoreSetting
     /** A short number with its words after it (web: the hours and the deposit %). */
     @Composable
     fun InlineNumber(text: MutableState<String>, key: String, label: String, after: String) {
-        Column(Modifier.formScrollTarget(key, form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FieldChrome(invalid = form.error(key) != null, modifier = Modifier.width(96.dp)) {
-                    PlainTextField(
-                        stateOf({ text.value }) { typed ->
-                            text.value = typed.filter { it.isDigit() }
-                            form.clear(key)
-                        },
-                        keyboard = KeyboardType.Number,
-                        modifier = Modifier.weight(1f).semantics { contentDescription = label },
-                    )
-                }
-                Text(after, style = Theme.text(14), color = Theme.inkSoft)
-            }
-            form.error(key)?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
-        }
+        PMTextField(
+            label,
+            text = stateOf({ text.value }) { typed -> text.value = typed.filter { it.isDigit() } },
+            key = key,
+            form = form,
+            hint = after,
+            keyboard = KeyboardType.Number,
+            number = PMTextField.Number.plain,
+        )
     }
 
     /** Why the currency no longer changes, and who can help if it is wrong (web `CurrencyLockNote`). */
@@ -284,14 +277,7 @@ fun CashStoreSettingsTab(settings: CashStoreSettings, onSaved: (CashStoreSetting
     fun LeftPanels() {
         Panel(L("Prices and tax"), L("The currency everything is charged in and the tax on what you sell."), icon = "badge-percent", accent = Theme.mango) {
             if (settings.currencyLocked == true) {
-                FormField(label = L("Currency")) {
-                    FieldChrome {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Glyph("lock", 14.dp, tint = Theme.inkSoft)
-                            Text(settings.currency, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong)
-                        }
-                    }
-                }
+                FormFacts(listOf(FormFact(L("Currency"), value = settings.currency, icon = "lock")))
             } else {
                 MenuField(
                     label = L("Currency"),

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.contentDescription
 import com.pawmiaw.business.*
 import com.pawmiaw.business.clients.ClientsText
 import kotlinx.coroutines.CancellationException
@@ -371,6 +372,11 @@ private fun SvcGroomPetSheet(
         }
     }
 
+    /** How often it comes back (web `Fact`), the business's default said as such. */
+    val cadence: String = row.rebookEveryWeeks?.let { SvcTime.cadence(it) }
+        ?: row.effectiveRebookWeeks?.let { SvcTime.cadence(it) + " · " + L("the business’s default") }
+        ?: L("No cadence")
+
     /** The Agenda's booking with this pet, on its last service. */
     fun book() {
         dismiss()
@@ -391,82 +397,55 @@ private fun SvcGroomPetSheet(
         pebbleImageURL = row.pet.photoUrl,
         onPrimary = if (canBook) ({ book() }) else null,
     ) {
-        FlowLayout(spacing = 16.dp) {
-            SvcPetFact("scissors", L("Grooms here")) { Text("${row.groomCount ?: 0}") }
-            SvcPetFact("repeat-2", L("Comes back")) {
-                val own = row.rebookEveryWeeks
-                val business = row.effectiveRebookWeeks
-                if (own != null) {
-                    Text(SvcTime.cadence(own))
-                } else if (business != null) {
-                    val soft = Theme.inkSoft
-                    Text(
-                        buildAnnotatedString {
-                            append(SvcTime.cadence(business))
-                            withStyle(SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, color = soft)) {
-                                append(" · " + L("the business’s default"))
-                            }
+        FormFlow {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DetailContact(name = row.client.name, phone = row.client.phone)
+                FormFacts(
+                    listOf(
+                        FormFact(L("Grooms here"), value = "${row.groomCount ?: 0}", icon = "scissors", hue = Hue.lavender),
+                        FormFact(L("Comes back"), value = cadence, icon = "repeat-2", hue = Hue.lavender),
+                        // Web `DueCell`: the urgency's dot before the words, the day under them.
+                        FormFact(L("Due"), icon = "calendar-plus", hue = Hue.lavender) {
+                            SvcDueCell(nextBookedAt = row.nextBookedAt, nextGroomDueAt = row.nextGroomDueAt)
                         },
-                    )
-                } else {
-                    Text(L("No cadence"))
+                    ),
+                    minimum = 150.dp,
+                )
+                PMButton(L("Open chart"), variant = ButtonVariant.link, size = ButtonSize.small) {
+                    dismiss()
+                    push(ProviderRoute.patientChart(row.pet.id))
                 }
             }
-            SvcPetFact("calendar-plus", L("Due")) { SvcDueCell(nextBookedAt = row.nextBookedAt, nextGroomDueAt = row.nextGroomDueAt) }
-        }
-        // Web: a blue link after the facts.
-        PMButton(L("Open chart"), variant = ButtonVariant.link, size = ButtonSize.small) {
-            dismiss()
-            push(ProviderRoute.patientChart(row.pet.id))
-        }
 
-        SvcCareCard(petId = row.pet.id, petName = row.pet.name, canEdit = canEditCard, photoURL = row.pet.photoUrl, species = row.pet.species)
+            SvcCareCard(petId = row.pet.id, petName = row.pet.name, canEdit = canEditCard, photoURL = row.pet.photoUrl, species = row.pet.species)
 
-        ModalSection(title = L("Grooming history"), systemImage = "history", tint = Theme.aqua) {
-            val shown = history
-            if (shown != null) {
-                if (shown.isEmpty()) {
-                    EmptyState(
-                        systemImage = "scissors",
-                        title = L("No grooms here yet"),
-                        message = L("Each groom is kept here with its report and its before and after photos."),
-                        accent = Theme.pink,
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        shown.forEachIndexed { index, item ->
-                            key(item.id) { SvcGroomHistoryRow(item = item, startsOpen = index == 0) }
+            FormBlock(question = FormQuestion.what, title = L("Grooming history"), systemImage = "history") {
+                val shown = history
+                if (shown != null) {
+                    if (shown.isEmpty()) {
+                        EmptyState(
+                            systemImage = "scissors",
+                            title = L("No grooms here yet"),
+                            message = L("Each groom is kept here with its report and its before and after photos."),
+                            accent = Theme.pink,
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            shown.forEachIndexed { index, item ->
+                                key(item.id) { SvcGroomHistoryRow(item = item, startsOpen = index == 0) }
+                            }
                         }
                     }
+                } else if (historyError != null) {
+                    SvcLoadError(message = L("The history couldn’t be loaded.")) { loadHistory() }
+                } else {
+                    LoadingState()
                 }
-            } else if (historyError != null) {
-                SvcLoadError(message = L("The history couldn’t be loaded.")) { loadHistory() }
-            } else {
-                LoadingState()
             }
         }
     }
 
     LaunchedEffect(Unit) { loadHistory() }
-}
-
-/** A fact of the pet's grooming (web `Fact`): a pink disc, the micro-label, the value. */
-@Composable
-private fun SvcPetFact(icon: String, label: String, value: @Composable () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(32.dp).background(Theme.wash(Theme.pink, 20.0), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Glyph(icon, 16.dp, tint = Theme.inkStrong)
-        }
-        Column {
-            Eyebrow(label, size = 10.6)
-            CompositionLocalProvider(LocalTextStyle provides Theme.text(14, FontWeight.Bold), LocalContentColor provides Theme.inkStrong) {
-                value()
-            }
-        }
-    }
 }
 
 /** One groom: when, what, who, what was asked — and the report the family got, photos included. */
@@ -869,44 +848,35 @@ private fun SvcCareCardForm(
         cancelTitle = L("Back"),
         onPrimary = { save() },
     ) {
-        ModalSection(title = L("Handling")) {
-            FlowLayout(spacing = 6.dp) {
-                for (tag in SvcHandling.all) {
-                    SvcChoiceChip(title = SvcReportText.option(tag), isSelected = tag in tags, danger = SvcHandling.warn.contains(tag)) {
-                        tags = if (tag in tags) tags.filter { it != tag } else tags + tag
+        FormFlow {
+            FormBlock(question = FormQuestion.health, title = L("Handling"), systemImage = "paw-print") {
+                FormChoices(
+                    options = SvcHandling.all.map { OptionCard(it, title = SvcReportText.option(it), icon = null, hue = if (SvcHandling.warn.contains(it)) Hue.peach else Hue.teal) },
+                    selection = stateOf<Set<String>>({ tags.toSet() }) { picked -> tags = SvcHandling.all.filter { it in picked } },
+                    minimum = 140.dp,
+                )
+            }
+            if (grooming) {
+                FormBlock(question = FormQuestion.what, title = L("Grooming"), systemImage = "scissors") {
+                    PMTextField(L("Style"), text = style, prompt = L("Cut: puppy cut, round ears…"), icon = "sparkles")
+                    FormGrid {
+                        PMTextField(L("Tools"), text = tools, prompt = L("Tools: blade 7F, comb 1/2\"…"), icon = "scissors")
+                        PMTextField(L("Products"), text = products, prompt = L("Products: oatmeal shampoo…"), icon = "droplets")
                     }
+                    PMTextField(
+                        L("Comes back every"),
+                        text = weeks,
+                        key = "weeks",
+                        form = form,
+                        prompt = "6",
+                        number = PMTextField.Number.plain,
+                        suffix = L("weeks"),
+                        icon = "repeat-2",
+                    )
                 }
             }
-        }
-        if (grooming) {
-            ModalSection(title = L("Grooming")) {
-                FieldChrome { PlainTextField(style, prompt = L("Cut: puppy cut, round ears…"), modifier = Modifier.weight(1f)) }
-                FieldChrome { PlainTextField(tools, prompt = L("Tools: blade 7F, comb 1/2\"…"), modifier = Modifier.weight(1f)) }
-                FieldChrome { PlainTextField(products, prompt = L("Products: oatmeal shampoo…"), modifier = Modifier.weight(1f)) }
-                Column(Modifier.formScrollTarget("weeks", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(L("Comes back every"), style = Theme.text(14), color = Theme.inkStrong)
-                        FieldChrome(invalid = form.error("weeks") != null, modifier = Modifier.width(80.dp)) {
-                            PlainTextField(
-                                weeks,
-                                prompt = "6",
-                                keyboard = KeyboardType.Number,
-                                style = Theme.bodyFont.copy(textAlign = TextAlign.Center),
-                                modifier = Modifier.weight(1f),
-                                onChange = { form.clear("weeks") },
-                            )
-                        }
-                        Text(L("weeks"), style = Theme.text(14), color = Theme.inkStrong)
-                    }
-                    form.error("weeks")?.let { error ->
-                        Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
-                    }
-                }
-            }
-        }
-        ModalSection(title = LF("Notes for whoever takes %@", petName)) {
-            FieldChrome(multiline = true) {
-                PlainTextField(notes, prompt = L("Keys, route, feeding, where the leash is…"), lines = 4..10, modifier = Modifier.weight(1f))
+            FormBlock(question = FormQuestion.notes, title = LF("Notes for whoever takes %@", petName)) {
+                PMTextField(L("Notes"), text = notes, prompt = L("Keys, route, feeding, where the leash is…"), multiline = true, lines = 4..10)
             }
         }
     }
@@ -1261,9 +1231,9 @@ fun SvcGroomSettingsTab(
             icon = "repeat-2", tone = Theme.mango, title = L("Due back"),
             hint = L("When a pet’s care card doesn’t say how often it comes, it is due this many weeks after its last groom. Empty: six weeks."),
         ) {
-            FlowLayout(spacing = 8.dp, modifier = Modifier.formScrollTarget("weeks", form)) {
-                Text(L("Every"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                FieldChrome(invalid = form.error("weeks") != null || !parsedWeeks.first, modifier = Modifier.width(72.dp)) {
+            val everyLabel = L("Every")
+            FormField(label = everyLabel, key = "weeks", form = form, problem = if (parsedWeeks.first) null else L("From 1 to 52"), suffix = L("weeks")) {
+                FieldChrome(invalid = form.error("weeks") != null || !parsedWeeks.first) {
                     PlainTextField(
                         stateOf({ weeks.value }, { value ->
                             weeks.value = value.filter { it.isDigit() }.take(2)
@@ -1271,13 +1241,11 @@ fun SvcGroomSettingsTab(
                         }),
                         prompt = "6",
                         keyboard = KeyboardType.Number,
-                        style = Theme.bodyFont.copy(textAlign = TextAlign.Center),
+                        style = Theme.bodyFont.copy(fontFeatureSettings = "tnum"),
                         enabled = canManage,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).semantics { contentDescription = everyLabel },
                     )
                 }
-                Text(L("weeks"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                if (!parsedWeeks.first) Text(L("From 1 to 52"), style = Theme.text(12, FontWeight.Bold), color = Theme.destructive)
             }
         }
     }
@@ -1301,8 +1269,8 @@ fun SvcGroomSettingsTab(
             icon = "message-circle", tone = ProviderState.done.color, title = L("The “ready” message"),
             hint = L("What WhatsApp opens with when you tell a family their pet is ready. Leave it empty for the standard one, written in the family’s language."),
         ) {
-            FieldChrome(multiline = true) {
-                PlainTextField(message, prompt = L(svcStandardReadyMessage), lines = 3..8, enabled = canManage, modifier = Modifier.weight(1f))
+            Disabled(!canManage) {
+                PMTextField(L("The “ready” message"), text = message, prompt = L(svcStandardReadyMessage), multiline = true, icon = "message-circle")
             }
             if (canManage) {
                 SvcPlaceholderRow(

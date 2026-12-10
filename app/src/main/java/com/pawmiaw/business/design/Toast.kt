@@ -98,9 +98,11 @@ object Toast {
     fun show(text: String) = ToastCenter.shared.show(text)
     fun error(text: String) = ToastCenter.shared.show(text, isError = true)
 
-    /** The failed action's sentence (the server's, when it refused). */
-    fun error(error: Throwable, fallback: String = L("Something went wrong. Try again.")) =
+    /** The failed action's sentence (the server's, when it refused); not when the plan's sheet already says it. */
+    fun error(error: Throwable, fallback: String = L("Something went wrong. Try again.")) {
+        if (PlanLimitCenter.opensByItself(error)) return
         ToastCenter.shared.show(errorText(error, fallback), isError = true)
+    }
 }
 
 /** Hosts the toast (iOS `.toastHost()`): once, on the root view. */

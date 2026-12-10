@@ -252,30 +252,36 @@ private fun SchedTriageSheet(appointmentId: String, triage: SchedTriage, onSaved
         onPrimary = { save(clear = false) },
     ) {
         // The web's triage sheet: the priority, why (required), then the quick vitals, always open.
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillPicker(
-                options = HospWords.priorities.map { it to HospWords.triage(it) },
-                choice = stateOf({ draft.priority }) { draft = draft.copy(priority = it, on = true); invalid = null },
-            )
-            if (invalid == SchedTriageDraft.Missing.priority) {
-                Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.priority), style = Theme.text(12, FontWeight.Bold), color = Theme.destructive)
+        FormFlow {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FormChoices(
+                        options = HospWords.priorities.map { OptionCard(it, title = HospWords.triage(it), icon = null, accent = HospTone.triage(it)) },
+                        selection = stateOf<String?>({ draft.priority }) { draft = draft.copy(priority = it, on = true); invalid = null },
+                        invalid = invalid == SchedTriageDraft.Missing.priority,
+                        minimum = 96.dp,
+                    )
+                    if (invalid == SchedTriageDraft.Missing.priority) {
+                        Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.priority), style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PMTextField(
+                        L("Why"),
+                        text = stateOf({ draft.reason }) { draft = draft.copy(reason = it); invalid = null },
+                        prompt = L("Why they came, e.g. Hit by a car, breathing fast"), required = true, icon = "stethoscope",
+                    )
+                    if (invalid == SchedTriageDraft.Missing.reason) {
+                        Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.reason), style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                    }
+                }
             }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PMTextField(
-                L("Why"),
-                text = stateOf({ draft.reason }) { draft = draft.copy(reason = it); invalid = null },
-                prompt = L("Why they came, e.g. Hit by a car, breathing fast"), required = true,
-            )
-            if (invalid == SchedTriageDraft.Missing.reason) {
-                Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.reason), style = Theme.text(12, FontWeight.Bold), color = Theme.destructive)
+            FormBlock(question = FormQuestion.health, title = L("Quick vitals"), hint = L("A new reading; earlier ones stay on the chart."), systemImage = "activity") {
+                HospVitalsFields(
+                    draft = stateOf({ draft.vitals }) { if (it != draft.vitals) { draft = draft.copy(vitals = it); invalid = null } },
+                    invalid = vitalInvalid,
+                )
             }
-        }
-        ModalSection(title = L("Quick vitals"), subtitle = L("A new reading; earlier ones stay on the chart.")) {
-            HospVitalsFields(
-                draft = stateOf({ draft.vitals }) { if (it != draft.vitals) { draft = draft.copy(vitals = it); invalid = null } },
-                invalid = vitalInvalid,
-            )
         }
     }
 }
@@ -516,9 +522,7 @@ fun SchedVisitChart(
                 }
                 if (canLogWeight) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FieldChrome(modifier = Modifier.weight(1f)) {
-                            PlainTextField(weight, L("Today, in kg"), Modifier.weight(1f), keyboard = KeyboardType.Decimal, style = Theme.bodyFont)
-                        }
+                        PMTextField(L("Weight"), text = weight, prompt = L("Today, in kg"), keyboard = KeyboardType.Decimal, icon = "scale", modifier = Modifier.weight(1f))
                         PMButton(L("Save"), variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = saving, enabled = weight.value.nonEmpty != null) { saveWeight() }
                     }
                 }
@@ -772,36 +776,28 @@ private fun SchedVisitUpdateSheet(appointmentId: String, petName: String) {
         primaryTitle = L("Send to the family"), isWorking = working, primaryIcon = "send",
         onPrimary = { send() },
     ) {
-        ModalSection(title = LF("How is %@ doing?", petName)) {
-            // Five tiles, an emoji over its word (web visit-updates-card).
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StaysWords.moods.forEach { option ->
-                    val chosen = mood == option.value
-                    val shape = RoundedCornerShape(Theme.boxRadius)
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .background(if (chosen) Theme.wash(Theme.lime, 30.0) else Theme.surface, shape)
-                            .border(Theme.borderWidth, if (chosen) Theme.blue else Theme.borderSoft, shape)
-                            .semantics { selected = chosen }
-                            .plainButton { mood = if (chosen) null else option.value }
-                            .padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(option.emoji, fontSize = 24.sp)
-                        FittedText(
-                            StaysWords.mood(option.value)?.label ?: option.label,
-                            style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft, minimumScaleFactor = 0.7f,
-                        )
-                    }
-                }
+        FormFlow {
+            FormBlock(question = FormQuestion.health, title = LF("How is %@ doing?", petName), systemImage = "smile") {
+                // One mood or none: a second tap on the chosen one clears it.
+                FormChoices(
+                    options = StaysWords.moods.map { option ->
+                        OptionCard(option.value, title = StaysWords.mood(option.value)?.label ?: option.label, icon = null, hue = Hue.teal, emoji = option.emoji)
+                    },
+                    selection = stateOf<String?>({ mood }, { mood = it }),
+                    allowsClear = true,
+                    minimum = 132.dp,
+                )
+            }
+            FormBlock(question = FormQuestion.notes, title = L("A line for the family"), systemImage = "message-circle") {
+                PMTextField(
+                    L("A line for the family"), text = message, key = "message", form = form,
+                    prompt = LF("e.g. Bath done, drying now — %@ is being a star", petName), multiline = true, icon = "message-circle",
+                )
+            }
+            FormBlock(question = FormQuestion.notes, title = L("Photo"), systemImage = "camera") {
+                PhotoField(label = L("Photo"), hint = L("Families love a photo mid-visit."), draft = photo, allowsRemove = false)
             }
         }
-        ModalSection(title = L("A line for the family")) {
-            SchedBareField(prompt = LF("e.g. Bath done, drying now — %@ is being a star", petName), text = message, key = "message", form = form)
-        }
-        PhotoField(label = L("Photo"), hint = L("Families love a photo mid-visit."), draft = photo, allowsRemove = false)
     }
 }
 

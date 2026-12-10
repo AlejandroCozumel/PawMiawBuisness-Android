@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -143,6 +144,8 @@ fun TeamInviteSheet(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Past the plan's users: the plan's sheet says it, and the way on (PlanLimitSheet.kt).
+                if (PlanLimitCenter.show(e)) return@launch
                 formError = errorText(e)
                 Toast.error(e)
             } finally {
@@ -154,7 +157,8 @@ fun TeamInviteSheet(
     fun primary() {
         if (sent != null) { dismiss(); return }
         if (full) {
-            Toast.error(L("Every seat on your plan is taken, counting invitations still waiting. Upgrade the plan, cancel an invitation or remove someone first."))
+            // The plan's sheet: what the plan holds and the way on (PlanLimitSheet.kt).
+            PlanLimitCenter.show(PlanLimit.seats(workspace.current?.plan, workspace.current?.seatLimit))
             return
         }
         if (step == InviteStep.review) { invite(); return }
@@ -207,74 +211,80 @@ fun TeamInviteSheet(
             }
             when (step) {
                 InviteStep.who -> {
-                    PMTextField(L("Name"), text = name, key = "name", form = form, prompt = L("e.g. Dr. Ana López"), capitalization = KeyboardCapitalization.Words, required = true)
-                    PMTextField(L("Email"), text = email, key = "email", form = form, prompt = "ana@example.com", keyboard = KeyboardType.Email, required = true)
-                    Text(
-                        L("Use the email they will sign in with. Someone who already uses PawMiaw for their own pets joins with that same account."),
-                        style = Theme.text(14),
-                        color = Theme.inkSoft,
-                    )
-                    if (full) DangerBox(L("Every seat on your plan is taken, counting invitations still waiting. Upgrade the plan, cancel an invitation or remove someone first."), Theme.inkStrong)
+                    FormFlow {
+                        FormBlock(question = FormQuestion.who, title = L("Who")) {
+                            FormGrid {
+                                PMTextField(
+                                    L("Name"), text = name, key = "name", form = form, prompt = L("e.g. Dr. Ana López"),
+                                    capitalization = KeyboardCapitalization.Words, required = true, icon = "user-round",
+                                )
+                                PMTextField(
+                                    L("Email"), text = email, key = "email", form = form, prompt = "ana@example.com",
+                                    hint = L("Use the email they will sign in with. Someone who already uses PawMiaw for their own pets joins with that same account."),
+                                    keyboard = KeyboardType.Email, required = true, icon = "mail",
+                                )
+                            }
+                            if (full) {
+                                FormNotice(tone = FormNotice.Tone.danger, message = L("Every seat on your plan is taken, counting invitations still waiting. Upgrade the plan, cancel an invitation or remove someone first."))
+                            }
+                        }
+                    }
                 }
                 InviteStep.role -> {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TeamRole.choices(roles).forEach { option ->
-                            TeamRoleChoice(role = option, selected = role == option) { role = option }
+                    FormFlow {
+                        FormBlock(
+                            question = FormQuestion.staff,
+                            title = L("Role"),
+                            hint = L("The role sets what they can do. You can fine-tune it on their page once they join."),
+                            systemImage = "key-round",
+                        ) {
+                            val chosen: MutableState<String> = stateOf({ role }, { role = it })
+                            FormChoices(options = teamRoleCards(TeamRole.choices(roles)), selection = chosen, stacked = true)
+                            TeamRoleAccessSummary(role = role, roles = roles)
                         }
                     }
-                    TeamRoleAccessSummary(role = role, roles = roles)
-                    Text(L("The role sets what they can do. You can fine-tune it on their page once they join."), style = Theme.text(14), color = Theme.inkSoft)
                 }
                 InviteStep.place -> {
-                    Text(
-                        L("Their Schedule column, registers and “today” follow where they work. Clients are shared by every location."),
-                        style = Theme.text(14),
-                        color = Theme.inkSoft,
-                    )
-                    TeamLocationChoiceList(locations = locations, value = locationIds)
-                }
-                InviteStep.review -> {
-                    val box = RoundedCornerShape(Theme.boxRadius)
-                    Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, box)) {
-                        ReviewRow(L("Who"), title = trimmedName, detail = trimmedEmail) { step = InviteStep.who }
-                        RowDivider()
-                        ReviewRow(L("Role"), title = TeamRole.label(role), detail = TeamRole.summary(role)) { step = InviteStep.role }
-                        if (locations.size >= 2) {
-                            RowDivider()
-                            ReviewRow(
-                                L("Where"),
-                                title = whereText,
-                                detail = if (role == "admin") L("Admins work at every location.") else null,
-                                change = if (asksWhere) ({ step = InviteStep.place }) else null,
-                            )
+                    FormFlow {
+                        FormBlock(
+                            question = FormQuestion.where,
+                            title = L("Where"),
+                            hint = L("Their Schedule column, registers and “today” follow where they work. Clients are shared by every location."),
+                        ) {
+                            TeamLocationChoiceList(locations = locations, value = locationIds)
                         }
                     }
-                    Text(
-                        L("We email them the invitation. It lasts 48 hours and holds a seat on your plan until they accept or it runs out."),
-                        style = Theme.text(14),
-                        color = Theme.inkSoft,
-                    )
-                    formError?.let { DangerBox(it, Theme.destructive) }
+                }
+                InviteStep.review -> {
+                    FormFlow {
+                        FormBlock(question = FormQuestion.save, title = L("Review")) {
+                            val box = RoundedCornerShape(Theme.boxRadius)
+                            Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, box)) {
+                                ReviewRow(L("Who"), title = trimmedName, detail = trimmedEmail) { step = InviteStep.who }
+                                RowDivider()
+                                ReviewRow(L("Role"), title = TeamRole.label(role), detail = TeamRole.summary(role)) { step = InviteStep.role }
+                                if (locations.size >= 2) {
+                                    RowDivider()
+                                    ReviewRow(
+                                        L("Where"),
+                                        title = whereText,
+                                        detail = if (role == "admin") L("Admins work at every location.") else null,
+                                        change = if (asksWhere) ({ step = InviteStep.place }) else null,
+                                    )
+                                }
+                            }
+                            Text(
+                                L("We email them the invitation. It lasts 48 hours and holds a seat on your plan until they accept or it runs out."),
+                                style = Theme.text(14),
+                                color = Theme.inkSoft,
+                            )
+                            formError?.let { FormNotice(tone = FormNotice.Tone.danger, message = it) }
+                        }
+                    }
                 }
             }
         }
     }
-}
-
-/** A sentence on the red wash with its edge (the plan is full, the server refused). */
-@Composable
-private fun DangerBox(text: String, ink: androidx.compose.ui.graphics.Color) {
-    val box = RoundedCornerShape(Theme.boxRadius)
-    Text(
-        text,
-        Modifier
-            .fillMaxWidth()
-            .background(Theme.wash(Theme.destructive, 6.0), box)
-            .border(Theme.borderWidth, Theme.mix(Theme.destructive, 40.0, Theme.borderSoft), box)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        style = Theme.text(14, FontWeight.SemiBold),
-        color = ink,
-    )
 }
 
 @Composable
@@ -307,34 +317,19 @@ private fun ReviewRow(label: String, title: String, detail: String?, change: (()
 @Composable
 private fun SentView(sent: TeamInvitation, workspaceName: String, copied: Boolean, copy: (String) -> Unit) {
     val message = TeamText.invitationMessage(name = sent.inviteeName, email = sent.email, workspace = workspaceName)
-    val box = RoundedCornerShape(Theme.boxRadius)
-    val done = ProviderState.done.color
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Theme.wash(done, 9.0), box)
-            .border(Theme.borderWidth, Theme.mix(done, 45.0, Theme.borderSoft), box)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    FormNotice(
+        tone = FormNotice.Tone.good,
+        title = LF("%@ has 48 hours to accept", sent.inviteeName.nonEmpty ?: sent.email),
+        message = LF("The email has a button to accept. With a PawMiaw account under %1\$@ they sign in; without one they make it with that same email. Then they join as %2\$@.", sent.email, TeamRole.label(sent.role)),
+    )
+    FormBlock(
+        question = FormQuestion.contact,
+        title = L("Tell them yourself too"),
+        hint = L("Emails get lost. This says the same, to send by WhatsApp or however you talk."),
+        systemImage = "message-circle",
     ) {
-        Text(LF("%@ has 48 hours to accept", sent.inviteeName.nonEmpty ?: sent.email), style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong)
-        Text(
-            LF("The email has a button to accept. With a PawMiaw account under %1\$@ they sign in; without one they make it with that same email. Then they join as %2\$@.", sent.email, TeamRole.label(sent.role)),
-            style = Theme.text(14),
-            color = Theme.inkSoft,
-        )
-    }
-    ModalSection(title = L("Tell them yourself too"), subtitle = L("Emails get lost. This says the same, to send by WhatsApp or however you talk.")) {
         SelectionContainer {
-            Text(
-                message,
-                Modifier
-                    .fillMaxWidth()
-                    .border(Theme.borderWidth, Theme.borderSoft, box)
-                    .padding(12.dp),
-                style = Theme.text(14),
-                color = Theme.inkStrong,
-            )
+            FormFacts(listOf(FormFact(L("Message"), value = message)), minimum = 280.dp)
         }
         PMButton(
             if (copied) L("Copied") else L("Copy message"),
@@ -395,40 +390,10 @@ fun TeamRoleAccessSummary(role: String, roles: List<TeamRolePermissions>?, modif
 }
 
 /**
- * A role to pick (web `RoleChoice`): its icon on the role's hue, the name and
- * what it does, a round tick; blue border and a blue wash when chosen.
+ * The roles to pick (web `RoleChoice`): each a card with the role's icon on its hue, its name and
+ * what it does; `blocked` says why one can't be given.
  */
-@Composable
-fun TeamRoleChoice(
-    role: String,
-    selected: Boolean,
-    disabledReason: String? = null,
-    modifier: Modifier = Modifier,
-    onSelect: () -> Unit,
-) {
-    val box = RoundedCornerShape(Theme.boxRadius)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .alpha(if (disabledReason != null) 0.6f else 1f)
-            .plainButton(onClick = onSelect)
-            .semantics { this.selected = selected }
-            .background(if (selected) Theme.wash(Theme.blue, 8.0) else Theme.surface, box)
-            .border(Theme.borderWidth, if (selected) Theme.blue else Theme.borderSoft, box)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(Modifier.size(36.dp).background(Theme.wash(TeamRole.hue(role).color, 30.0), CircleShape), contentAlignment = Alignment.Center) {
-            Glyph(TeamRole.icon(role), 16.dp, tint = Theme.inkStrong)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(TeamRole.label(role), style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong)
-            Text(TeamRole.summary(role), style = Theme.text(14), color = Theme.inkSoft)
-            if (disabledReason != null) {
-                Text(disabledReason, Modifier.padding(top = 4.dp), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkStrong)
-            }
-        }
-        Tick(on = selected, style = Tick.Style.radio, modifier = Modifier.padding(top = 4.dp))
+fun teamRoleCards(roles: List<String>, blocked: (String) -> String? = { null }): List<OptionCard<String>> =
+    roles.map { role ->
+        OptionCard(role, title = TeamRole.label(role), description = TeamRole.summary(role), icon = TeamRole.icon(role), unavailableReason = blocked(role), hue = TeamRole.hue(role))
     }
-}

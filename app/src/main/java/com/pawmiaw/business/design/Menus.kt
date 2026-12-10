@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -88,7 +89,10 @@ class AppMenuScope(private val close: () -> Unit) {
     /** Closes the menu (a custom row's action). */
     fun dismiss() = close()
 
-    /** A row (SwiftUI `Button` in a `Menu`): the menu closes, then `onClick` runs. */
+    /**
+     * A row (SwiftUI `Button` in a `Menu`): the menu closes, then `onClick` runs. `subtitle`: a
+     * second line under the title (a label of two `Text`s, e.g. why a row can't be chosen).
+     */
     @Composable
     fun item(
         title: String,
@@ -96,9 +100,10 @@ class AppMenuScope(private val close: () -> Unit) {
         destructive: Boolean = false,
         checked: Boolean = false,
         enabled: Boolean = true,
+        subtitle: String? = null,
         onClick: () -> Unit,
     ) {
-        MenuRow(title, icon, destructive, checked, enabled) {
+        MenuRow(title, icon, destructive, checked, enabled, subtitle = subtitle) {
             close()
             onClick()
         }
@@ -176,9 +181,12 @@ fun AppMenu(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     accessibilityLabel: String? = null,
+    /** Whether it is open, when something else opens it too (a `MenuField`'s tile). */
+    expanded: MutableState<Boolean>? = null,
     content: @Composable AppMenuScope.() -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    val own = remember { mutableStateOf(false) }
+    var expanded by (expanded ?: own)
     val interaction = remember { MutableInteractionSource() }
     val press = remember { PressSource(interaction) }
     val pressed by interaction.collectIsPressedAsState()
@@ -282,6 +290,7 @@ private fun MenuRow(
     indent: Dp = 0.dp,
     trailing: (@Composable () -> Unit)? = null,
     closes: Boolean = true,
+    subtitle: String? = null,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -305,14 +314,21 @@ private fun MenuRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Glyph(icon, 16.dp, tint = ink)
-        Text(
-            title,
-            style = Theme.text(14, FontWeight.SemiBold),
-            color = ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-        )
+        if (subtitle == null) {
+            Text(
+                title,
+                style = Theme.text(14, FontWeight.SemiBold),
+                color = ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+            )
+        } else {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = Theme.text(14, FontWeight.SemiBold), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = Theme.text(12), color = Theme.inkSoft, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
         trailing?.invoke()
         if (checked) Glyph("check", 16.dp, tint = if (pressed) Theme.cocoa else Theme.blue)
     }

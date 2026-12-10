@@ -313,6 +313,29 @@ enum class Hue(val rawValue: String) {
             else -> grey
         }
 
+        /**
+         * The hue nearest an older accent colour (web `SECTION_HUES`: aqua → sky, butter → butter,
+         * pink → peach, the neutral greys → grey); any other colour goes to the closest hue by its RGB.
+         * Adaptive colours are matched in either scheme.
+         */
+        fun nearest(color: Color): Hue {
+            fun any(vararg pairs: SchemeColor) = pairs.any { it.light == color || it.dark == color }
+            if (color == Theme.aqua || color == Theme.blueFixed || any(Theme.bluePair, Theme.blueWashPair)) return sky
+            if (color == Theme.butter || color == Theme.lime || color == Theme.gold) return butter
+            if (color == Theme.pink || color == Theme.mango || color == Theme.apricot || color == Theme.coral) return peach
+            if (color == Theme.lavender) return lavender
+            if (any(Theme.borderSoftPair, Theme.surfaceMutedPair, Theme.inkSoftPair, Theme.surfacePair)) return grey
+            entries.firstOrNull { it.color == color }?.let { return it }
+            fun distance(hue: Hue): Float {
+                val other = hue.color
+                val red = color.red - other.red
+                val green = color.green - other.green
+                val blue = color.blue - other.blue
+                return red * red + green * green + blue * blue
+            }
+            return entries.minByOrNull { distance(it) } ?: sky
+        }
+
         /** A business category's icon (web PROVIDER_CATEGORY_ICONS). */
         fun categoryIcon(category: String?): String = when (category) {
             "vet" -> "stethoscope"

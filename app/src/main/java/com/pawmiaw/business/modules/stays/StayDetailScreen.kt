@@ -465,9 +465,9 @@ private fun StaysRoomPickSheet(stay: StaysStay, units: List<StaysUnit>) {
         onPrimary = { save() },
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        ChoiceCards(
-            options = listOf(Triple<String?, String, String?>(null, L("No room yet"), null)) +
-                choices.map { Triple<String?, String, String?>(it.id, it.name, StaysWords.unitKind(it.kind)) },
+        FormChoices(
+            options = listOf(OptionCard<String?>(null, title = L("No room yet"), icon = "clock-3", hue = Hue.grey)) +
+                choices.map { OptionCard<String?>(it.id, title = it.name, description = StaysWords.unitKind(it.kind), icon = "door-open", hue = Hue.mint) },
             selection = unitId,
         )
     }

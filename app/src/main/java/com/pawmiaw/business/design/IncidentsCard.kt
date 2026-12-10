@@ -560,22 +560,6 @@ fun IncidentRecordSheet(
         }
     }
 
-    fun take(items: List<Uri>) {
-        if (items.isEmpty()) return
-        scope.launch {
-            for (item in items) {
-                if (photos.size >= IncidentWords.photoMax) break
-                ImageUpload.load(item)?.let { photos = photos + listOf(it) }
-            }
-            form.clear("photos")
-        }
-    }
-
-    val remaining = IncidentWords.photoMax - photos.size
-    // PhotosPicker(maxSelectionCount:): several at a time while two or more fit, one when one does.
-    val pickMany = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(max(2, remaining))) { take(it) }
-    val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) take(listOf(uri)) }
-
     fun review() {
         val text = whatHappened.value.trim()
         if (!form.check(
@@ -740,35 +724,17 @@ fun IncidentRecordSheet(
             )
             ModalSection(title = L("Photos"), subtitle = L("Up to 6. They go to the family with the report.")) {
                 FormField(label = "", key = "photos", form = form) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (photos.isNotEmpty()) {
-                            IncidentGrid(photos, minimum = 84.dp, spacing = 8.dp) { index, data ->
-                                Box(contentAlignment = Alignment.TopEnd) {
-                                    val image = remember(data) { runCatching { BitmapFactory.decodeByteArray(data, 0, data.size)?.asImageBitmap() }.getOrNull() }
-                                    if (image != null) {
-                                        Image(
-                                            image,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(84.dp)
-                                                .clip(RoundedCornerShape(12.dp)),
-                                        )
-                                    }
-                                    IconCircleButton(systemImage = "xmark", label = L("Remove photo"), modifier = Modifier.padding(4.dp)) {
-                                        photos = photos.filterIndexed { i, _ -> i != index }
-                                    }
-                                }
-                            }
-                        }
-                        if (photos.size < IncidentWords.photoMax) {
-                            PMButton(L("Add photos"), systemImage = "camera.fill", variant = ButtonVariant.outline, size = ButtonSize.compact) {
-                                val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                if (remaining >= 2) pickMany.launch(request) else pickOne.launch(request)
-                            }
-                        }
-                    }
+                    val previews = photos.map { data -> remember(data) { runCatching { BitmapFactory.decodeByteArray(data, 0, data.size)?.asImageBitmap() }.getOrNull() } }
+                    FormPhotos(
+                        label = L("Photo"),
+                        items = previews.mapIndexed { index, image -> FormPhotoItem(id = "$index", image = image) },
+                        max = IncidentWords.photoMax,
+                        onAdd = { added ->
+                            photos = photos + added.take(maxOf(0, IncidentWords.photoMax - photos.size))
+                            form.clear("photos")
+                        },
+                        onRemove = { id -> id.toIntOrNull()?.let { index -> if (index in photos.indices) photos = photos.filterIndexed { i, _ -> i != index } } },
+                    )
                 }
             }
         }

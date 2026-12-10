@@ -106,7 +106,7 @@ object CashCatalogRules {
 
 /**
  * How an item is taxed, and what a client pays at that price (web `TaxField`):
- * the four treatments as choices, the own rate beside them, the preview on aqua.
+ * the four treatments as choices, the own rate under them, the preview as a notice.
  * Like the Swift view it draws two siblings in the parent's column: the field and the preview.
  */
 @Composable
@@ -120,35 +120,24 @@ fun CashTaxField(
     modifier: Modifier = Modifier,
 ) {
     val standard = settings?.defaultTaxRateBps ?: 0
-    FormField(label = L("Tax"), key = key, form = form, modifier = modifier) {
-        FlowLayout(spacing = 8.dp) {
-            listOf(
-                "default" to (if (settings != null) LF("Standard (%@)", cashRate(standard)) else L("Standard")),
-                "standard" to L("Own rate"),
-                "zero" to L("Zero-rated (0%)"),
-                "exempt" to L("Exempt"),
-            ).forEach { (value, title) ->
-                CashCatalogChoicePill(title = title, isOn = treatment.value == value) {
-                    if (value == "standard" && rate.value.isEmpty()) rate.value = CashCatalogRules.rateText(standard)
-                    treatment.value = value
-                    form?.clear(key)
-                }
-            }
-            if (treatment.value == "standard") {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FieldChrome(invalid = form?.error(key) != null, modifier = Modifier.width(80.dp)) {
-                        PlainTextField(
-                            rate,
-                            keyboard = KeyboardType.Decimal,
-                            style = Theme.text(16, FontWeight.Bold).monospacedDigit().copy(textAlign = TextAlign.End),
-                            modifier = Modifier.weight(1f).semantics { contentDescription = L("Own tax rate") },
-                            onChange = { form?.clear(key) },
-                        )
-                    }
-                    Text("%", style = Theme.text(14, FontWeight.Bold), color = Theme.inkSoft)
-                }
-            }
-        }
+    FormField(label = L("Tax"), key = if (treatment.value == "standard") null else key, form = form, icon = "percent", below = true, modifier = modifier) {
+        FormChoices(
+            options = listOf(
+                OptionCard("default", title = if (settings != null) LF("Standard (%@)", cashRate(standard)) else L("Standard"), icon = null),
+                OptionCard("standard", title = L("Own rate"), icon = null),
+                OptionCard("zero", title = L("Zero-rated (0%)"), icon = null),
+                OptionCard("exempt", title = L("Exempt"), icon = null),
+            ),
+            selection = stateOf<String>({ treatment.value }, { next ->
+                if (next == "standard" && rate.value.isEmpty()) rate.value = CashCatalogRules.rateText(standard)
+                treatment.value = next
+                form?.clear(key)
+            }),
+            minimum = 150.dp,
+        )
+    }
+    if (treatment.value == "standard") {
+        PMTextField(L("Own tax rate"), text = rate, key = key, form = form, keyboard = KeyboardType.Decimal, number = PMTextField.Number.plain, suffix = "%", icon = "percent")
     }
     val preview: String? = run {
         if (price == null || price <= 0 || settings == null) return@run null
@@ -157,45 +146,7 @@ fun CashTaxField(
         CashCatalogRules.payText(price = price, bps = bps, settings = settings)
     }
     if (preview != null) {
-        Text(
-            preview,
-            style = Theme.text(14),
-            color = Theme.inkStrong,
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Theme.wash(Theme.aqua, 14.0), RoundedCornerShape(Theme.boxRadius))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        )
-    }
-}
-
-/**
- * One of a row of choices where one is picked (web catalog-sheet-fields `Choice`):
- * 40 tall, a 2 pt edge; chosen = the tone's 18% wash, a deeper edge and a tick.
- */
-@Composable
-fun CashCatalogChoicePill(
-    title: String,
-    isOn: Boolean,
-    tone: Color = Theme.blue,
-    modifier: Modifier = Modifier,
-    action: () -> Unit,
-) {
-    val shape = CapsuleShape
-    Row(
-        modifier
-            .heightIn(min = 40.dp)
-            .background(if (isOn) Theme.wash(tone, 18.0) else Theme.surface, shape)
-            .border(Theme.borderWidth, if (isOn) Theme.mix(tone, 60.0, Theme.inkStrong) else Theme.borderSoft, shape)
-            .clip(shape)
-            .plainButton(label = title, onClick = action)
-            .semantics { selected = isOn }
-            .padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = Theme.text(14, FontWeight.Bold), color = if (isOn) Theme.inkStrong else Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (isOn) Glyph("check", 16.dp, tint = Theme.inkStrong)
+        FormNotice(message = preview)
     }
 }
 
@@ -234,10 +185,8 @@ fun CashPackField(
             },
         )
         if (stockItemId.value != null) {
+            FormField(label = L("Each one takes"), icon = "package", below = true) {
             FlowLayout(spacing = 8.dp) {
-                Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(L("Each one takes"), style = Theme.text(14), color = Theme.inkSoft)
-                }
                 FieldChrome(modifier = Modifier.width(80.dp)) {
                     PlainTextField(
                         stateOf({ "${units.value}" }) { typed -> units.value = max(1, typed.filter { it.isDigit() }.toIntOrNull() ?: 1) },
@@ -272,6 +221,7 @@ fun CashPackField(
                         contentAlignment = Alignment.Center,
                     ) { Glyph("x", 14.dp, tint = Theme.inkStrong) }
                 }
+            }
             }
         } else if (picking.value) {
             Column(

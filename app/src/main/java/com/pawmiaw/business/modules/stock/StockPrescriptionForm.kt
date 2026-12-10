@@ -402,22 +402,18 @@ fun StockMedicineForm(
         products = found.filter { it.itemType == "product" }.take(6)
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ModalSection(title = L("Medicine")) {
+    FormFlow(modifier.fillMaxWidth()) {
+        FormBlock(question = FormQuestion.health, title = L("Medicine"), systemImage = "pill") {
             val whereLabel = L("Where the medicine comes from")
-            PillPicker(
-                options = listOf(true to L("From the Catalog"), false to L("Write it in")),
-                selection = stateOf({ fromCatalog }, { setFromCatalog(it) }),
+            FormChoices(
+                options = listOf(OptionCard(true, title = L("From the Catalog"), icon = "package"), OptionCard(false, title = L("Write it in"), icon = "pen-line")),
+                selection = stateOf<Boolean>({ fromCatalog }, { setFromCatalog(it) }),
+                minimum = 150.dp,
                 modifier = Modifier.semantics { contentDescription = whereLabel },
             )
             if (fromCatalog && draft.catalogItemId != null) {
-                val box = RoundedCornerShape(Theme.boxRadius)
                 Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Theme.surface, box)
-                        .border(Theme.borderWidth, Theme.borderSoft, box)
-                        .padding(12.dp),
+                    Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -472,22 +468,21 @@ fun StockMedicineForm(
                     }
                 }
             } else {
-                PMTextField(L("Medicine (commercial name)"), text = item.map({ it.medicineName }, { d, v -> d.copy(medicineName = v) }), key = key("medicineName"), form = form, required = true)
+                PMTextField(L("Medicine (commercial name)"), text = item.map({ it.medicineName }, { d, v -> d.copy(medicineName = v) }), key = key("medicineName"), form = form, required = true, icon = "pill")
                 val message = error("medicineName")
                 if (message != null && form.error(key("medicineName")) == null) FieldError(message)
             }
             val conflicts = StockRxRules.allergyConflicts(draft, sources = allergySources ?: allergies.map { StockAllergySource(trigger = it) }).map { it.trigger }
             if (conflicts.isNotEmpty()) {
-                NoticeCard(
-                    tone = NoticeCard.Tone.problem,
+                FormNotice(
+                    tone = FormNotice.Tone.danger,
                     title = LF("It looks like an allergy on the chart: %@.", conflicts.joinToString(", ")),
                     message = L("Check it before you sign. It can still be prescribed."),
-                    icon = "triangle-alert",
                 )
             }
         }
 
-        ModalSection(title = L("What it is")) {
+        FormBlock(question = FormQuestion.what, title = L("What it is"), systemImage = "flask-conical") {
             PMTextField(
                 L("Active ingredient"),
                 text = item.map({ it.activeIngredient }, { d, v -> d.copy(activeIngredient = v) }),
@@ -495,48 +490,44 @@ fun StockMedicineForm(
                 form = form,
                 hint = if (mexico) L("NOM-064 asks for it next to the commercial name.") else null,
                 optional = !mexico,
+                icon = "flask-conical",
             )
             val message = error("activeIngredient")
             if (message != null && form.error(key("activeIngredient")) == null) FieldError(message)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                PMTextField(L("Strength"), text = item.map({ it.strength }, { d, v -> d.copy(strength = v) }), prompt = "250 mg", modifier = Modifier.weight(1f))
-                PMTextField(L("Form"), text = item.map({ it.presentation }, { d, v -> d.copy(presentation = v) }), prompt = L("e.g. tablets"), modifier = Modifier.weight(1f))
+            FormGrid(minimum = 150.dp) {
+                PMTextField(L("Strength"), text = item.map({ it.strength }, { d, v -> d.copy(strength = v) }), prompt = "250 mg")
+                PMTextField(L("Form"), text = item.map({ it.presentation }, { d, v -> d.copy(presentation = v) }), prompt = L("e.g. tablets"))
             }
         }
 
-        ModalSection(title = L("How much"), subtitle = L("To sign: the dose, the dose by weight, or the instructions for the family.")) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                StockRxNumberField(label = L("Dose"), text = item.map({ it.doseAmount }, { d, v -> d.copy(doseAmount = v) }), key = key("doseAmount"), form = form, prompt = "1", decimal = true, modifier = Modifier.weight(1f))
-                PMTextField(L("Unit"), text = item.map({ it.doseUnit }, { d, v -> d.copy(doseUnit = v) }), prompt = L("tablet, mL, drops"), modifier = Modifier.weight(1f))
+        FormBlock(question = FormQuestion.health, title = L("How much"), hint = L("To sign: the dose, the dose by weight, or the instructions for the family."), systemImage = "scale") {
+            FormGrid(minimum = 150.dp) {
+                StockRxNumberField(label = L("Dose"), text = item.map({ it.doseAmount }, { d, v -> d.copy(doseAmount = v) }), key = key("doseAmount"), form = form, prompt = "1", decimal = true, icon = "hash")
+                PMTextField(L("Unit"), text = item.map({ it.doseUnit }, { d, v -> d.copy(doseUnit = v) }), prompt = L("tablet, mL, drops"), icon = "ruler")
             }
             error("doseAmount")?.let { if (form.error(key("doseAmount")) == null) FieldError(it) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                StockRxNumberField(label = L("Dose by weight"), text = item.map({ it.doseRate }, { d, v -> d.copy(doseRate = v) }), key = key("doseRate"), form = form, prompt = "10", decimal = true, modifier = Modifier.weight(1f))
+            FormGrid(minimum = 150.dp) {
+                StockRxNumberField(label = L("Dose by weight"), text = item.map({ it.doseRate }, { d, v -> d.copy(doseRate = v) }), key = key("doseRate"), form = form, prompt = "10", decimal = true)
                 MenuField(
                     label = L("Per"),
                     options = StockRxRules.doseRateUnits.map { it to it },
                     selection = item.map({ it.doseRateUnit }, { d, v -> d.copy(doseRateUnit = v) }),
-                    modifier = Modifier.weight(1f),
+                    icon = "ruler",
                 )
             }
             error("doseRate")?.let { if (form.error(key("doseRate")) == null) FieldError(it) }
-            CompositionLocalProvider(LocalContentColor provides Theme.inkSoft) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                    Glyph("scale", 16.dp, modifier = Modifier.padding(top = 2.dp))
-                    Text(doseMaths(draft, weightGrams, mexico), style = Theme.text(14), color = Theme.inkSoft)
-                }
-            }
+            FormNotice(message = doseMaths(draft, weightGrams, mexico), icon = "scale")
         }
 
-        ModalSection(title = L("How it is given")) {
+        FormBlock(question = FormQuestion.`when`, title = L("How it is given"), systemImage = "clock-3") {
             MenuField(
                 label = L("Route"),
                 options = StockRxRules.routes.map { it to StockRxRules.route(it) },
                 selection = item.map({ it.route }, { d, v -> d.copy(route = v) }),
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                StockRxNumberField(label = L("Every"), text = item.map({ it.everyHours }, { d, v -> d.copy(everyHours = v) }), key = key("everyHours"), form = form, prompt = "12", suffix = L("hours"), decimal = true, modifier = Modifier.weight(1f))
-                StockRxNumberField(label = L("For"), text = item.map({ it.durationDays }, { d, v -> d.copy(durationDays = v) }), key = key("durationDays"), form = form, prompt = "7", optional = true, suffix = L("days"), modifier = Modifier.weight(1f))
+            FormGrid(minimum = 150.dp) {
+                StockRxNumberField(label = L("Every"), text = item.map({ it.everyHours }, { d, v -> d.copy(everyHours = v) }), key = key("everyHours"), form = form, prompt = "12", suffix = L("hours"), decimal = true)
+                StockRxNumberField(label = L("For"), text = item.map({ it.durationDays }, { d, v -> d.copy(durationDays = v) }), key = key("durationDays"), form = form, prompt = "7", optional = true, suffix = L("days"))
             }
             val timing = error("everyHours") ?: error("durationDays")
             if (timing != null && form.error(key("everyHours")) == null && form.error(key("durationDays")) == null) FieldError(timing)
@@ -549,10 +540,10 @@ fun StockMedicineForm(
             )
         }
 
-        ModalSection(title = L("How much to dispense")) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                StockRxNumberField(label = L("Quantity"), text = item.map({ it.quantity }, { d, v -> d.copy(quantity = v) }), key = key("quantity"), form = form, prompt = "1", modifier = Modifier.weight(1f))
-                PMTextField(L("Of"), text = item.map({ it.quantityUnit }, { d, v -> d.copy(quantityUnit = v) }), prompt = L("boxes, tablets"), modifier = Modifier.weight(1f))
+        FormBlock(question = FormQuestion.stock, title = L("How much to dispense")) {
+            FormGrid(minimum = 150.dp) {
+                StockRxNumberField(label = L("Quantity"), text = item.map({ it.quantity }, { d, v -> d.copy(quantity = v) }), key = key("quantity"), form = form, prompt = "1", icon = "hash")
+                PMTextField(L("Of"), text = item.map({ it.quantityUnit }, { d, v -> d.copy(quantityUnit = v) }), prompt = L("boxes, tablets"))
             }
             error("quantity")?.let { if (form.error(key("quantity")) == null) FieldError(it) }
             Disabled(refillCap == 0 && (draft.refills.nonEmpty == null || draft.refills.trimSpaces() == "0")) {
@@ -568,7 +559,7 @@ fun StockMedicineForm(
             error("refills")?.let { if (form.error(key("refills")) == null) FieldError(it) }
         }
 
-        ModalSection(title = L("Controlled")) {
+        FormBlock(question = FormQuestion.health, title = L("Controlled"), systemImage = "triangle-alert") {
             MenuField(
                 label = L("Controlled medicine"),
                 options = listOf("" to (if (mexico) L("Not controlled (Group II or III)") else L("Not controlled"))) +
@@ -577,34 +568,25 @@ fun StockMedicineForm(
                 key = key("controlSchedule"),
                 form = form,
                 optional = true,
+                hint = if (draft.controlSchedule.isEmpty()) L("Choose its class if it is a controlled medicine. Most are not.") else null,
             )
             error("controlSchedule")?.let { FieldError(it) }
             val schedule = draft.controlSchedule.nonEmpty
             if (schedule != null) {
                 val (defaultDays, maxDays) = StockRxRules.validity(schedule)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(L("What this class asks of the prescription:"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                    val lines = listOf(
-                        L("A prescription of its own: no other medicine goes with it."),
-                        if (refillCap == 0) L("No refills.") else LF("Up to %d refills.", refillCap),
-                        if (defaultDays == maxDays) LF("Valid for %d days.", maxDays) else LF("Valid for %d days unless you set fewer or more, up to %d.", defaultDays, maxDays),
-                        L("It prints as an original and a copy."),
-                        L("A controlled prescription goes on paper, signed by hand — it can’t be sent as a link."),
-                    ) + (if (schedule == "mx_group_1") listOf(L("Group I goes on the official prescription pad the health authority assigns; the pharmacy keeps the original.")) else emptyList()) +
-                        (if (country?.uppercase() == "US") listOf(L("A controlled medicine needs your DEA number on the prescription.")) else emptyList())
-                    lines.distinct().forEach { line ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                            Glyph("check", 16.dp, tint = Theme.blue, modifier = Modifier.padding(top = 2.dp))
-                            Text(line, style = Theme.text(14), color = Theme.inkStrong)
-                        }
-                    }
-                }
-            } else {
-                Text(L("Choose its class if it is a controlled medicine. Most are not."), style = Theme.text(12), color = Theme.inkSoft)
+                val lines = listOf(
+                    L("A prescription of its own: no other medicine goes with it."),
+                    if (refillCap == 0) L("No refills.") else LF("Up to %d refills.", refillCap),
+                    if (defaultDays == maxDays) LF("Valid for %d days.", maxDays) else LF("Valid for %d days unless you set fewer or more, up to %d.", defaultDays, maxDays),
+                    L("It prints as an original and a copy."),
+                    L("A controlled prescription goes on paper, signed by hand — it can’t be sent as a link."),
+                ) + (if (schedule == "mx_group_1") listOf(L("Group I goes on the official prescription pad the health authority assigns; the pharmacy keeps the original.")) else emptyList()) +
+                    (if (country?.uppercase() == "US") listOf(L("A controlled medicine needs your DEA number on the prescription.")) else emptyList())
+                FormNotice(title = L("What this class asks of the prescription:"), message = lines.distinct().joinToString("\n") { "• $it" }, icon = "shield-alert")
             }
         }
 
-        ModalSection(title = L("For the family")) {
+        FormBlock(question = FormQuestion.contact, title = L("For the family"), systemImage = "users-round") {
             PMTextField(
                 L("Instructions for the family"),
                 text = item.map({ it.instructions }, { d, v -> d.copy(instructions = v) }),
@@ -612,8 +594,9 @@ fun StockMedicineForm(
                 hint = LF("%d of 1000 characters", draft.instructions.length),
                 optional = true,
                 multiline = true,
+                icon = "notebook-pen",
             )
-            PMTextField(L("Withdrawal time"), text = item.map({ it.withdrawalPeriod }, { d, v -> d.copy(withdrawalPeriod = v) }), hint = L("For animals whose meat, milk or eggs are consumed."), optional = true)
+            PMTextField(L("Withdrawal time"), text = item.map({ it.withdrawalPeriod }, { d, v -> d.copy(withdrawalPeriod = v) }), hint = L("For animals whose meat, milk or eggs are consumed."), optional = true, icon = "hourglass")
         }
     }
 }

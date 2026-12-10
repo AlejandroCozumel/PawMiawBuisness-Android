@@ -229,12 +229,12 @@ fun SvcFinishSheet(
         if (name != null) {
             if (assignedToOther) {
                 val vet = target.assignedName ?: L("the assigned vet")
-                ChoiceCards(
+                FormChoices(
                     options = listOf(
-                        Triple(true, L("Sign it myself"), LF("Signed in your name (%@), not %@’s. %@", name, vet, reach)),
-                        Triple(false, LF("Leave it for %@", vet), L("It waits in their “To sign” and they get a reminder.")),
+                        OptionCard(true, title = L("Sign it myself"), description = LF("Signed in your name (%@), not %@’s. %@", name, vet, reach), icon = "pen-line"),
+                        OptionCard(false, title = LF("Leave it for %@", vet), description = L("It waits in their “To sign” and they get a reminder."), icon = "clock-3"),
                     ),
-                    selection = sign,
+                    selection = stateOf<Boolean>({ sign.value }, { sign.value = it }),
                 )
             } else {
                 ToggleRow(
@@ -261,8 +261,8 @@ fun SvcFinishSheet(
                 }
             }
         } else {
-            NoticeCard(
-                tone = NoticeCard.Tone.warning,
+            FormNotice(
+                tone = FormNotice.Tone.warn,
                 title = LF("%@ stays to sign", svcCapitalized(whatSigns)),
                 message = target.assignedName?.let { LF("We let %@ know; the family sees it once it’s signed.", it) } ?: L("A vet signs it; the family sees it once it’s signed."),
             )
@@ -287,31 +287,35 @@ fun SvcFinishSheet(
         onPrimary = { submit() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        SchedChargeChoice(modes = modes, mode = mode, reason = reason, invoice = invoice, form = form)
-        if (drafts > 0) {
-            ModalSection(title = L("Signature")) { Signature() }
-        } else if (reportVisit && target.reportMissing.isNotEmpty()) {
-            NoticeCard(
-                tone = NoticeCard.Tone.warning,
-                title = LF("The report is missing %@", SvcReportText.fieldsText(target.reportMissing)),
-                message = reminder,
-                actionTitle = if (onOpenReport == null) null else L("Fill it in now"),
-            ) {
-                dismiss()
-                onOpenReport?.invoke()
-            }
-        } else if (clinical && drafts + signed == 0) {
-            NoticeCard(tone = NoticeCard.Tone.warning, title = L("The visit’s note isn’t written yet"), message = reminder)
-        } else if (signed == 0 && !reportVisit && !clinical) {
-            NoticeCard(tone = NoticeCard.Tone.warning, title = L("No note written yet"), message = L("You can finish now: it stays in “To complete” until it’s done, by the end of today."))
-        }
-        if (asksReturn) {
-            // Last, once the visit itself is settled: when this pet should come back.
-            ModalSection(title = L("When does it come back?")) {
-                SchedComeBackFields(
-                    value = comeBack, category = target.serviceCategory, availability = availability, closures = closures,
-                    familyOnApp = target.familyOnApp, clientName = target.clientName, alsoFor = target.together,
+        FormFlow {
+            SchedChargeChoice(modes = modes, mode = mode, reason = reason, invoice = invoice, form = form)
+            if (drafts > 0) {
+                FormBlock(question = FormQuestion.save, title = L("Signature"), systemImage = "pen-line") { Signature() }
+            } else if (reportVisit && target.reportMissing.isNotEmpty()) {
+                FormNotice(
+                    tone = FormNotice.Tone.warn,
+                    title = LF("The report is missing %@", SvcReportText.fieldsText(target.reportMissing)),
+                    message = reminder,
+                    action = if (onOpenReport == null) null else ({
+                        PMButton(L("Fill it in now"), variant = ButtonVariant.outline, size = ButtonSize.small) {
+                            dismiss()
+                            onOpenReport.invoke()
+                        }
+                    }),
                 )
+            } else if (clinical && drafts + signed == 0) {
+                FormNotice(tone = FormNotice.Tone.warn, title = L("The visit’s note isn’t written yet"), message = reminder)
+            } else if (signed == 0 && !reportVisit && !clinical) {
+                FormNotice(tone = FormNotice.Tone.warn, title = L("No note written yet"), message = L("You can finish now: it stays in “To complete” until it’s done, by the end of today."))
+            }
+            if (asksReturn) {
+                // Last, once the visit itself is settled: when this pet should come back.
+                FormBlock(question = FormQuestion.`when`, title = L("When does it come back?"), systemImage = "calendar-clock") {
+                    SchedComeBackFields(
+                        value = comeBack, category = target.serviceCategory, availability = availability, closures = closures,
+                        familyOnApp = target.familyOnApp, clientName = target.clientName, alsoFor = target.together,
+                    )
+                }
             }
         }
     }
@@ -438,14 +442,14 @@ fun SvcReportSheet(target: SvcReportTarget, onSaved: () -> Unit = {}, modifier: 
             Text(L("The family sees this when the visit ends."), style = Theme.text(12), color = Theme.inkSoft)
         } else if (appointment.status == "completed" && current != null && SvcReportText.hasContent(current)) {
             val link = ContactLinks.whatsApp(appointment.clientPhone, text = message(appointment, current))
-            NoticeCard(
-                tone = NoticeCard.Tone.warning,
+            FormNotice(
+                tone = FormNotice.Tone.warn,
                 title = LF("%@ isn’t on PawMiaw", name),
                 message = L("The report won’t reach them in the app — send it by WhatsApp.") + (if (link == null) " " + L("Add a phone number to message them by WhatsApp.") else ""),
-                actionTitle = if (link == null) null else L("WhatsApp"),
-            ) {
-                if (link != null) open(link)
-            }
+                action = if (link == null) null else ({
+                    PMButton(L("WhatsApp"), variant = ButtonVariant.outline, size = ButtonSize.small) { open(link) }
+                }),
+            )
         } else {
             Text(LF("%@ isn’t on PawMiaw — you can send the report by WhatsApp when the visit ends.", name), style = Theme.text(12), color = Theme.inkSoft)
         }
@@ -493,20 +497,10 @@ fun SvcReportSheet(target: SvcReportTarget, onSaved: () -> Unit = {}, modifier: 
                 Text(SvcReportText.title(kind, category = visit.serviceCategory), style = Theme.heading(18), color = Theme.inkStrong)
             }
             if (!listOf("in_progress", "completed").contains(visit.status)) {
-                Text(L("The report opens when the visit starts."), style = Theme.text(14), color = Theme.inkSoft)
+                FormNotice(message = L("The report opens when the visit starts."))
             }
             if (prefilled && saved == null && report?.kind == "groom") {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Theme.wash(Theme.blue, 10.0), RoundedCornerShape(Theme.chipRadius))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Glyph("sparkles", 14.dp, tint = Theme.blue)
-                    Text(L("Filled in from what the owner asked for"), style = Theme.text(12, FontWeight.Bold), color = Theme.inkStrong)
-                }
+                FormNotice(message = L("Filled in from what the owner asked for"), icon = "sparkles")
             }
             val view = groomView
             SvcReportForm(
@@ -566,15 +560,11 @@ fun SvcReportForm(
     fun text(get: (SvcReport) -> String?, set: SvcReport.(String?) -> SvcReport): MutableState<String> =
         stateOf({ get(report.value) ?: "" }) { value -> report.value = report.value.set(value.ifEmpty { null }) }
 
-    /** A report field (web `Field`): its name 12 bold over it, the coral mark on the ones the report must have. */
+    /** A report part (web `ReportPart`): a tile with its mark and name, the choices under it, the coral mark on the ones the report must have. */
     @Composable
-    fun Field(key: String?, label: String, content: @Composable ColumnScope.() -> Unit) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(label, style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
-                if (key != null && required.contains(key)) Text("*", style = Theme.text(12, FontWeight.Bold), color = Theme.coral)
-            }
-            content()
+    fun Field(key: String?, label: String, icon: String, content: @Composable ColumnScope.() -> Unit) {
+        FormField(label = label, required = key != null && required.contains(key), icon = icon, below = true) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
         }
     }
 
@@ -601,7 +591,7 @@ fun SvcReportForm(
 
     @Composable
     fun BehaviourField() {
-        Field("behaviour", L("Behaviour")) {
+        Field("behaviour", L("Behaviour"), icon = "smile") {
             Chips(SvcReportText.behaviours, current.behaviour?.let { listOf(it) } ?: emptyList()) { value ->
                 update { copy(behaviour = if (behaviour == value) null else value) }
             }
@@ -616,10 +606,10 @@ fun SvcReportForm(
     @Composable
     fun GroomFields() {
         wanted?.let { SvcGroomAskedLine(wanted = it) }
-        Field("services", L("Services")) {
+        Field("services", L("Services"), icon = "scissors") {
             Chips(SvcReportText.groomServices, current.services) { value -> update { copy(services = toggled(services, value)) } }
         }
-        Field("style", L("Style")) {
+        Field("style", L("Style"), icon = "sparkles") {
             Disabled(!editable) {
                 FlowLayout(spacing = 6.dp) {
                     SvcReportText.styles.forEach { style ->
@@ -633,20 +623,18 @@ fun SvcReportForm(
                 PlainTextField(text({ it.style }) { copy(style = it) }, L("Puppy cut, round ears…"), Modifier.weight(1f), enabled = editable)
             }
         }
-        Field(null, L("Report · Length")) {
-            FieldChrome {
-                PlainTextField(text({ it.length }) { copy(length = it) }, L("Blade number or cm, e.g. #7 or 2 cm"), Modifier.weight(1f), enabled = editable)
-            }
+        Disabled(!editable) {
+            PMTextField(L("Report · Length"), text = text({ it.length }) { copy(length = it) }, prompt = L("Blade number or cm, e.g. #7 or 2 cm"), icon = "ruler")
         }
         // Where the report differs from what was asked, live as it is written.
         val differences = SvcGroomAsk.compare(wanted, current)
         if (differences != null && differences.any) {
             SvcGroomDifferenceBox(differences = differences, note = text({ it.differenceNote }) { copy(differenceNote = it) }, editable = editable)
         }
-        Field(null, L("Coat")) {
+        Field(null, L("Coat"), icon = "brush") {
             Chips(SvcReportText.coats, current.coat?.let { listOf(it) } ?: emptyList()) { value -> update { copy(coat = if (coat == value) null else value) } }
         }
-        Field(null, L("Skin")) {
+        Field(null, L("Skin"), icon = "hand") {
             Chips(SvcReportText.skins, current.skin) { value ->
                 update {
                     if (value == "ok") copy(skin = if (skin.contains("ok")) emptyList() else listOf("ok"))
@@ -655,9 +643,9 @@ fun SvcReportForm(
             }
         }
         BehaviourField()
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Photo(L("Before"), current.beforePhotoUrl, Modifier.weight(1f)) { url -> update { copy(beforePhotoUrl = url) } }
-            Photo(L("After"), current.afterPhotoUrl, Modifier.weight(1f)) { url -> update { copy(afterPhotoUrl = url) } }
+        FormGrid(minimum = 140.dp) {
+            Photo(L("Before"), current.beforePhotoUrl) { url -> update { copy(beforePhotoUrl = url) } }
+            Photo(L("After"), current.afterPhotoUrl) { url -> update { copy(afterPhotoUrl = url) } }
         }
     }
 
@@ -671,47 +659,43 @@ fun SvcReportForm(
             val typed = distance.value.replace(",", ".").toDoubleOrNull()?.let { min(it, 100.0) }
             if (typed != current.distanceKm) distance.value = current.distanceKm?.let { svcNumber(it) } ?: ""
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Box(Modifier.weight(1f)) {
-                Field(null, L("Time")) {
-                    FieldChrome {
-                        PlainTextField(
-                            stateOf({ current.minutes?.toString() ?: "" }) { value ->
-                                update { copy(minutes = value.filter { it.isDigit() }.toIntOrNull()?.let { min(it, 1440) }) }
-                            },
-                            if (startedAt != null) L("From the clock") else "min",
-                            Modifier.weight(1f),
-                            keyboard = KeyboardType.Number,
-                            enabled = editable,
-                        )
-                    }
-                }
-            }
-            Box(Modifier.weight(1f)) {
-                Field(null, L("Distance")) {
-                    FieldChrome {
-                        PlainTextField(
-                            distance,
-                            "km",
-                            Modifier.weight(1f),
-                            keyboard = KeyboardType.Decimal,
-                            enabled = editable,
-                            onChange = { value -> update { copy(distanceKm = value.replace(",", ".").toDoubleOrNull()?.let { min(it, 100.0) }) } },
-                        )
-                    }
-                }
+        Disabled(!editable) {
+            FormGrid {
+                PMTextField(
+                    L("Time"),
+                    text = stateOf({ current.minutes?.toString() ?: "" }) { value ->
+                        update { copy(minutes = value.filter { it.isDigit() }.toIntOrNull()?.let { min(it, 1440) }) }
+                    },
+                    prompt = if (startedAt != null) L("From the clock") else "min",
+                    keyboard = KeyboardType.Number,
+                    icon = "clock-3",
+                )
+                PMTextField(
+                    L("Distance"),
+                    text = stateOf({ distance.value }) { value ->
+                        distance.value = value
+                        update { copy(distanceKm = value.replace(",", ".").toDoubleOrNull()?.let { min(it, 100.0) }) }
+                    },
+                    prompt = "km",
+                    keyboard = KeyboardType.Decimal,
+                    icon = "route",
+                )
             }
         }
-        Field("pee", L("Pee")) { YesNo(current.pee, yes = L("Yes"), no = L("No")) { value -> update { copy(pee = value) } } }
-        Field("water", L("Water")) { YesNo(current.water, yes = L("Yes"), no = L("No")) { value -> update { copy(water = value) } } }
-        Field(null, L("Poop")) {
+        FormGrid {
+            Field("pee", L("Pee"), icon = "droplet") { YesNo(current.pee, yes = L("Yes"), no = L("No")) { value -> update { copy(pee = value) } } }
+            Field("water", L("Water"), icon = "glass-water") { YesNo(current.water, yes = L("Yes"), no = L("No")) { value -> update { copy(water = value) } } }
+        }
+        Field(null, L("Poop"), icon = "circle-dot") {
             Chips(SvcReportText.stool, current.poop?.let { listOf(it) } ?: emptyList(), worry = "diarrhea") { value -> update { copy(poop = if (poop == value) null else value) } }
         }
-        Field("ate", L("Food")) {
+        Field("ate", L("Food"), icon = "utensils") {
             Chips(SvcReportText.eating, current.ate?.let { listOf(it) } ?: emptyList(), worry = "none") { value -> update { copy(ate = if (ate == value) null else value) } }
         }
-        Field(null, L("Medicine")) { YesNo(current.medsGiven, yes = L("Given"), no = L("Not given")) { value -> update { copy(medsGiven = value) } } }
-        BehaviourField()
+        FormGrid {
+            Field(null, L("Medicine"), icon = "pill") { YesNo(current.medsGiven, yes = L("Given"), no = L("Not given")) { value -> update { copy(medsGiven = value) } } }
+            BehaviourField()
+        }
         Photo(L("Photo"), current.photoUrl) { url -> update { copy(photoUrl = url) } }
     }
 
@@ -724,23 +708,14 @@ fun SvcReportForm(
 
     @Composable
     fun TrainingFields() {
-        Field("skills", L("Practised")) {
+        Field("skills", L("Practised"), icon = "dumbbell") {
             if (current.skills.isNotEmpty()) {
                 FlowLayout(spacing = 6.dp) {
                     current.skills.forEach { entry ->
-                        Row(
-                            Modifier
-                                .background(Theme.surfaceMuted, RoundedCornerShape(50))
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(entry, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                            if (editable) {
-                                Box(Modifier.plainButton(label = L("Remove")) { update { copy(skills = skills.filter { it != entry }) } }) {
-                                    Glyph("x", 14.dp, tint = Theme.inkStrong)
-                                }
-                            }
+                        if (editable) {
+                            FilterChip(title = entry, removeLabel = L("Remove")) { update { copy(skills = skills.filter { it != entry }) } }
+                        } else {
+                            Chip(entry, color = Theme.inkSoft, percent = 12.0, size = Chip.Size.large)
                         }
                     }
                 }
@@ -751,14 +726,12 @@ fun SvcReportForm(
                 }
             }
         }
-        Field("progress", L("Progress")) {
+        Field("progress", L("Progress"), icon = "trending-up") {
             Chips(SvcReportText.progress, current.progress?.let { listOf(it) } ?: emptyList()) { value -> update { copy(progress = if (progress == value) null else value) } }
         }
         BehaviourField()
-        Field(null, L("Homework")) {
-            FieldChrome(multiline = true) {
-                PlainTextField(text({ it.homework }) { copy(homework = it) }, L("Five minutes of “stay” twice a day…"), Modifier.weight(1f), lines = 2..8, enabled = editable)
-            }
+        Disabled(!editable) {
+            PMTextField(L("Homework"), text = text({ it.homework }) { copy(homework = it) }, prompt = L("Five minutes of “stay” twice a day…"), multiline = true, lines = 2..8, icon = "book-open")
         }
         Photo(L("Photo"), current.photoUrl) { url -> update { copy(photoUrl = url) } }
     }
@@ -769,11 +742,8 @@ fun SvcReportForm(
             "walk" -> WalkFields()
             else -> TrainingFields()
         }
-        // Web: every part under a 12 bold name, none marked optional.
-        Field(null, L("Note")) {
-            FieldChrome(multiline = true) {
-                PlainTextField(text({ it.note }) { copy(note = it) }, L("Anything the family should know…"), Modifier.weight(1f), lines = 2..8, enabled = editable)
-            }
+        Disabled(!editable) {
+            PMTextField(L("Note"), text = text({ it.note }) { copy(note = it) }, prompt = L("Anything the family should know…"), multiline = true, lines = 2..8, icon = "notebook-pen")
         }
     }
 }
@@ -849,11 +819,16 @@ fun SvcOnMyWaySheet(target: SvcOnMyWayTarget, onSent: () -> Unit = {}, modifier:
     val available = if (channel.value == "app") canApp else canWhatsApp
     val client = target.client.shortName
 
-    val channelOptions: List<Triple<String, String, String?>> = run {
-        val app = if (canApp) LF("%@ gets a notice in PawMiaw.", client) else LF("%@ is not on PawMiaw.", client)
-        val whatsapp = if (canWhatsApp) L("WhatsApp opens with the message ready. You send it there.") else LF("%@ has no phone for WhatsApp.", client)
-        listOf(Triple("app", L("In PawMiaw"), app), Triple("whatsapp", L("By WhatsApp"), whatsapp))
-    }
+    val channelOptions: List<OptionCard<String>> = listOf(
+        OptionCard(
+            "app", title = L("In PawMiaw"), description = if (canApp) LF("%@ gets a notice in PawMiaw.", client) else null, icon = "smartphone",
+            unavailableReason = if (canApp) null else LF("%@ is not on PawMiaw.", client),
+        ),
+        OptionCard(
+            "whatsapp", title = L("By WhatsApp"), description = if (canWhatsApp) L("WhatsApp opens with the message ready. You send it there.") else null, icon = "message-circle",
+            unavailableReason = if (canWhatsApp) null else LF("%@ has no phone for WhatsApp.", client),
+        ),
+    )
 
     val minuteOptions: List<Pair<Int, String>> = listOf(0 to L("Don’t say when")) + listOf(5, 10, 15, 20, 30).map { it to LF("%d min", it) }
 
@@ -897,14 +872,16 @@ fun SvcOnMyWaySheet(target: SvcOnMyWayTarget, onSent: () -> Unit = {}, modifier:
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
         ContextPills(client = target.client.name, pets = target.petNames.split(", ").filter { it.isNotEmpty() && it != "—" })
-        ModalSection(title = L("How to tell them")) {
-            ChoiceCards(options = channelOptions, selection = channel)
-        }
-        ModalSection(title = L("Arriving in about")) {
-            FlowLayout(spacing = 8.dp) {
-                minuteOptions.forEach { (value, title) ->
-                    SvcChoiceChip(title = title, isSelected = minutes == value, height = 48.dp, action = { minutes = value })
-                }
+        FormFlow {
+            FormBlock(question = FormQuestion.contact, title = L("How to tell them")) {
+                FormChoices(options = channelOptions, selection = stateOf<String>({ channel.value }, { channel.value = it }))
+            }
+            FormBlock(question = FormQuestion.`when`, title = L("Arriving in about"), systemImage = "clock-3") {
+                FormChoices(
+                    options = minuteOptions.map { (value, title) -> OptionCard(value, title = title, icon = null) },
+                    selection = stateOf<Int>({ minutes }, { minutes = it }),
+                    minimum = 120.dp,
+                )
             }
         }
     }

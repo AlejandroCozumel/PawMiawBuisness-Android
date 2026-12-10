@@ -677,26 +677,28 @@ fun CashCatalogImportSheet(
     ) {
         val done = outcome
         val checked = reading
-        if (done != null) {
-            CashImportDone(done, rows)
-        } else if (checked != null) {
-            CashImportCheck(checked, rows, toAdd, shown, fileName, filter)
-        } else {
-            CashImportChoose(
-                fileError = fileError,
-                choose = { chooser.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "text/*", "application/csv", "application/vnd.ms-excel")) },
-                downloadTemplate = {
-                    runCatching { CashCSV.write(CashCatalogCSV.template(), name = if (CashCatalogCSV.spanish) "plantilla-catalogo.csv" else "catalog-template.csv") }
-                        .getOrNull()?.let { template = CashSharedFile(it) }
-                },
-            )
+        FormFlow {
+            if (done != null) {
+                CashImportDone(done, rows)
+            } else if (checked != null) {
+                CashImportCheck(checked, rows, toAdd, shown, fileName, filter)
+            } else {
+                CashImportChoose(
+                    fileError = fileError,
+                    choose = { chooser.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "text/*", "application/csv", "application/vnd.ms-excel")) },
+                    downloadTemplate = {
+                        runCatching { CashCSV.write(CashCatalogCSV.template(), name = if (CashCatalogCSV.spanish) "plantilla-catalogo.csv" else "catalog-template.csv") }
+                            .getOrNull()?.let { template = CashSharedFile(it) }
+                    },
+                )
+            }
         }
     }
     template?.let { file -> key(file.id) { ShareSheet(listOf(file.url), onDismiss = { template = null }) } }
 }
 
 @Composable
-private fun CashImportChoose(fileError: String?, choose: () -> Unit, downloadTemplate: () -> Unit) {
+private fun CashImportChoose(fileError: String?, choose: () -> Unit, downloadTemplate: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     val box = RoundedCornerShape(Theme.boxRadius)
     // Web: the dashed drop box that opens the file picker.
     Column(
@@ -716,35 +718,24 @@ private fun CashImportChoose(fileError: String?, choose: () -> Unit, downloadTem
         Text(L("Choose a CSV file"), style = Theme.heading(18), color = Theme.inkStrong, textAlign = TextAlign.Center)
         Text(LF("Up to %d rows.", CashCatalogCSV.maxRows), style = Theme.text(14), color = Theme.inkSoft, textAlign = TextAlign.Center)
     }
-    if (fileError != null) NoticeCard(tone = NoticeCard.Tone.problem, title = fileError)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .border(Theme.borderWidth, Theme.borderSoft, box)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(L("How the file is read"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-        listOf(
-            L("One row per item, with the columns Kind, Name and Price. Category, SKU, tax and stock are optional."),
-            L("A row whose SKU or name is already in the catalog is skipped: nothing you have is changed."),
-            L("A category the catalog does not have yet is created."),
-            L("Packs are added by hand: they point at a product."),
-        ).forEach { line ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("•", style = Theme.text(14), color = Theme.inkSoft, modifier = Modifier.alignByBaseline())
-                Text(line, style = Theme.text(14), color = Theme.inkSoft, modifier = Modifier.alignByBaseline())
+    if (fileError != null) FormNotice(tone = FormNotice.Tone.danger, message = fileError)
+    FormNotice(
+        title = L("How the file is read"),
+        content = {
+            listOf(
+                L("One row per item, with the columns Kind, Name and Price. Category, SKU, tax and stock are optional."),
+                L("A row whose SKU or name is already in the catalog is skipped: nothing you have is changed."),
+                L("A category the catalog does not have yet is created."),
+                L("Packs are added by hand: they point at a product."),
+            ).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("•")
+                    Text(line, Modifier.weight(1f))
+                }
             }
-        }
-        Row(
-            Modifier.heightIn(min = 44.dp).plainButton(label = L("Download the template"), onClick = downloadTemplate),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Glyph("download", 16.dp, tint = Theme.blue)
-            Text(L("Download the template"), style = Theme.text(14, FontWeight.Bold), color = Theme.blue)
-        }
-    }
+            PMButton(L("Download the template"), systemImage = "download", variant = ButtonVariant.link, action = downloadTemplate)
+        },
+    )
 }
 
 @Composable
@@ -755,7 +746,7 @@ private fun CashImportCheck(
     shown: List<CashCatalogCSV.Row>,
     fileName: String,
     filter: androidx.compose.runtime.MutableState<String>,
-) {
+) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     val all = rows.size
     val add = rows.count { it.status == CashCatalogCSV.Row.Status.add }
     val skip = rows.count { it.status == CashCatalogCSV.Row.Status.skip }
@@ -765,12 +756,12 @@ private fun CashImportCheck(
         if (reading.newCategories.isNotEmpty()) Chip(text = LP(reading.newCategories.size, "%d new category", "%d new categories"), tone = Chip.Tone.muted, icon = "tags")
     }
     if (error > 0) {
-        NoticeCard(
-            tone = NoticeCard.Tone.warning,
-            title = LP(error, "%d row has a problem and is left out. Fix it in the file and import it again: what was already added is skipped.", "%d rows have problems and are left out. Fix them in the file and import it again: what was already added is skipped."),
+        FormNotice(
+            tone = FormNotice.Tone.warn,
+            message = LP(error, "%d row has a problem and is left out. Fix it in the file and import it again: what was already added is skipped.", "%d rows have problems and are left out. Fix them in the file and import it again: what was already added is skipped."),
         )
     }
-    if (toAdd.isEmpty()) NoticeCard(tone = NoticeCard.Tone.info, title = L("There is nothing to add from this file."))
+    if (toAdd.isEmpty()) FormNotice(tone = FormNotice.Tone.info, message = L("There is nothing to add from this file."))
     Box(Modifier.horizontalScroll(rememberScrollState())) {
         Segmented(
             options = listOf(
@@ -845,22 +836,22 @@ private fun CashImportRow(row: CashCatalogCSV.Row) {
 }
 
 @Composable
-private fun CashImportDone(outcome: CashImportOutcome, rows: List<CashCatalogCSV.Row>) {
+private fun CashImportDone(outcome: CashImportOutcome, rows: List<CashCatalogCSV.Row>) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     val skipped = rows.count { it.status == CashCatalogCSV.Row.Status.skip }
     val problems = rows.count { it.status == CashCatalogCSV.Row.Status.error }
-    NoticeCard(
-        tone = if (outcome.added > 0) NoticeCard.Tone.success else NoticeCard.Tone.warning,
+    FormNotice(
+        tone = if (outcome.added > 0) FormNotice.Tone.good else FormNotice.Tone.warn,
         title = LP(outcome.added, "%d item was added to the catalog.", "%d items were added to the catalog."),
         message = if (skipped + problems > 0) LF("%d skipped · %d with problems", skipped, problems) else null,
     )
     if (outcome.lostCategories.isNotEmpty()) {
-        NoticeCard(tone = NoticeCard.Tone.warning, title = LF("These categories could not be created, so their items were added without one: %@.", outcome.lostCategories.joinToString(", ")))
+        FormNotice(tone = FormNotice.Tone.warn, message = LF("These categories could not be created, so their items were added without one: %@.", outcome.lostCategories.joinToString(", ")), icon = "tags")
     }
     if (outcome.failed.isNotEmpty()) {
         val lines = outcome.failed.take(8).map { (line, name, message) -> "${LF("Row %d", line)} · $name${if (message.isEmpty()) "" else " — $message"}" } +
             (if (outcome.failed.size > 8) listOf(LF("…and %d more", outcome.failed.size - 8)) else emptyList())
-        NoticeCard(
-            tone = NoticeCard.Tone.problem,
+        FormNotice(
+            tone = FormNotice.Tone.danger,
             title = LP(outcome.failed.size, "%d row could not be added. Import the same file again to retry it: what was added is skipped.", "%d rows could not be added. Import the same file again to retry them: what was added is skipped."),
             message = lines.joinToString("\n"),
         )

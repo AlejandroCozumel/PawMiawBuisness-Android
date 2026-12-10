@@ -86,16 +86,21 @@ private data class CashPlanInfo(
 ) {
     companion object {
         fun of(plan: String?): CashPlanInfo? = when (plan) {
+            // The Free plan: one person, one location, 1 GB, no charges and no end date.
+            "free" -> CashPlanInfo(
+                plan = "free", name = L("Free@plan"), badge = L("1 user · 1 location · 1 GB"), seats = 1, locations = 1, monthly = 0, annual = 0, summary = L("1 user · 1 location · 1 GB"),
+                highlights = emptyList(), accent = Hue.mint.color,
+            )
             "basic" -> CashPlanInfo(
-                plan = "basic", name = L("Starter"), badge = L("Solo care"), seats = 1, locations = 1, monthly = 19, annual = 190, summary = L("1 location · 1 user"),
-                highlights = listOf(L("One person, one location"), L("The whole workspace, no team to set up"), L("Move up to Business when your team grows")), accent = Theme.butter,
+                plan = "basic", name = L("Starter"), badge = L("Small team"), seats = 3, locations = 1, monthly = 19, annual = 190, summary = L("1 location · 3 users"),
+                highlights = listOf(L("Up to 3 people, one location"), L("The whole workspace for you and two more"), L("Move up to Business when your team grows")), accent = Theme.butter,
             )
             "pro" -> CashPlanInfo(
-                plan = "pro", name = L("Business"), badge = L("Care team"), seats = 10, locations = 1, monthly = 99, annual = 990, summary = L("1 location · 10 users · extra locations"),
-                highlights = listOf(L("Roles and permissions for each person"), L("Extra locations, up to 3 in total"), L("Extra users in packs of 5")), accent = Hue.sky.color,
+                plan = "pro", name = L("Business"), badge = L("Care team"), seats = 10, locations = 2, monthly = 99, annual = 990, summary = L("2 locations · 10 users · extra locations"),
+                highlights = listOf(L("Roles and permissions for each person"), L("Extra locations, up to 4 in total"), L("Extra users in packs of 5")), accent = Hue.sky.color,
             )
             "enterprise" -> CashPlanInfo(
-                plan = "enterprise", name = L("Clinic"), badge = L("Veterinary"), seats = 30, locations = 3, monthly = 249, annual = 2490, summary = L("3 locations · 30 users"),
+                plan = "enterprise", name = L("Clinic"), badge = L("Veterinary"), seats = 30, locations = 4, monthly = 249, annual = 2490, summary = L("4 locations · 30 users"),
                 highlights = listOf(L("Chart, hospital and prescriptions across branches"), L("Extra locations, up to 10 in total"), L("Extra users in packs of 10")), accent = Theme.lavender,
             )
             else -> null
@@ -327,6 +332,7 @@ private fun BillingHeader(w: ProviderWorkspace, plan: CashPlanInfo?, status: Cas
     val used = ctx.seatsUsed
     val full = used?.let { u -> limit?.let { u >= it } ?: false } ?: false
     val paymentProblem = w.billingStatus == "grace_period" || w.billingStatus == "past_due"
+    val free = billingIsFree(w)
     val nextHint: String? = next.second?.let { date ->
         listOfNotNull(ctx.billing?.nextCharge?.let { cashMoney(it.amount, it.currency.uppercase()) }, billingRelativeDays(date)).mapNotNull { it.nonEmpty }.joinToString(" · ")
     }
@@ -341,7 +347,7 @@ private fun BillingHeader(w: ProviderWorkspace, plan: CashPlanInfo?, status: Cas
                 "status", label = L("Status"), value = status.label, hint = billingTrialHint(w) ?: status.short,
                 icon = if (paymentProblem) "triangle-alert" else "sparkles", accent = status.state.color, attention = paymentProblem,
             ),
-            ModuleStat("next", label = next.first, value = next.second?.let { billingShortDate(it) } ?: "—", hint = nextHint, icon = "calendar-clock", accent = Theme.mango),
+            ModuleStat("next", label = next.first, value = next.second?.let { billingShortDate(it) } ?: (if (free) L("No charges") else "—"), hint = nextHint, icon = "calendar-clock", accent = Theme.mango),
             ModuleStat(
                 "seats", label = L("Users"),
                 value = used?.let { u -> limit?.let { "$u / $it" } } ?: limit?.toString() ?: "—",
@@ -389,7 +395,9 @@ private fun BillingPlanCard(w: ProviderWorkspace, plan: CashPlanInfo?, ctx: Cash
                     }
                 }
             }
-            if (plan != null) {
+            if (plan != null && plan.plan == "free") {
+                Text(L("No charges"), modifier = Modifier.padding(top = 8.dp), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
+            } else if (plan != null) {
                 val price = when (cycle) {
                     "annual" -> LF("%@ a year", billingListPrice(plan.annual))
                     "monthly" -> LF("%@ a month", billingListPrice(plan.monthly))
@@ -432,13 +440,18 @@ private fun BillingPlanCard(w: ProviderWorkspace, plan: CashPlanInfo?, ctx: Cash
         if (plan != null) {
             RowDivider()
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                BillingChecklist(L("Built for"), plan.highlights, bold = true)
+                if (plan.highlights.isNotEmpty()) BillingChecklist(L("Built for"), plan.highlights, bold = true)
                 BillingChecklist(L("Included with every plan"), CashPlanInfo.everyPlan, bold = false)
             }
         }
         RowDivider()
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-            PMButton(if (ctx.canManage && ctx.onStripe) L("Change plan") else L("Compare plans"), systemImage = "repeat", variant = ButtonVariant.outline, size = ButtonSize.compact) { ctx.openWeb() }
+            // On Free the way on is choosing a plan (the web's plans, like every other action here).
+            if (billingIsFree(w)) {
+                PMButton(L("Choose a plan"), systemImage = "sparkles", size = ButtonSize.compact) { ctx.openWeb() }
+            } else {
+                PMButton(if (ctx.canManage && ctx.onStripe) L("Change plan") else L("Compare plans"), systemImage = "repeat", variant = ButtonVariant.outline, size = ButtonSize.compact) { ctx.openWeb() }
+            }
         }
     }
 }
@@ -485,7 +498,7 @@ private fun BillingSeatMeter(limit: Int, ctx: CashBillingContext) {
             )
             Text(
                 if (full && limit == 1) {
-                    L("This plan is for one person. To bring your team in, move to Business.")
+                    L("The Free plan is for one person. Choose a plan to bring your team in: Starter has room for 3, Business for 10.")
                 } else if (full) {
                     L("Every user is taken. To add someone, move to a bigger plan or free one.")
                 } else {
@@ -538,7 +551,7 @@ private fun BillingPayment(w: ProviderWorkspace, status: CashPlanStatus, ctx: Ca
         BillingDetailRow("calendar-clock", Theme.mango, next.first) {
             Text(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(next.second?.let { billingLongDate(it) } ?: "—") }
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(next.second?.let { billingLongDate(it) } ?: (if (billingIsFree(w)) L("No charges") else "—")) }
                     next.second?.let { withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = soft)) { append(" · ${billingRelativeDays(it)}") } }
                 },
                 style = Theme.text(16),
@@ -550,7 +563,8 @@ private fun BillingPayment(w: ProviderWorkspace, status: CashPlanStatus, ctx: Ca
             BillingRowDetail(next.third)
         }
         val provider = w.billingProvider
-        if (provider != null) {
+        // The Free plan is PawMiaw's own (`pawmiaw`): nothing is billed through anyone.
+        if (provider != null && provider != "pawmiaw") {
             RowDivider()
             BillingDetailRow(if (ctx.store) "smartphone" else "circle-dollar-sign", Theme.aqua, if (ctx.byHand) L("Set up by") else L("Billed through")) {
                 BillingRowValue(
@@ -871,6 +885,7 @@ private fun billingStatusMeta(status: String?): CashPlanStatus = when (status) {
     "past_due" -> CashPlanStatus(L("Payment failed"), ProviderState.problem, L("The card needs updating"), L("The last charge failed. Update the card to keep the workspace open."))
     "canceled" -> CashPlanStatus(L("Canceled@plan"), ProviderState.closed, L("Won’t renew"), L("It will not renew. The team keeps access until the paid time ends."))
     "expired" -> CashPlanStatus(L("Ended"), ProviderState.closed, L("Choose a plan to reopen"), L("The plan ended. Choose one again to reopen the workspace."))
+    "free" -> CashPlanStatus(L("Free@plan"), ProviderState.done, L("No charges"), L("Open with no end date. Nothing is charged."))
     else -> CashPlanStatus(L("No plan"), ProviderState.closed, L("Choose a plan to start"), L("Choose a plan to open the provider tools."))
 }
 
@@ -878,6 +893,9 @@ private fun billingStatusMeta(status: String?): CashPlanStatus = when (status) {
 private fun billingNextEvent(w: ProviderWorkspace, ctx: CashBillingContext): Triple<String, String?, String> = when (w.billingStatus) {
     "trialing" -> if (ctx.byHand) {
         Triple(L("Free days end"), w.trialEndsAt ?: w.currentPeriodEndsAt, L("Nothing is charged. After this day the workspace closes until a plan is chosen; nothing is deleted."))
+    } else if (w.billingHasPaymentMethod == false) {
+        // No card yet: nothing is charged when the free days end.
+        Triple(L("Free days end"), w.trialEndsAt ?: w.currentPeriodEndsAt, L("Nothing has been charged yet."))
     } else {
         Triple(
             L("First charge"),
@@ -889,8 +907,13 @@ private fun billingNextEvent(w: ProviderWorkspace, ctx: CashBillingContext): Tri
     "grace_period", "past_due" -> Triple(L("Payment due"), w.currentPeriodEndsAt, L("Update the card so the next retry goes through."))
     "canceled" -> Triple(L("Access ends"), w.currentPeriodEndsAt, L("No more charges. The team can use the workspace until this day."))
     "expired" -> Triple(L("Ended"), w.currentPeriodEndsAt, L("The workspace is closed until a plan is chosen again."))
+    "free" -> Triple(L("Next charge"), null, L("No charges"))
     else -> Triple(L("Next charge"), null, L("Starts when a plan is chosen."))
 }
+
+/** The Free plan (`billingStatus` or `access.phase` "free"): open with no end date, nothing charged. */
+private fun billingIsFree(w: ProviderWorkspace): Boolean =
+    w.billingStatus == "free" || w.plan == "free" || w.access?.phase == "free"
 
 private fun billingTrialHint(w: ProviderWorkspace): String? {
     if (w.billingStatus != "trialing") return null
@@ -990,7 +1013,8 @@ private fun billingAccessNotice(w: ProviderWorkspace, ctx: CashBillingContext): 
             else L("It won’t renew. Until then everything stays open; after that the workspace closes, and nothing is deleted. Only the workspace owner can keep the plan."),
             if (ctx.onStripe) L("Keep my plan") else null,
         )
-        "active" -> null
+        // The Free plan: open, no end date, nothing to warn about.
+        "active", "free" -> null
         // The server keeps `trial` up to 48 h past its end while Stripe reports the renewal:
         // the trial's notice shows only while its end is still ahead.
         "trial" -> if (PlanAccess.isAhead(r.until)) billingStatusNotice(w, ctx) else null
@@ -1020,6 +1044,8 @@ private fun billingStatusNotice(w: ProviderWorkspace, ctx: CashBillingContext): 
             NoticeCard.Tone.info,
             endsAt?.let { LF("Free trial until %@", billingLongDate(it)) } ?: L("Free trial"),
             if (ctx.byHand) L("Nothing has been charged, and there is no card on file: our team set this plan up for you.")
+            // A trial started with no card: nothing is charged; without one it moves to Free (or pauses).
+            else if (w.billingHasPaymentMethod == false && endsAt != null) LF("Your free trial ends on %@. Add a card before then to keep your plan; if you don't, nothing is charged and the business moves to the Free plan (one person and one location), or pauses if your team is bigger.", billingLongDate(endsAt))
             else if (ctx.store) L("Nothing has been charged yet. When the trial ends the store charges the plan.")
             else L("Nothing has been charged yet."),
             null,

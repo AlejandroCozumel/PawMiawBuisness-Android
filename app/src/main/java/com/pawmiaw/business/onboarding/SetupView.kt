@@ -456,7 +456,7 @@ fun OnboardDetailsStep(model: OnboardSetupModel, form: FormState) {
                     hint = L("You, the person using PawMiaw: how your team and families see you on each visit. What comes after is your business."),
                 ) {
                     PMTextField(L("Your name"), text = model.personName, key = "personName", form = form, capitalization = KeyboardCapitalization.Words, required = true)
-                    PMTextField(L("Your phone"), text = model.personPhone, key = "personPhone", form = form, keyboard = KeyboardType.Phone, optional = true)
+                    PhoneField(L("Your phone"), phone = model.personPhone, key = "personPhone", form = form, optional = true)
                     FormField(label = L("Your email"), hint = L("The one you sign in with. It identifies your account and is not changed here.")) {
                         FieldChrome { Text(person.email ?: "", color = Theme.inkSoft) }
                     }
@@ -478,7 +478,7 @@ fun OnboardDetailsStep(model: OnboardSetupModel, form: FormState) {
             }
             OnboardBlock(icon = "mail", accent = Theme.aqua, title = L("How families reach your business")) {
                 PMTextField(L("Email"), text = model.email, key = "email", form = form, keyboard = KeyboardType.Email, capitalization = KeyboardCapitalization.None, required = true)
-                PMTextField(L("Phone"), text = model.phone, key = "phone", form = form, hint = L("With the country code, like +52 55 1234 5678."), keyboard = KeyboardType.Phone, optional = true)
+                PhoneField(L("Phone"), phone = model.phone, key = "phone", form = form, optional = true)
             }
             OnboardBlock(icon = "paw-print", accent = Theme.mango, title = L("What do you offer?"), required = true) {
                 val cards = model.catalog?.categories ?: emptyList()

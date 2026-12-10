@@ -243,33 +243,40 @@ fun HospSlotLegend(modifier: Modifier = Modifier) {
 fun HospVitalsFields(draft: MutableState<HospVitalsDraft>, invalid: HospVitalsDraft.Field? = null, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val fields = listOf(
-            HospVitalsInput(HospVitalsDraft.Field.temperatureC, draft.map({ it.temperatureC }, { d, v -> d.copy(temperatureC = v) }), "38.5", KeyboardType.Decimal),
-            HospVitalsInput(HospVitalsDraft.Field.heartRate, draft.map({ it.heartRate }, { d, v -> d.copy(heartRate = v) }), "110", KeyboardType.Number),
-            HospVitalsInput(HospVitalsDraft.Field.respiratoryRate, draft.map({ it.respiratoryRate }, { d, v -> d.copy(respiratoryRate = v) }), "24", KeyboardType.Number),
-            HospVitalsInput(HospVitalsDraft.Field.painScore, draft.map({ it.painScore }, { d, v -> d.copy(painScore = v) }), "0–10", KeyboardType.Number),
-            HospVitalsInput(HospVitalsDraft.Field.weightKg, draft.map({ it.weightKg }, { d, v -> d.copy(weightKg = v) }), "12.4", KeyboardType.Decimal),
-            HospVitalsInput(HospVitalsDraft.Field.crtSeconds, draft.map({ it.crtSeconds }, { d, v -> d.copy(crtSeconds = v) }), "< 2", KeyboardType.Decimal),
+            HospVitalsInput(HospVitalsDraft.Field.temperatureC, draft.map({ it.temperatureC }, { d, v -> d.copy(temperatureC = v) }), "38.5", KeyboardType.Decimal, "thermometer"),
+            HospVitalsInput(HospVitalsDraft.Field.heartRate, draft.map({ it.heartRate }, { d, v -> d.copy(heartRate = v) }), "110", KeyboardType.Number, "heart-pulse"),
+            HospVitalsInput(HospVitalsDraft.Field.respiratoryRate, draft.map({ it.respiratoryRate }, { d, v -> d.copy(respiratoryRate = v) }), "24", KeyboardType.Number, "wind"),
+            HospVitalsInput(HospVitalsDraft.Field.painScore, draft.map({ it.painScore }, { d, v -> d.copy(painScore = v) }), "0–10", KeyboardType.Number, "activity"),
+            HospVitalsInput(HospVitalsDraft.Field.weightKg, draft.map({ it.weightKg }, { d, v -> d.copy(weightKg = v) }), "12.4", KeyboardType.Decimal, "scale"),
+            HospVitalsInput(HospVitalsDraft.Field.crtSeconds, draft.map({ it.crtSeconds }, { d, v -> d.copy(crtSeconds = v) }), "< 2", KeyboardType.Decimal, "timer"),
         )
-        HospGrid(fields, minimum = 140.dp, spacing = 12.dp) { field ->
-            FormField(label = HospVitalsDraft.label(field.key)) {
-                FieldChrome(invalid = invalid == field.key) {
-                    PlainTextField(field.text, field.prompt, Modifier.weight(1f), keyboard = field.keyboard)
+        FormGrid(minimum = 140.dp) {
+            for (field in fields) {
+                FormField(label = HospVitalsDraft.label(field.key), icon = field.icon) {
+                    FieldChrome(invalid = invalid == field.key) {
+                        PlainTextField(field.text, field.prompt, Modifier.weight(1f), keyboard = field.keyboard)
+                    }
                 }
             }
         }
-        FormField(label = L("Gums")) {
-            PillPicker(
-                options = HospWords.mucousOptions.map { it to HospWords.mucous(it) },
-                choice = stateOf({ draft.value.mucousMembranes.nonEmpty }, { draft.value = draft.value.copy(mucousMembranes = it ?: "") }),
-                allowsNone = true,
+        FormField(label = L("Gums"), icon = "droplet", below = true) {
+            // A second tap on the chosen one clears it.
+            FormChoices(
+                options = HospWords.mucousOptions.map { OptionCard(it, title = HospWords.mucous(it), icon = null, hue = Hue.sky) },
+                selection = hospClearing(stateOf({ draft.value.mucousMembranes.nonEmpty }, { draft.value = draft.value.copy(mucousMembranes = it ?: "") })),
+                minimum = 120.dp,
             )
         }
     }
 }
 
-private class HospVitalsInput(val key: HospVitalsDraft.Field, val text: MutableState<String>, val prompt: String, val keyboard: KeyboardType)
+private class HospVitalsInput(val key: HospVitalsDraft.Field, val text: MutableState<String>, val prompt: String, val keyboard: KeyboardType, val icon: String)
 
 // MARK: - Small helpers
+
+/** A choice that a second tap on the chosen card clears (the web's optional segmented choices). */
+fun <Value> hospClearing(choice: MutableState<Value?>): MutableState<Value?> =
+    stateOf({ choice.value }, { choice.value = if (it == choice.value) null else it })
 
 /** A line of quiet text (a hint under a group). */
 @Composable

@@ -186,36 +186,17 @@ fun SvcGroomDifferenceBox(
     editable: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(Theme.wash(Theme.mango, 12.0), shape)
-            .border(Theme.borderWidth, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), shape)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph("shuffle", 14.dp, tint = Theme.inkStrong)
-            Eyebrow(L("Different from what was asked"), size = 12, color = Theme.inkStrong)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            for (line in SvcGroomAsk.lines(differences)) {
-                Text(line, style = Theme.text(14), color = Theme.inkStrong)
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(L("Why is it different?"), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
-            Disabled(!editable) {
-                FieldChrome(multiline = true) {
-                    PlainTextField(
-                        note,
-                        prompt = L("e.g. it was matted, so a puppy cut instead of a shave"),
-                        lines = 2..6,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FormNotice(tone = FormNotice.Tone.warn, title = L("Different from what was asked"), message = SvcGroomAsk.lines(differences).joinToString("\n"), icon = "shuffle")
+        Disabled(!editable) {
+            PMTextField(
+                L("Why is it different?"),
+                text = note,
+                prompt = L("e.g. it was matted, so a puppy cut instead of a shave"),
+                multiline = true,
+                lines = 2..6,
+                icon = "notebook-pen",
+            )
         }
     }
 }

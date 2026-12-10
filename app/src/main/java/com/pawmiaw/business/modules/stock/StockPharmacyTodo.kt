@@ -826,55 +826,40 @@ fun StockLogRefillSheet(
         val current = chosen
         if (current != null) {
             ContextPills(client = current.clientName.nonEmpty, pets = listOfNotNull(current.petName.nonEmpty))
-            FormField(label = L("Which medicine?"), key = "item", form = form) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    current.items.forEach { item ->
-                        val on = item.id == itemId
-                        val shape = RoundedCornerShape(Theme.boxRadius)
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .background(if (on) Theme.wash(Theme.aqua, 16.0) else Theme.surface, shape)
-                                .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, shape)
-                                .semantics { selected = on }
-                                .plainButton { itemId = item.id; form.clear("item") }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    listOf(item.medicineName, item.strength).mapNotNull { it.nonEmpty }.joinToString(" · "),
-                                    style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong,
-                                )
-                                Text(
-                                    if ((item.fill?.remaining ?: 0) > 0) LF("%d left on %@", item.fill?.remaining ?: 0, current.folio ?: "")
+            FormFlow {
+                FormBlock(question = FormQuestion.health, title = L("Which medicine?"), systemImage = "pill") {
+                    FormField(label = "", key = "item", form = form) {
+                        FormChoices(
+                            options = current.items.map { item ->
+                                OptionCard(
+                                    item.id,
+                                    title = listOf(item.medicineName, item.strength).mapNotNull { it.nonEmpty }.joinToString(" · "),
+                                    description = if ((item.fill?.remaining ?: 0) > 0) LF("%d left on %@", item.fill?.remaining ?: 0, current.folio ?: "")
                                     else LF("Nothing left on %@: approving it renews the prescription.", current.folio ?: ""),
-                                    style = Theme.text(12), color = Theme.inkSoft,
+                                    icon = "pill",
                                 )
-                            }
-                            if (on) Glyph("package-check", 20.dp, tint = Theme.blue)
-                        }
+                            },
+                            selection = stateOf<String?>({ itemId }, { itemId = it; form.clear("item") }),
+                            invalid = form.error("item") != null,
+                            stacked = true,
+                        )
                     }
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PMTextField(
+                        L("Who asked"), text = who, prompt = L("e.g. Ana, by phone"),
+                        hint = L("When it wasn’t the client themselves, or to remember how they asked."), optional = true, icon = "user-round",
+                    )
+                    PMTextField(L("Note for the vet"), text = note, optional = true, multiline = true, icon = "notebook-pen")
+                }
             }
-            PMTextField(
-                L("Who asked"), text = who, prompt = L("e.g. Ana, by phone"),
-                hint = L("When it wasn’t the client themselves, or to remember how they asked."), optional = true,
-            )
-            PMTextField(L("Note for the vet"), text = note, optional = true, multiline = true)
         } else {
             SearchField(prompt = L("Folio, medicine, pet or client"), text = query, shape = SearchField.Shape.field)
             val list = found
             if (list != null) {
                 val signed = list.filter { it.isSigned }
                 if (signed.isEmpty()) {
-                    NoticeCard(
-                        tone = NoticeCard.Tone.info,
-                        message = if (query.value.isEmpty()) L("No signed prescriptions yet.") else L("No signed prescription matches that."),
-                        icon = null,
-                    )
+                    FormNotice(message = if (query.value.isEmpty()) L("No signed prescriptions yet.") else L("No signed prescription matches that."))
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         signed.forEach { entry ->

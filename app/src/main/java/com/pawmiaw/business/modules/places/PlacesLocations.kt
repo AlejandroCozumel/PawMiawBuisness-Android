@@ -220,10 +220,9 @@ private fun PlacesLocationsPage(add: Boolean = false) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e is APIError && (e.code == "location_plan_required" || e.code == "location_limit_reached")) {
-                s.planNotice = true
-            }
-            Toast.error(PlacesLocationRules.errorText(e, name = location.name, limit = s.limit, talkToSales = s.plan?.talkToSales ?: false, requiredPlan = s.plan?.requiredPlan))
+            val words = PlacesLocationRules.errorText(e, name = location.name, limit = s.limit, talkToSales = s.plan?.talkToSales ?: false, requiredPlan = s.plan?.requiredPlan)
+            // Past the plan's locations: the plan's sheet, in this page's words (PlanLimitSheet.kt).
+            if (!PlanLimitCenter.show(e, detail = words)) Toast.error(words)
         } finally {
             s.reactivating = null
         }
@@ -516,7 +515,8 @@ private fun PlanNoticeCard(s: PlacesLocationsState, canManagePlan: Boolean, open
         }
         else -> {
             title = L("Another location needs the Business plan")
-            body = L("Starter is for one place. On Business each location keeps its own hours, rooms, registers and schedule, and every location shares the same clients.")
+            body = if (Workspace.shared.current?.plan == "free") L("The Free plan has one location. Move to Business to add another.")
+            else L("Starter is for one place. On Business each location keeps its own hours, rooms, registers and schedule, and every location shares the same clients.")
         }
     }
     val ask = if (canManagePlan || path == PlacesAddPath.talkToSales) "" else " " + L("Ask the workspace owner to change the plan.")
@@ -799,7 +799,19 @@ private fun PlacesLocationArchiveSheet(
                 throw e
             } catch (e: Exception) {
                 if (e is APIError) {
-                    if (e.code == "location_plan_required" || e.code == "location_limit_reached") onPlanRequired()
+                    // Past the plan's locations: close and show the plan's sheet, in the page's own words (PlanLimitSheet.kt).
+                    if (e.code == "location_plan_required" || e.code == "location_limit_reached") {
+                        val words = PlacesLocationRules.errorText(
+                            e, name = location.name, limit = e.body["limit"].int,
+                            talkToSales = e.body["talkToSales"].bool ?: false, requiredPlan = e.body["requiredPlan"].string,
+                        )
+                        dismiss()
+                        if (!PlanLimitCenter.show(e, detail = words)) {
+                            onPlanRequired()
+                            Toast.error(words)
+                        }
+                        return@launch
+                    }
                     // It took something on since the page loaded: read it again, so the sheet says what.
                     if (e.code == "location_in_use") onRefresh()
                 }

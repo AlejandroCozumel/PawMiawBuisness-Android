@@ -3,6 +3,7 @@ package com.pawmiaw.business.money
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -93,8 +94,8 @@ object CashCatalogBulk {
 @Composable
 private fun CashBulkFailures(outcome: CashBulkOutcome) {
     val failed = outcome.failed
-    NoticeCard(
-        tone = NoticeCard.Tone.problem,
+    FormNotice(
+        tone = FormNotice.Tone.danger,
         title = if (outcome.done > 0) LF("%d were changed; %d could not be.", outcome.done, failed.size)
         else LP(failed.size, "%d item could not be changed.", "%d items could not be changed."),
         message = (failed.take(6).map { (name, message) -> "$name${if (message.isEmpty()) "" else " — $message"}" } +
@@ -176,19 +177,22 @@ fun CashBulkCategorySheet(
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
         CashCountPills(items)
-        if (itemType == null) {
-            NoticeCard(tone = NoticeCard.Tone.warning, title = L("You selected services and products. A category belongs to one or the other: select only services, or only products."))
-        } else {
-            MenuField(
-                label = if (itemType == "product") L("Product category") else L("Service category"),
-                options = listOf("" to L("Uncategorized")) + offered.map { it.id to it.name },
-                selection = stateOf({ categoryId }) {
-                    categoryId = it
-                    touched = true
-                },
-            )
+        FormFlow {
+            if (itemType == null) {
+                FormNotice(tone = FormNotice.Tone.warn, message = L("You selected services and products. A category belongs to one or the other: select only services, or only products."))
+            } else {
+                MenuField(
+                    label = if (itemType == "product") L("Product category") else L("Service category"),
+                    options = listOf("" to L("Uncategorized")) + offered.map { it.id to it.name },
+                    selection = stateOf({ categoryId }) {
+                        categoryId = it
+                        touched = true
+                    },
+                    icon = "tags",
+                )
+            }
+            outcome?.let { CashBulkFailures(it) }
         }
-        outcome?.let { CashBulkFailures(it) }
     }
 }
 
@@ -258,39 +262,41 @@ fun CashBulkPriceSheet(
         modifier = modifier,
     ) {
         CashCountPills(items)
-        FormField(label = L("What to do")) {
-            Segmented(
-                options = listOf(
-                    Segmented.Option("raise", L("Raise"), icon = "trending-up", tone = ChipTone.page),
-                    Segmented.Option("lower", L("Lower"), icon = "trending-down", tone = ChipTone.page),
-                ),
-                selection = direction,
-                look = Segmented.Look.raised,
-                label = L("What to do"),
-                fill = true,
-            )
-        }
-        FormField(label = L("By how much (%)"), key = "percent", form = form, required = true) {
-            FieldChrome(invalid = form.error("percent") != null) {
-                PlainTextField(
-                    stateOf({ percentText }) {
-                        percentText = it
-                        form.clear("percent")
-                    },
+        FormFlow {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FormGrid {
+                FormField(label = L("What to do"), icon = "arrow-up-down", below = true) {
+                    Segmented(
+                        options = listOf(
+                            Segmented.Option("raise", L("Raise"), icon = "trending-up", tone = ChipTone.page),
+                            Segmented.Option("lower", L("Lower"), icon = "trending-down", tone = ChipTone.page),
+                        ),
+                        selection = direction,
+                        look = Segmented.Look.raised,
+                        label = L("What to do"),
+                        fill = true,
+                    )
+                }
+                PMTextField(
+                    L("By how much (%)"),
+                    text = stateOf({ percentText }) { percentText = it },
+                    key = "percent",
+                    form = form,
                     prompt = "10",
                     keyboard = KeyboardType.Decimal,
-                    style = Theme.heading(18).monospacedDigit(),
-                    modifier = Modifier.weight(1f),
+                    required = true,
+                    number = PMTextField.Number.large,
+                    suffix = "%",
+                    icon = "percent",
                 )
-                Spacer(Modifier.width(8.dp))
-                Text("%", style = Theme.text(16, FontWeight.Bold), color = Theme.inkSoft)
             }
+            ToggleRow(
+                title = L("Round to whole amounts"),
+                subtitle = LF("%@ instead of cents: prices end in .00.", cashMoney(11_000, settings?.currency)),
+                isOn = whole,
+            )
         }
-        ToggleRow(
-            title = L("Round to whole amounts"),
-            subtitle = LF("%@ instead of cents: prices end in .00.", cashMoney(11_000, settings?.currency)),
-            isOn = whole,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val box = RoundedCornerShape(Theme.boxRadius)
         Column(Modifier.fillMaxWidth().clip(box).border(Theme.borderWidth, Theme.borderSoft, box)) {
             Row(
@@ -334,6 +340,8 @@ fun CashBulkPriceSheet(
             style = Theme.text(14), color = Theme.inkSoft,
         )
         outcome?.let { CashBulkFailures(it) }
+        }
+        }
     }
 }
 
@@ -387,8 +395,8 @@ fun CashBulkArchiveSheet(
         if (result != null) {
             CashBulkFailures(result)
         } else if (used.isNotEmpty()) {
-            NoticeCard(
-                tone = NoticeCard.Tone.warning,
+            FormNotice(
+                tone = FormNotice.Tone.warn,
                 title = LP(used.size, "%d of them is used by a visit or a pack:", "%d of them are used by visits or packs:"),
                 message = used.take(5).joinToString(", ") { it.name } + (if (used.size > 5) " " + LF("…and %d more", used.size - 5) else "") +
                     "\n" + L("Those visits start without a price and those packs stop working until you restore the item or point them at another."),
@@ -583,56 +591,53 @@ fun CashCategoryManagerSheet(
     @Composable
     fun row(category: CashCategory) {
         val inIt = count(category)
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
-            if (renaming?.id == category.id) {
-                Column(Modifier.fillMaxWidth().formScrollTarget("rename", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FieldChrome(invalid = form.error("rename") != null, modifier = Modifier.weight(1f)) {
-                            PlainTextField(
-                                stateOf({ renameText }) {
-                                    renameText = it.take(80)
-                                    form.clear("rename")
-                                },
-                                imeAction = ImeAction.Done,
-                                onSubmit = { rename(category) },
-                                modifier = Modifier.weight(1f).semantics { contentDescription = LF("New name for %@", category.name) },
-                            )
-                        }
-                        PMButton(L("Save"), systemImage = "check", isWorking = working && savingId == category.id) { rename(category) }
-                        iconButton("x", L("Cancel the rename")) {
-                            renaming = null
-                            form.clear("rename")
-                        }
-                    }
-                    form.error("rename")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(category.name, style = Theme.text(14, FontWeight.Bold), color = if (category.active) Theme.inkStrong else Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            listOfNotNull(if (inIt == 0) L("No items") else LP(inIt, "%d item", "%d items"), if (category.active) null else L("Not offered for new items")).joinToString(" · "),
-                            style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        val detail = listOfNotNull(if (inIt == 0) L("No items") else LP(inIt, "%d item", "%d items"), if (category.active) null else L("Not offered for new items")).joinToString(" · ")
+        if (renaming?.id == category.id) {
+            FormField(label = LF("New name for %@", category.name), key = "rename", form = form, icon = "pencil", below = true) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FieldChrome(invalid = form.error("rename") != null, modifier = Modifier.weight(1f)) {
+                        PlainTextField(
+                            stateOf({ renameText }) {
+                                renameText = it.take(80)
+                                form.clear("rename")
+                            },
+                            imeAction = ImeAction.Done,
+                            onSubmit = { rename(category) },
+                            modifier = Modifier.weight(1f).semantics { contentDescription = LF("New name for %@", category.name) },
                         )
                     }
-                    if (canEdit) {
-                        if (savingId == category.id && renaming == null) {
-                            CircularProgressIndicator(Modifier.size(16.dp), color = Theme.inkSoft, strokeWidth = 2.dp)
-                        }
-                        PMSwitchStyle(
-                            isOn = stateOf({ category.active }) { toggle(category, it) },
-                            enabled = savingId == null,
-                            modifier = Modifier.semantics { contentDescription = LF("Offer %@ for new items", category.name) },
-                        )
-                        iconButton("pencil", LF("Rename %@", category.name)) {
-                            renameText = category.name
-                            form.clear("rename")
-                            renaming = category
-                        }
-                        iconButton("trash-2", LF("Remove %@", category.name)) { removing = category }
+                    PMButton(L("Save"), systemImage = "check", isWorking = working && savingId == category.id) { rename(category) }
+                    iconButton("x", L("Cancel the rename")) {
+                        renaming = null
+                        form.clear("rename")
                     }
                 }
             }
+        } else if (canEdit) {
+            // Offered for new items or not: the whole tile is the switch (web `Switch`, now `FormToggle`).
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    Disabled(savingId != null) {
+                        FormToggle(
+                            category.name,
+                            detail = detail,
+                            isOn = stateOf({ category.active }) { toggle(category, it) },
+                            modifier = Modifier.semantics { contentDescription = LF("Offer %@ for new items", category.name) },
+                        )
+                    }
+                    if (savingId == category.id && renaming == null) {
+                        CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp), color = Theme.inkSoft, strokeWidth = 2.dp)
+                    }
+                }
+                iconButton("pencil", LF("Rename %@", category.name)) {
+                    renameText = category.name
+                    form.clear("rename")
+                    renaming = category
+                }
+                iconButton("trash-2", LF("Remove %@", category.name)) { removing = category }
+            }
+        } else {
+            FormFacts(listOf(FormFact(detail, value = category.name, icon = "tags")))
         }
     }
 
@@ -662,47 +667,48 @@ fun CashCategoryManagerSheet(
             label = L("Kind of category"),
             fill = true,
         )
-        if (canCreate) {
-            Column(Modifier.fillMaxWidth().formScrollTarget("name", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FieldChrome(invalid = form.error("name") != null, modifier = Modifier.weight(1f)) {
-                        PlainTextField(
-                            stateOf({ newName }) {
-                                newName = it.take(80)
-                                form.clear("name")
-                            },
-                            prompt = if (type == "product") L("New product category, e.g. Food") else L("New service category, e.g. Grooming"),
-                            imeAction = ImeAction.Done,
-                            onSubmit = { add() },
-                            modifier = Modifier.weight(1f).semantics { contentDescription = if (type == "product") L("New product category") else L("New service category") },
-                        )
-                    }
-                    PMButton(L("Add"), systemImage = "plus", isWorking = working && renaming == null) { add() }
-                }
-                form.error("name")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
-            }
-        }
-        if (shown.isEmpty()) {
-            EmptyState(
-                systemImage = "tags",
-                title = if (type == "product") L("No product categories yet") else L("No service categories yet"),
-                message = if (type == "product") L("Add categories such as Food, Medicines or Accessories. Items without one show as Uncategorized.")
-                else L("Add categories such as Consults, Grooming or Boarding. Items without one show as Uncategorized."),
-                accent = Theme.mango,
-            )
-        } else {
-            val box = RoundedCornerShape(Theme.boxRadius)
-            Column(Modifier.fillMaxWidth().clip(box).border(Theme.borderWidth, Theme.borderSoft, box)) {
-                shown.forEachIndexed { index, category ->
-                    key(category.id) {
-                        if (index > 0) RowDivider()
-                        row(category)
+        FormFlow {
+            if (canCreate) {
+                FormField(
+                    label = if (type == "product") L("New product category") else L("New service category"),
+                    key = "name",
+                    form = form,
+                    icon = "tags",
+                    below = true,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FieldChrome(invalid = form.error("name") != null, modifier = Modifier.weight(1f)) {
+                            PlainTextField(
+                                stateOf({ newName }) {
+                                    newName = it.take(80)
+                                    form.clear("name")
+                                },
+                                prompt = if (type == "product") L("New product category, e.g. Food") else L("New service category, e.g. Grooming"),
+                                imeAction = ImeAction.Done,
+                                onSubmit = { add() },
+                                modifier = Modifier.weight(1f).semantics { contentDescription = if (type == "product") L("New product category") else L("New service category") },
+                            )
+                        }
+                        PMButton(L("Add"), systemImage = "plus", isWorking = working && renaming == null) { add() }
                     }
                 }
             }
-        }
-        if (!canEdit && shown.isNotEmpty()) {
-            Text(L("Your role can add categories; renaming and removing them takes permission to edit the catalog."), style = Theme.text(12), color = Theme.inkSoft)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (shown.isEmpty()) {
+                    EmptyState(
+                        systemImage = "tags",
+                        title = if (type == "product") L("No product categories yet") else L("No service categories yet"),
+                        message = if (type == "product") L("Add categories such as Food, Medicines or Accessories. Items without one show as Uncategorized.")
+                        else L("Add categories such as Consults, Grooming or Boarding. Items without one show as Uncategorized."),
+                        accent = Theme.mango,
+                    )
+                } else {
+                    shown.forEach { category -> key(category.id) { row(category) } }
+                }
+                if (!canEdit && shown.isNotEmpty()) {
+                    FormNotice(message = L("Your role can add categories; renaming and removing them takes permission to edit the catalog."))
+                }
+            }
         }
     }
 

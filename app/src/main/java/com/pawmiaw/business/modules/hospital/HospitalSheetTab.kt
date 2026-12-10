@@ -336,69 +336,73 @@ private fun HospTickSheet(model: HospDetailModel, detail: HospDetail, order: Hos
         primaryIcon = "syringe",
         onPrimary = { save() },
     ) {
-        Text(
-            listOfNotNull(HospFmt.orderLine(order).nonEmpty, HospFmt.schedule(order, detail.zone).nonEmpty, order.instructions.nonEmpty).joinToString("\n"),
-            Modifier
-                .fillMaxWidth()
-                .background(Theme.wash(Theme.aqua, 16.0), RoundedCornerShape(Theme.chipRadius))
-                .padding(12.dp),
-            style = Theme.text(14),
-            color = Theme.inkStrong,
-        )
-        PillPicker(options = listOf("given" to L("Given"), "not_given" to L("Not given")), choice = status, modifier = Modifier.hospLabel(L("Given or not")))
-        if (!given) {
-            // Web: the "Why *" part, its choice under the title.
-            ModalSection(title = L("Why"), required = true) {
-                Column(Modifier.fillMaxWidth().formScrollTarget("reason", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillPicker(
-                        options = HospWords.reasons.map { it to HospWords.notGiven(it) },
-                        choice = stateOf({ reason }, { reason = it; form.clear("reason") }),
-                        modifier = Modifier.hospLabel(L("Why")),
-                    )
-                    form.error("reason")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+        val givenOrNot = L("Given or not")
+        val whyName = L("Why")
+        FormFlow {
+            FormNotice(
+                message = listOfNotNull(HospFmt.orderLine(order).nonEmpty, HospFmt.schedule(order, detail.zone).nonEmpty, order.instructions.nonEmpty).joinToString("\n"),
+                icon = "syringe",
+            )
+            FormChoices(
+                options = listOf(OptionCard("given", title = L("Given"), icon = null, hue = Hue.teal), OptionCard("not_given", title = L("Not given"), icon = null, hue = Hue.grey)),
+                selection = status, minimum = 140.dp, modifier = Modifier.hospLabel(givenOrNot),
+            )
+            if (!given) {
+                // Web: the "Why *" part, its choice under the title.
+                FormBlock(question = FormQuestion.health, title = L("Why"), required = true) {
+                    Column(Modifier.fillMaxWidth().formScrollTarget("reason", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FormChoices(
+                            options = HospWords.reasons.map { OptionCard(it, title = HospWords.notGiven(it), icon = null, hue = Hue.teal) },
+                            selection = stateOf({ reason }, { reason = it; form.clear("reason") }),
+                            invalid = form.error("reason") != null, minimum = 140.dp, modifier = Modifier.hospLabel(whyName),
+                        )
+                        form.error("reason")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+                    }
                 }
             }
-        }
-        DateTimeField(label = if (given) L("Given at") else L("When"), date = givenAt, zone = detail.zone, max = Instant.now(), key = "givenAt", form = form)
-        if (given) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                PMTextField(L("Dose"), text = dose, key = "dose", form = form, keyboard = KeyboardType.Decimal, number = PMTextField.Number.plain, modifier = Modifier.weight(1f))
-                PMTextField(L("Unit"), text = unit, prompt = "mg, ml, tab", modifier = Modifier.weight(1f))
+            DateTimeField(label = if (given) L("Given at") else L("When"), date = givenAt, zone = detail.zone, max = Instant.now(), key = "givenAt", form = form, icon = "clock-3")
+            FormGrid {
+                if (given) {
+                    PMTextField(L("Dose"), text = dose, key = "dose", form = form, keyboard = KeyboardType.Decimal, number = PMTextField.Number.plain, icon = "pill")
+                    PMTextField(L("Unit"), text = unit, prompt = "mg, ml, tab", icon = "ruler")
+                }
+                PMTextField(L("Initials"), text = initials, prompt = L("Yours by default"), capitalization = KeyboardCapitalization.Characters, icon = "pen-line")
             }
-        }
-        PMTextField(L("Initials"), text = initials, prompt = L("Yours by default"), capitalization = KeyboardCapitalization.Characters)
-        PMTextField(
-            L("Note"), text = notes,
-            prompt = if (given) L("e.g. Took it with food") else L("e.g. Vomited an hour before; try again at the next dose"),
-            multiline = true,
-        )
-        val item = order.catalogItem
-        if (item != null && order.chargeable == true && given) {
-            HospHint(text = LF("Goes on the bill (%d × %@) and leaves the shelf.", order.chargeQuantity ?: 1, item.name ?: ""))
-        }
-        // Web: a box that opens on "Add vitals ⌄", the fields under a hairline.
-        val turn by animateFloatAsState(if (withVitals) 180f else 0f, tween(180, easing = EaseOut), label = "vitals")
-        Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .semantics { selected = withVitals }
-                    .plainButton { withVitals = !withVitals }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(L("Add vitals"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                Spacer(Modifier.weight(1f))
-                Glyph("chevron-down", 16.dp, tint = Theme.inkSoft, modifier = Modifier.rotate(turn))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PMTextField(
+                    L("Note"), text = notes,
+                    prompt = if (given) L("e.g. Took it with food") else L("e.g. Vomited an hour before; try again at the next dose"),
+                    multiline = true, icon = "notebook-pen",
+                )
+                val item = order.catalogItem
+                if (item != null && order.chargeable == true && given) {
+                    HospHint(text = LF("Goes on the bill (%d × %@) and leaves the shelf.", order.chargeQuantity ?: 1, item.name ?: ""))
+                }
             }
-            AnimatedVisibility(
-                visible = withVitals,
-                enter = expandVertically(tween(180, easing = EaseOut)) + fadeIn(tween(180)),
-                exit = shrinkVertically(tween(180, easing = EaseOut)) + fadeOut(tween(180)),
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    RowDivider()
-                    HospVitalsFields(draft = vitals, invalid = invalidVital, modifier = Modifier.padding(16.dp))
+            // Web: a box that opens on "Add vitals ⌄", the fields under a hairline.
+            val turn by animateFloatAsState(if (withVitals) 180f else 0f, tween(180, easing = EaseOut), label = "vitals")
+            Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .semantics { selected = withVitals }
+                        .plainButton { withVitals = !withVitals }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(L("Add vitals"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
+                    Spacer(Modifier.weight(1f))
+                    Glyph("chevron-down", 16.dp, tint = Theme.inkSoft, modifier = Modifier.rotate(turn))
+                }
+                AnimatedVisibility(
+                    visible = withVitals,
+                    enter = expandVertically(tween(180, easing = EaseOut)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(tween(180, easing = EaseOut)) + fadeOut(tween(180)),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        RowDivider()
+                        HospVitalsFields(draft = vitals, invalid = invalidVital, modifier = Modifier.padding(16.dp))
+                    }
                 }
             }
         }
@@ -430,15 +434,22 @@ private fun HospTickViewSheet(
         secondaryActions = if (canStrike) listOf(ModalAction(L("Strike out"), icon = "undo-2", tint = Theme.destructive) { striking = true }) else emptyList(),
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        FactRow(label = L("Status"), value = if (entry.status == "given") L("Given") else "${L("Not given")} · ${HospWords.notGiven(entry.notGivenReason)}")
-        FactRow(label = L("At"), value = HospFmt.dateTime(entry.givenAt, detail.zone))
-        FactRow(label = L("Dose"), value = HospFmt.dose(entry.doseAmount, entry.doseUnit).nonEmpty ?: "—")
-        FactRow(
-            label = L("By"),
-            value = listOfNotNull(entry.givenByName, entry.initials?.let { "($it)" }).mapNotNull { it.nonEmpty }.joinToString(" ").nonEmpty ?: "—",
-        )
-        entry.notes.nonEmpty?.let { FactRow(label = L("Note"), value = it) }
-        if (!canManage) HospHint(text = L("Only the person who ticked it, or a vet, can strike it out."))
+        FormFlow {
+            FormFacts(
+                listOf(
+                    FormFact(L("Status"), value = if (entry.status == "given") L("Given") else "${L("Not given")} · ${HospWords.notGiven(entry.notGivenReason)}", icon = "syringe"),
+                    FormFact(L("At"), value = HospFmt.dateTime(entry.givenAt, detail.zone), icon = "clock-3"),
+                    FormFact(L("Dose"), value = HospFmt.dose(entry.doseAmount, entry.doseUnit).nonEmpty ?: "—", icon = "pill"),
+                    FormFact(
+                        L("By"),
+                        value = listOfNotNull(entry.givenByName, entry.initials?.let { "($it)" }).mapNotNull { it.nonEmpty }.joinToString(" ").nonEmpty ?: "—",
+                        icon = "user-round",
+                    ),
+                    FormFact(L("Note"), value = entry.notes.nonEmpty, icon = "notebook-pen"),
+                ),
+            )
+            if (!canManage) HospHint(text = L("Only the person who ticked it, or a vet, can strike it out."))
+        }
     }
     if (striking) {
         AppSheet(onDismissRequest = { striking = false }) {

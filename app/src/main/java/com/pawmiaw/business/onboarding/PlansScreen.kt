@@ -52,6 +52,12 @@ import kotlinx.coroutines.launch
 //  Shown in place of the workspace for a business that never paid, and as a sheet from the
 //  paused screen ("Choose a plan"), the read-only strip and "Create my business".
 //
+//  TODO(free-plan): a Free card (`free`: one person, one location, 1 GB, no card, no end date)
+//  beside the paid ones, choosing it with `POST /provider-subscriptions/free` (`newWorkspace`
+//  for someone with no business yet; 409 `free_plan_used` when the person already has a Free
+//  business). Not built yet on purpose: the paused screen's "Continue on Free" (app/FreePlanSheet.kt)
+//  is the only way onto Free in the app for now.
+//
 
 @Composable
 fun OnboardPlansScreen(
@@ -110,11 +116,11 @@ fun OnboardPlansScreen(
                         color = Theme.inkStrong,
                     )
                     Text(
-                        L("Pick a plan and add a card; nothing is charged for 14 days. Then set up your business details and hours."),
+                        L("Pick a plan; nothing is charged for 14 days and no card is needed. Then set up your business details and hours."),
                         style = Theme.text(16),
                         color = Theme.inkSoft,
                     )
-                    Text(L("14 days free · card required · cancel anytime"), style = Theme.text(14, FontWeight.Bold), color = Theme.blue)
+                    Text(L("14 days free · no card needed · cancel anytime"), style = Theme.text(14, FontWeight.Bold), color = Theme.blue)
                 } else {
                     Text(L("Choose a plan to reopen your workspace"), style = Theme.heading(30), color = Theme.inkStrong)
                     Text(L("Your workspace and its data are saved. Choose a plan to open it again."), style = Theme.text(16), color = Theme.inkSoft)
@@ -125,7 +131,7 @@ fun OnboardPlansScreen(
                 NoticeCard(
                     tone = NoticeCard.Tone.info,
                     title = LF("Finish %@ in the browser, then come back here.", plan.name),
-                    message = L("Once the card is added, this business opens here on its own. If it doesn’t, check again."),
+                    message = L("Once you finish there, this business opens here on its own. If it doesn’t, check again."),
                     icon = "external-link",
                     look = NoticeCard.Look.banner,
                     actionTitle = L("Check again"),
@@ -164,7 +170,7 @@ fun OnboardPlansScreen(
             EnterpriseCard { openURL(PlanPurchase.salesURL) }
             Card(padding = 20.dp) {
                 Text(L("Every plan has the whole workspace"), style = Theme.heading(20), color = Theme.inkStrong)
-                Text(L("Plans differ only in locations and users."), style = Theme.text(14), color = Theme.inkSoft)
+                Text(L("Paid plans differ only in locations and users."), style = Theme.text(14), color = Theme.inkSoft)
                 OnboardGrid(minimum = 240.dp, spacing = 8.dp, count = PlanCatalog.everyPlanIncludes.size) { index, cell ->
                     PlanBullet(PlanCatalog.everyPlanIncludes[index], cell)
                 }

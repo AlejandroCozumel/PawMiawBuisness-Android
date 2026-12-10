@@ -183,58 +183,52 @@ fun SchedCheckInSheet(
         onPrimary = { submit() },
         modifier = modifier,
     ) {
-        ModalSection(title = L("At the desk"), systemImage = "scale") {
-            Text(
-                if (vetCare) L("What the vet should know before walking in.") else if (groomVisit) L("What the groomer should know before starting.") else L("What whoever takes the visit should know before starting."),
-                style = Theme.text(14), color = Theme.inkSoft,
-            )
-            PMTextField(L("Weight today (kg)"), text = weight, key = "weight", form = form, prompt = lastKg ?: "12.4", keyboard = KeyboardType.Decimal)
-            if (lastKg != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(LF("Last on file: %@ kg", lastKg), style = Theme.text(14), color = Theme.inkSoft)
-                    if (weight.value.isEmpty()) {
-                        PMButton(L("Same"), variant = ButtonVariant.outline, size = ButtonSize.small) { weight.value = lastKg }
-                    } else if (weightChange != null) {
-                        val (kg, percent) = weightChange
-                        Chip(
-                            text = "${if (kg > 0) "+" else ""}${String.format(Locale.US, "%.1f", kg)} kg",
-                            tone = if (abs(percent) >= 10) Chip.Tone.custom(Theme.mango) else Chip.Tone.muted,
-                            percent = 25.0,
-                        )
+        FormFlow {
+            FormBlock(
+                question = FormQuestion.what, title = L("At the desk"),
+                hint = if (vetCare) L("What the vet should know before walking in.") else if (groomVisit) L("What the groomer should know before starting.") else L("What whoever takes the visit should know before starting."),
+                systemImage = "scale",
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PMTextField(L("Weight today (kg)"), text = weight, key = "weight", form = form, prompt = lastKg ?: "12.4", keyboard = KeyboardType.Decimal, icon = "scale")
+                    if (lastKg != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(LF("Last on file: %@ kg", lastKg), style = Theme.text(14), color = Theme.inkSoft)
+                            if (weight.value.isEmpty()) {
+                                PMButton(L("Same"), variant = ButtonVariant.outline, size = ButtonSize.small) { weight.value = lastKg }
+                            } else if (weightChange != null) {
+                                val (kg, percent) = weightChange
+                                Chip(
+                                    text = "${if (kg > 0) "+" else ""}${String.format(Locale.US, "%.1f", kg)} kg",
+                                    tone = if (abs(percent) >= 10) Chip.Tone.custom(Theme.mango) else Chip.Tone.muted,
+                                    percent = 25.0,
+                                )
+                            }
+                        }
                     }
                 }
+                MenuField(label = L("Room"), options = roomOptions, selection = roomId, optional = true, icon = "door-open")
             }
-            MenuField(label = L("Room"), options = roomOptions, selection = roomId, optional = true)
-        }
-        ModalSection(title = L("Arrival notes"), systemImage = "notebook-pen", tint = Theme.butter) {
-            if (booked != null) {
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(L("When booking:")) }
-                        append(" $booked")
-                    },
-                    style = Theme.text(14), color = Theme.inkStrong,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Theme.surfaceMuted, RoundedCornerShape(Theme.chipRadius))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+            FormBlock(question = FormQuestion.notes, title = L("Arrival notes")) {
+                if (booked != null) {
+                    FormNotice(message = "${L("When booking:")} $booked", icon = "notebook-pen")
+                }
+                PMTextField(L("Arrival notes"), text = note, prompt = L("Why they came, what they brought…"), multiline = true, icon = "notebook-pen")
+                if (vetCare) {
+                    SchedTriageFields(
+                        form = form,
+                        draft = stateOf({ triage }) { triage = it; triageInvalid = null },
+                        invalid = triageInvalid,
+                    )
+                }
+            }
+            if (canStart) {
+                ToggleRow(
+                    title = L("Start right away"),
+                    subtitle = if (startNow.value) L("Skip the waiting room — you take the visit now.") else L("They wait in the waiting room until someone starts the visit."),
+                    isOn = startNow, icon = "play",
                 )
             }
-            SchedBareField(prompt = L("Why they came, what they brought…"), text = note, form = form)
-            if (vetCare) {
-                SchedTriageFields(
-                    form = form,
-                    draft = stateOf({ triage }) { triage = it; triageInvalid = null },
-                    invalid = triageInvalid,
-                )
-            }
-        }
-        if (canStart) {
-            ToggleRow(
-                title = L("Start right away"),
-                subtitle = if (startNow.value) L("Skip the waiting room — you take the visit now.") else L("They wait in the waiting room until someone starts the visit."),
-                isOn = startNow,
-            )
         }
     }
 }
@@ -329,11 +323,10 @@ fun SchedOtherDaySheet(
         onPrimary = if (canMove) ({ move() }) else null,
         modifier = modifier,
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            DayBox(L("Booked for"), DateText.longDay(appointment.start), DateText.time(appointment.start), moving = false, modifier = Modifier.weight(1f))
-            Glyph("arrow-right", 20.dp, tint = Theme.inkSoft)
-            DayBox(L("Moves to"), L("Today"), DateText.time(target.first), moving = true, modifier = Modifier.weight(1f))
-        }
+        FormFacts(listOf(
+            FormFact(L("Booked for"), value = "${DateText.longDay(appointment.start)}\n${DateText.time(appointment.start)}", icon = "calendar-days", hue = Hue.grey),
+            FormFact(L("Moves to"), value = "${L("Today")}\n${DateText.time(target.first)}", icon = "arrow-right", hue = Hue.butter),
+        ))
         Text(
             if (`when` == "future") LF("Only today’s visits check in. If %@ is here for this visit, move it to now: its %@ time is freed.", appointment.petName, day)
             else LF("Nobody checked %@ in that day. If they’re here now, move the visit to today.", appointment.petName),
@@ -346,36 +339,27 @@ fun SchedOtherDaySheet(
             }
         }
         if (!canMove) {
-            NoticeCard(tone = NoticeCard.Tone.warning, message = L("Moving a visit takes permission to edit bookings. Ask the front desk or an admin."), icon = null)
+            FormNotice(tone = FormNotice.Tone.warn, message = L("Moving a visit takes permission to edit bookings. Ask the front desk or an admin."))
         }
         if (`when` == "future" && onWalkIn != null) {
-            SchedWayRow(title = L("Here for something else, or an emergency?"), hint = LF("Book a walk-in for today. This visit stays on %@.", day), actionTitle = L("Walk-in"), icon = "zap", action = onWalkIn)
+            SchedOtherDayWay(L("Here for something else, or an emergency?"), LF("Book a walk-in for today. This visit stays on %@.", day), L("Walk-in"), "zap", onWalkIn)
         }
         if (`when` == "past" && onRecordPast != null) {
-            SchedWayRow(title = L("It did happen?"), hint = L("Record it as done with the times it had."), actionTitle = L("They came"), icon = "badge-check", action = onRecordPast)
+            SchedOtherDayWay(L("It did happen?"), L("Record it as done with the times it had."), L("They came"), "badge-check", onRecordPast)
         }
         if (`when` == "past" && onNoShow != null) {
-            SchedWayRow(title = L("They never came?"), hint = L("Mark it a no-show and the day is closed."), actionTitle = L("They didn’t come"), icon = "circle-slash", action = onNoShow)
+            SchedOtherDayWay(L("They never came?"), L("Mark it a no-show and the day is closed."), L("They didn’t come"), "circle-slash", onNoShow)
         }
         hours?.let { SchedHoursWarning(problem = it, confirmed = outside) }
         SchedConflictWarning(conflicts = conflicts, confirmed = confirmed)
     }
 }
 
-/** One side of the move: the booked day, and today (in blue). */
+/** Another way out: what it is, a line, and its button (web: a `FormNotice` with its action; iOS `way`). */
 @Composable
-private fun DayBox(label: String, day: String, time: String, moving: Boolean, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Column(
-        modifier
-            .background(if (moving) Theme.surface else Theme.surfaceMuted, shape)
-            .border(if (moving) 2.dp else 1.dp, if (moving) Theme.blue else Theme.borderSoft, shape)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(label.uppercase(), style = Theme.text(11.2, FontWeight.ExtraBold).tracking(1.1), color = if (moving) Theme.blue else Theme.inkSoft)
-        Text(day, style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
-        Text(time, style = Theme.text(14), color = Theme.inkSoft)
+private fun SchedOtherDayWay(title: String, hint: String, actionTitle: String, icon: String, action: () -> Unit) {
+    FormNotice(title = title, message = hint) {
+        PMButton(actionTitle, systemImage = icon, variant = ButtonVariant.outline, size = ButtonSize.small, action = action)
     }
 }
 
@@ -482,14 +466,14 @@ fun SchedChargeChoice(
         SchedChargeMode.noCharge -> "circle-slash"
     }
 
-    // The web's tones: the desk mango while the bill still needs a price (someone else finishes it).
-    fun accent(mode: SchedChargeMode): Color {
+    // The web's hues: the desk butter while the bill still needs a price (someone else finishes it).
+    fun hue(mode: SchedChargeMode): Hue {
         val notReady = (invoice != null && lines.isEmpty()) || lines.any { it.needsPrice }
         return when (mode) {
-            SchedChargeMode.desk -> if (notReady) Theme.mango else Theme.aqua
-            SchedChargeMode.collect -> Theme.pink
-            SchedChargeMode.price -> Theme.mango
-            SchedChargeMode.noCharge -> Theme.aqua
+            SchedChargeMode.desk -> if (notReady) Hue.butter else Hue.sky
+            SchedChargeMode.collect -> Hue.peach
+            SchedChargeMode.price -> Hue.butter
+            SchedChargeMode.noCharge -> Hue.mint
         }
     }
 
@@ -511,16 +495,16 @@ fun SchedChargeChoice(
         }
     }
 
-    ModalSection(title = L("Charges"), modifier = modifier) {
+    FormBlock(question = FormQuestion.price, title = L("Charges"), modifier = modifier) {
         // The web's choice cards: each way with its icon and colour.
-        OptionCards(
-            options = modes.map { OptionCard(it, title = title(it), description = hint(it), icon = icon(it), accent = accent(it)) },
+        FormChoices(
+            options = modes.map { OptionCard(it, title = title(it), description = hint(it), icon = icon(it), hue = hue(it)) },
             selection = mode,
         )
         if (mode.value == SchedChargeMode.noCharge) {
             PMTextField(
                 L("Why no charge"), text = reason, key = "noChargeReason", form = form,
-                prompt = L("e.g. Recheck included, a rescue"), hint = L("The owner sees why on the day’s exceptions."),
+                prompt = L("e.g. Recheck included, a rescue"), hint = L("The owner sees why on the day’s exceptions."), icon = "notebook-pen",
             )
         }
     }
@@ -618,17 +602,14 @@ fun SchedComeBackFields(
         return text
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChip(title = L("No need"), isSelected = value.value.choice == "none") { pick("none") }
-            SchedComeBack.presets(category).forEach { preset ->
-                FilterChip(title = preset.label, isSelected = value.value.choice == preset.id) { pick(preset.id) }
-            }
-            FilterChip(title = L("Another day…"), isSelected = value.value.choice == "date") { pick("date") }
-        }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FormChoices(
+            options = listOf(OptionCard("none", title = L("No need"), icon = null, hue = Hue.butter)) +
+                SchedComeBack.presets(category).map { OptionCard(it.id, title = it.label, icon = null, hue = Hue.butter) } +
+                listOf(OptionCard("date", title = L("Another day…"), icon = null, hue = Hue.butter)),
+            selection = stateOf<String>({ value.value.choice }) { pick(it) },
+            minimum = 132.dp,
+        )
         if (value.value.choice == "date") {
             DateTimeField(
                 label = L("Choose a day"),
@@ -636,42 +617,30 @@ fun SchedComeBackFields(
                 zone = SchedDay.zone,
                 min = Instant.now().plusSeconds(86_400),
                 components = setOf(DatePickerComponent.date),
+                icon = "calendar-days",
             )
         }
         if (resolved != null) {
-            val shape = RoundedCornerShape(Theme.boxRadius)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Theme.surface, shape)
-                    .border(Theme.borderWidth, Theme.borderSoft, shape)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                    Glyph(if (resolved.moved) "calendar-x" else "calendar-check", 16.dp, tint = if (resolved.moved) Theme.mango else Theme.blue, modifier = Modifier.padding(top = 2.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(sentence(resolved), style = Theme.text(15, FontWeight.SemiBold), color = Theme.inkStrong)
-                        Text(
-                            if (category == "groomer") L("It becomes this pet’s grooming rhythm: Due shows them when it’s time.")
-                            else if (resolved.noticeAhead) L("It goes to Due with this service. You get a notice a week before, and again if nothing is booked 3 days after.")
-                            else L("It goes to Due with this service. You get a notice if nothing is booked 3 days after."),
-                            style = Theme.captionFont, color = Theme.inkSoft,
-                        )
-                    }
-                }
-                if (category != "groomer") {
-                    if (!resolved.noticeAhead) {
-                        Text(LF("It’s within a week: tell %@ now, before they leave.", clientName), style = Theme.captionFont, color = Theme.inkSoft)
-                    } else if (familyOnApp) {
-                        ToggleRow(
-                            title = LF("Remind %@ a week before", clientName),
-                            subtitle = L("Once, in PawMiaw, with a button to pick a time. Not if it’s already booked."),
-                            isOn = stateOf({ value.value.remindFamily }) { value.value = value.value.copy(remindFamily = it) },
-                        )
-                    } else {
-                        Text(LF("%@ isn’t on PawMiaw: remind them by WhatsApp from Due.", clientName), style = Theme.captionFont, color = Theme.inkSoft)
-                    }
+            FormNotice(
+                tone = if (resolved.moved) FormNotice.Tone.warn else FormNotice.Tone.info,
+                title = sentence(resolved),
+                message = if (category == "groomer") L("It becomes this pet’s grooming rhythm: Due shows them when it’s time.")
+                    else if (resolved.noticeAhead) L("It goes to Due with this service. You get a notice a week before, and again if nothing is booked 3 days after.")
+                    else L("It goes to Due with this service. You get a notice if nothing is booked 3 days after."),
+                icon = if (resolved.moved) "calendar-x" else "calendar-check",
+            )
+            if (category != "groomer") {
+                if (!resolved.noticeAhead) {
+                    Text(LF("It’s within a week: tell %@ now, before they leave.", clientName), style = Theme.captionFont, color = Theme.inkSoft)
+                } else if (familyOnApp) {
+                    ToggleRow(
+                        title = LF("Remind %@ a week before", clientName),
+                        subtitle = L("Once, in PawMiaw, with a button to pick a time. Not if it’s already booked."),
+                        isOn = stateOf({ value.value.remindFamily }) { value.value = value.value.copy(remindFamily = it) },
+                        icon = "bell-ring",
+                    )
+                } else {
+                    Text(LF("%@ isn’t on PawMiaw: remind them by WhatsApp from Due.", clientName), style = Theme.captionFont, color = Theme.inkSoft)
                 }
             }
         }
@@ -801,37 +770,34 @@ fun SchedRecordPastSheet(
         onPrimary = { submit() },
         modifier = modifier,
     ) {
-        appointment.familyAttendance?.let { answer ->
-            Text(
-                if (answer == "attended") L("The family says they went.") else L("The family says they didn’t go."),
-                style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            )
+        FormFlow {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                appointment.familyAttendance?.let { answer ->
+                    FormNotice(message = if (answer == "attended") L("The family says they went.") else L("The family says they didn’t go."))
+                }
+                Text(L("Nobody closed this visit that day. Say when it really was: its bill opens and the family sees it in the history."), style = Theme.text(14), color = Theme.inkStrong)
+                FormGrid {
+                    MenuField(
+                        label = L("Started"),
+                        options = quarters.map { it to DateText.time(at(it), zone) },
+                        selection = stateOf({ start }) { value ->
+                            val length = maxOf(15, end.intValue - start)
+                            start = value
+                            end.intValue = minOf(1439, value + length)
+                        },
+                        icon = "play", hue = Hue.butter,
+                    )
+                    MenuField(
+                        label = L("Ended"),
+                        options = (quarters.filter { it > start } + 1439).map { it to DateText.time(at(it), zone) },
+                        selection = stateOf({ end.intValue }) { end.intValue = it },
+                        icon = "badge-check", hue = Hue.butter,
+                    )
+                }
+                if (problem != null) Text(problem, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+            }
+            SchedChargeChoice(modes = modes, mode = mode, reason = reason, invoice = invoice, form = form)
         }
-        Text(L("Nobody closed this visit that day. Say when it really was: its bill opens and the family sees it in the history."), style = Theme.text(14), color = Theme.inkStrong)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            MenuField(
-                label = L("Started"),
-                options = quarters.map { it to DateText.time(at(it), zone) },
-                selection = stateOf({ start }) { value ->
-                    val length = maxOf(15, end.intValue - start)
-                    start = value
-                    end.intValue = minOf(1439, value + length)
-                },
-                modifier = Modifier.weight(1f),
-            )
-            MenuField(
-                label = L("Ended"),
-                options = (quarters.filter { it > start } + 1439).map { it to DateText.time(at(it), zone) },
-                selection = stateOf({ end.intValue }) { end.intValue = it },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (problem != null) Text(problem, style = Theme.text(14, FontWeight.SemiBold), color = Theme.destructive)
-        SchedChargeChoice(modes = modes, mode = mode, reason = reason, invoice = invoice, form = form)
     }
 }
 
@@ -989,67 +955,70 @@ fun SchedMissedSheet(
         onPrimary = { submit() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        if (together.isNotEmpty()) {
-            OptionCards(
-                options = listOf(
-                    OptionCard(false, title = L("The whole family"), description = schedNames(listOf(petName) + together), icon = "users", accent = Theme.pink),
-                    OptionCard(true, title = L("Only this pet"), description = L("The others stay as they are."), icon = "circle-slash", accent = Theme.pink),
-                ),
-                selection = onlyThisPet,
-            )
-        }
-        if (cancelling && (asksWho || reading)) {
-            ModalSection(title = L("Who cancels?"), required = true, modifier = Modifier.formScrollTarget("who", form)) {
-                if (reading) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), color = Theme.inkSoft, strokeWidth = 2.dp)
-                        Text(L("Checking the cancellation terms…"), style = Theme.text(14), color = Theme.inkSoft)
+        FormFlow {
+            if (together.isNotEmpty()) {
+                FormChoices(
+                    options = listOf(
+                        OptionCard(false, title = L("The whole family"), description = schedNames(listOf(petName) + together), icon = "users", hue = Hue.sky),
+                        OptionCard(true, title = L("Only this pet"), description = L("The others stay as they are."), icon = "circle-slash", hue = Hue.sky),
+                    ),
+                    selection = onlyThisPet,
+                )
+            }
+            if (cancelling && (asksWho || reading)) {
+                FormBlock(question = FormQuestion.who, title = L("Who cancels?"), required = true) {
+                    if (reading) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(16.dp), color = Theme.inkSoft, strokeWidth = 2.dp)
+                            Text(L("Checking the cancellation terms…"), style = Theme.text(14), color = Theme.inkSoft)
+                        }
+                    } else {
+                        if (askedAt != null) {
+                            Text(LF("The family asked to cancel on %@.", DateText.dayTime(askedAt)), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
+                        }
+                        FormField(label = "", key = "who", form = form) {
+                            FormChoices(
+                                options = listOf(
+                                    OptionCard(
+                                        SchedVisitCancel.family, title = L("The family"),
+                                        description = previewFee?.let { LF("It’s late: the %@ fee can apply.", it) } ?: L("No fee applies."),
+                                        icon = "users", hue = Hue.sky,
+                                    ),
+                                    OptionCard(SchedVisitCancel.business, title = L("We do"), description = L("Someone is sick, the business closes…: never a fee."), icon = "store", hue = Hue.sky),
+                                ),
+                                selection = stateOf<String?>({ who.nonEmpty }) { next -> if (next != null) choose(next) },
+                                invalid = form.error("who") != null,
+                            )
+                        }
                     }
-                } else {
-                    if (askedAt != null) {
-                        Text(LF("The family asked to cancel on %@.", DateText.dayTime(askedAt)), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
-                    }
-                    val missing = form.error("who")
-                    OptionCards(
-                        options = listOf(
-                            OptionCard(
-                                SchedVisitCancel.family, title = L("The family"),
-                                description = previewFee?.let { LF("It’s late: the %@ fee can apply.", it) } ?: L("No fee applies."),
-                                icon = "users", accent = Theme.pink,
-                            ),
-                            OptionCard(SchedVisitCancel.business, title = L("We do"), description = L("Someone is sick, the business closes…: never a fee."), icon = "store", accent = Theme.pink),
-                        ),
-                        selection = stateOf<String?>({ who }) { choose(it) },
-                        invalid = missing != null,
-                    )
-                    if (missing != null) Text(missing, style = Theme.text(14, FontWeight.SemiBold), color = Theme.destructive)
                 }
             }
-        }
-        if (cancelling) {
-            ModalSection(title = L("Why"), required = true) {
-                SchedBareField(prompt = L("The family called, the pet is sick…"), text = reason, key = "reason", form = form)
+            if (cancelling) {
+                FormBlock(question = FormQuestion.notes, title = L("Why")) {
+                    PMTextField(L("Why"), text = reason, key = "reason", form = form, prompt = L("The family called, the pet is sick…"), multiline = true, required = true, icon = "notebook-pen")
+                }
+            } else {
+                Text(L("The visit stays in the history as a no-show. You can rebook it later."), style = Theme.text(14), color = Theme.inkSoft)
             }
-        } else {
-            Text(L("The visit stays in the history as a no-show. You can rebook it later."), style = Theme.text(14), color = Theme.inkSoft)
-        }
-        fee?.let { required ->
-            val amount = Money.format(required.amount, required.currency)
-            ModalSection(
-                title = if (required.kind == "no_show") L("No-show fee") else L("Late cancellation fee"),
-                subtitle = LF("You decide: charge %@ to their account, or waive it.", amount),
-            ) {
-                // Lateness counts from when the family asked, not from now (docs/family-money.md §5).
-                if (ahead != null) Text(LF("They asked %d h ahead.", ahead), style = Theme.text(14), color = Theme.inkStrong)
-                OptionCards(
-                    options = listOf(
-                        OptionCard("charge", title = LF("Charge %@", amount), description = L("It goes on their account to collect."), icon = "hand-coins", accent = Theme.mango),
-                        OptionCard("waive", title = L("Waive it"), description = L("Nothing is charged; the reason is kept."), icon = "badge-check", accent = Theme.aqua),
-                    ),
-                    selection = decision,
-                )
-                if (decision.value == "waive") {
-                    SchedBareField(prompt = L("Why it is waived (first time, emergency…)"), text = feeNote, key = "feeNote", form = form, multiline = false)
+            fee?.let { required ->
+                val amount = Money.format(required.amount, required.currency)
+                FormBlock(
+                    question = FormQuestion.price,
+                    title = if (required.kind == "no_show") L("No-show fee") else L("Late cancellation fee"),
+                    hint = LF("You decide: charge %@ to their account, or waive it.", amount),
+                ) {
+                    // Lateness counts from when the family asked, not from now (docs/family-money.md §5).
+                    if (ahead != null) Text(LF("They asked %d h ahead.", ahead), style = Theme.text(14), color = Theme.inkStrong)
+                    FormChoices(
+                        options = listOf(
+                            OptionCard("charge", title = LF("Charge %@", amount), description = L("It goes on their account to collect."), icon = "hand-coins", hue = Hue.peach),
+                            OptionCard("waive", title = L("Waive it"), description = L("Nothing is charged; the reason is kept."), icon = "badge-check", hue = Hue.peach),
+                        ),
+                        selection = decision,
+                    )
+                    if (decision.value == "waive") {
+                        PMTextField(L("Why"), text = feeNote, key = "feeNote", form = form, prompt = L("Why it is waived (first time, emergency…)"), required = true, icon = "notebook-pen")
+                    }
                 }
             }
         }
@@ -1127,28 +1096,31 @@ fun SchedRebookSheet(appointment: SchedAppointment, modifier: Modifier = Modifie
         onPrimary = { submit() },
         modifier = modifier,
     ) {
-        DateTimeField(
-            label = L("Day"),
-            date = stateOf({ day }) { if (it != day) { day = it; resetWarnings() } },
-            zone = SchedDay.zone, min = Instant.now(), components = setOf(DatePickerComponent.date),
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            MenuField(
-                label = L("Time"),
-                options = (0 until 1440 step 15).map { it to SchedDay.timeLabel(it) },
-                selection = stateOf({ minute }) { if (it != minute) { minute = it; resetWarnings() } },
-                key = "startsAt", form = form,
-                modifier = Modifier.weight(1f),
-            )
-            MenuField(
-                label = L("Length"),
-                options = lengths.map { it to LF("%@ min", it.toString()) },
-                selection = stateOf({ length }) { if (it != length) { length = it; resetWarnings() } },
-                modifier = Modifier.weight(1f),
-            )
+        FormFlow {
+            FormBlock(question = FormQuestion.`when`, title = L("When")) {
+                FormGrid {
+                    DateTimeField(
+                        label = L("Day"),
+                        date = stateOf({ day }) { if (it != day) { day = it; resetWarnings() } },
+                        zone = SchedDay.zone, min = Instant.now(), components = setOf(DatePickerComponent.date), icon = "calendar-days",
+                    )
+                    MenuField(
+                        label = L("Time"),
+                        options = (0 until 1440 step 15).map { it to SchedDay.timeLabel(it) },
+                        selection = stateOf({ minute }) { if (it != minute) { minute = it; resetWarnings() } },
+                        key = "startsAt", form = form, icon = "clock-3",
+                    )
+                    MenuField(
+                        label = L("Length"),
+                        options = lengths.map { it to LF("%@ min", it.toString()) },
+                        selection = stateOf({ length }) { if (it != length) { length = it; resetWarnings() } },
+                        icon = "hourglass",
+                    )
+                }
+                ToggleRow(title = L("Outside opening hours"), isOn = outside, icon = "clock")
+                hours?.let { SchedHoursWarning(problem = it, confirmed = outside) }
+                SchedConflictWarning(conflicts = conflicts, confirmed = confirmed)
+            }
         }
-        ToggleRow(title = L("Outside opening hours"), isOn = outside)
-        hours?.let { SchedHoursWarning(problem = it, confirmed = outside) }
-        SchedConflictWarning(conflicts = conflicts, confirmed = confirmed)
     }
 }

@@ -673,34 +673,14 @@ fun TeamLocationChoiceList(
 ) {
     Disabled(disabled) {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TeamLocationChoiceRow(on = value.value.isEmpty(), title = L("Every location"), subtitle = L("Including any added later.")) { value.value = emptyList() }
+            // "Every location" is one choice; the places under it are ticked one by one.
+            FormChoice(title = L("Every location"), detail = L("Including any added later."), icon = "earth", hue = Hue.mint, selected = value.value.isEmpty(), onSelect = { value.value = emptyList() })
             locations.forEach { location ->
                 val on = value.value.contains(location.id)
-                TeamLocationChoiceRow(on = on, title = location.name, subtitle = location.address) {
+                FormChoice(title = location.name, detail = location.address, icon = "map-pin", hue = Hue.mint, selected = on, multiple = true, onSelect = {
                     value.value = if (on) value.value.filter { it != location.id } else value.value + location.id
-                }
+                })
             }
-        }
-    }
-}
-
-@Composable
-private fun TeamLocationChoiceRow(on: Boolean, title: String, subtitle: String?, action: () -> Unit) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .plainButton(onClick = action)
-            .background(if (on) Theme.wash(Theme.blue, 10.0) else Theme.surface, shape)
-            .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, shape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Tick(on = on, style = Tick.Style.choice)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            subtitle.nonEmpty?.let { Text(it, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

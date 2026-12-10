@@ -2,6 +2,8 @@ package com.pawmiaw.business.hospital
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,30 +140,42 @@ fun HospPlacementSheet(model: HospDetailModel, detail: HospDetail, modifier: Mod
         },
         modifier = modifier,
     ) {
-        MenuField(
-            label = L("Ward or cage"),
-            options = listOf("" to L("Not placed yet")) + wards.map { ward ->
-                ward.id to LF("%@ · %d of %d", ward.name ?: "", occupied[ward.id] ?: 0, ward.capacity ?: 0)
-            },
-            selection = roomId,
-        )
-        PMTextField(L("Cage or bed"), text = cageLabel)
-        MenuField(
-            label = L("Attending vet"),
-            options = listOf("" to "—") + members.filter { it.can(Permission.hospitalManage) }.map { it.id to it.label },
-            selection = attendingId,
-        )
-        // The web's "Why" part between stitched rules: the reason, then the triage.
-        StitchedDivider(modifier = Modifier.padding(vertical = 4.dp))
-        PMTextField(L("Why"), text = reason, key = "reason", form = form, multiline = true)
-        FormField(label = L("Triage")) {
-            PillPicker(options = HospWords.priorities.map { it to HospWords.triage(it) }, choice = priority, allowsNone = true)
+        val triageName = L("Triage")
+        FormFlow {
+            FormGrid {
+                MenuField(
+                    label = L("Ward or cage"),
+                    options = listOf("" to L("Not placed yet")) + wards.map { ward ->
+                        ward.id to LF("%@ · %d of %d", ward.name ?: "", occupied[ward.id] ?: 0, ward.capacity ?: 0)
+                    },
+                    selection = roomId, icon = "door-open",
+                )
+                PMTextField(L("Cage or bed"), text = cageLabel, icon = "bed-double")
+                MenuField(
+                    label = L("Attending vet"),
+                    options = listOf("" to "—") + members.filter { it.can(Permission.hospitalManage) }.map { it.id to it.label },
+                    selection = attendingId, icon = "user-round",
+                )
+            }
+            // The web's "Why" part: the reason, then the triage (a second tap clears it).
+            FormBlock(question = FormQuestion.health, title = L("Why")) {
+                PMTextField(L("Why"), text = reason, key = "reason", form = form, multiline = true, icon = "stethoscope")
+                FormChoices(
+                    options = HospWords.priorities.map { OptionCard(it, title = HospWords.triage(it), icon = null, accent = HospTone.triage(it)) },
+                    selection = hospClearing(priority),
+                    minimum = 140.dp,
+                    modifier = Modifier.hospLabel(triageName),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FormGrid {
+                    MoneyField(label = L("Estimate"), cents = estimate, key = "estimate", form = form, optional = true)
+                    MoneyField(label = L("Deposit"), cents = deposit, key = "deposit", form = form, optional = true)
+                }
+                HospHint(text = L("Raising the estimate after it was signed asks the family to sign the new amount."))
+            }
+            PMTextField(L("Internal note"), text = note, prompt = L("Only the team sees it."), multiline = true, icon = "notebook-pen")
         }
-        StitchedDivider(modifier = Modifier.padding(vertical = 4.dp))
-        MoneyField(label = L("Estimate"), cents = estimate, key = "estimate", form = form, optional = true)
-        MoneyField(label = L("Deposit"), cents = deposit, key = "deposit", form = form, optional = true)
-        HospHint(text = L("Raising the estimate after it was signed asks the family to sign the new amount."))
-        PMTextField(L("Internal note"), text = note, prompt = L("Only the team sees it."), multiline = true)
     }
     roomFull?.let { message ->
         AppSheet(onDismissRequest = { roomFull = null }) {

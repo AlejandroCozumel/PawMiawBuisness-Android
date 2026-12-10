@@ -358,20 +358,21 @@ fun ClientsVaultRevealSheet(
             if (emergency) setOf(PresentationDetent.medium, PresentationDetent.large) else setOf(PresentationDetent.medium),
         ),
     ) {
-        if (emergency) {
-            NoticeCard(
-                tone = NoticeCard.Tone.problem,
-                title = L("There is no visit now. Open them only if something is wrong, and say why: the family is told right away, with your words."),
-                message = L("They stay on screen for 5 minutes at most, then hide again."),
-            )
-            PMTextField(L("What happened?"), text = reason, key = "reason", form = form, prompt = L("Luna isn’t answering and we are on our way"), multiline = true)
-        } else {
-            NoticeCard(
-                tone = NoticeCard.Tone.info,
-                title = L("Opening these is recorded."),
-                message = L("They stay on screen for 5 minutes at most, then hide again."),
-                icon = "shield-check",
-            )
+        FormFlow {
+            if (emergency) {
+                FormNotice(
+                    tone = FormNotice.Tone.danger,
+                    title = L("There is no visit now. Open them only if something is wrong, and say why: the family is told right away, with your words."),
+                    message = L("They stay on screen for 5 minutes at most, then hide again."),
+                )
+                PMTextField(L("What happened?"), text = reason, key = "reason", form = form, prompt = L("Luna isn’t answering and we are on our way"), multiline = true, icon = "notebook-pen")
+            } else {
+                FormNotice(
+                    title = L("Opening these is recorded."),
+                    message = L("They stay on screen for 5 minutes at most, then hide again."),
+                    icon = "shield-check",
+                )
+            }
         }
     }
 }
@@ -452,28 +453,33 @@ fun ClientsVaultEditorSheet(
         onPrimary = { if (needsOpening) openFirst() else save() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.large)),
     ) {
-        NoticeCard(
-            tone = NoticeCard.Tone.info,
-            title = L("Only the person doing a home visit sees these, from 30 minutes before until it ends. Owners and admins can open them too."),
-            message = L("They are stored encrypted, and every opening is recorded."),
-            icon = "shield-check",
-        )
-        if (needsOpening) {
-            val problem = openProblem
-            if (problem != null) {
-                NoticeCard(tone = NoticeCard.Tone.problem, title = problem, actionTitle = L("Try again")) { openFirst() }
+        FormFlow {
+            FormNotice(
+                title = L("Only the person doing a home visit sees these, from 30 minutes before until it ends. Owners and admins can open them too."),
+                message = L("They are stored encrypted, and every opening is recorded."),
+                icon = "shield-check",
+            )
+            if (needsOpening) {
+                val problem = openProblem
+                if (problem != null) {
+                    FormNotice(tone = FormNotice.Tone.danger, message = problem) {
+                        PMButton(L("Try again"), variant = ButtonVariant.outline, size = ButtonSize.compact) { openFirst() }
+                    }
+                } else {
+                    FormNotice(title = L("To change them, open them first."), message = L("Opening these is recorded."), icon = "eye")
+                }
             } else {
-                NoticeCard(tone = NoticeCard.Tone.info, title = L("To change them, open them first."), message = L("Opening these is recorded."))
-            }
-        } else {
-            ClientsVaultWords.fields.forEach { field ->
-                PMTextField(
-                    ClientsAddressWords.vaultField(field),
-                    text = stateOf({ values[field] ?: "" }, { values = values + (field to it); form.clear(field) }),
-                    key = field, form = form, prompt = ClientsVaultWords.placeholder(field),
-                    capitalization = if (ClientsVaultWords.codes.contains(field)) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
-                    multiline = !ClientsVaultWords.codes.contains(field),
-                )
+                FormGrid {
+                    ClientsVaultWords.fields.forEach { field ->
+                        PMTextField(
+                            ClientsAddressWords.vaultField(field),
+                            text = stateOf({ values[field] ?: "" }, { values = values + (field to it); form.clear(field) }),
+                            key = field, form = form, prompt = ClientsVaultWords.placeholder(field),
+                            capitalization = if (ClientsVaultWords.codes.contains(field)) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
+                            multiline = !ClientsVaultWords.codes.contains(field),
+                        )
+                    }
+                }
             }
         }
     }

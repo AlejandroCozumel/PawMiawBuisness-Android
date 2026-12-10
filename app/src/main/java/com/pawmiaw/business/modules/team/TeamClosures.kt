@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -391,70 +392,57 @@ private fun TeamClosureSheet(
         primaryIcon = "calendar-off",
         onPrimary = { save() },
     ) {
-        ModalSection(title = L("Dates")) {
-            ToggleRow(title = L("1 day"), isOn = oneDay)
-            DayField(label = L("First day"), day = stateOf({ startDay }, { firstDay = it; form.clear("dates") }), min = if (closure == null) today else null)
-            if (!oneDay.value) {
-                DayField(label = L("Last day"), day = stateOf({ endDay }, { lastDay = it; form.clear("dates") }), min = startDay)
-                Text(LF("%d days", maxOf(1, days)), style = Theme.text(14), color = Theme.inkSoft)
-            }
-            Column(Modifier.fillMaxWidth().formScrollTarget("dates", form)) {
-                form.error("dates")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
-            }
-            ToggleRow(
-                title = L("Every year"),
-                subtitle = if (days > 31) L("Only for a month at most.") else L("It comes back on the same days each year: Christmas, New Year. Not for holidays that change date."),
-                isOn = yearly,
-            )
-            if (spanError == null) {
-                TeamBookedNotice(conflicts = conflicts, loading = checking, today = today, scheduleFilter = ScheduleFilter(day = conflicts?.firstDay, view = "day"))
-            }
-        }
-        // The web's "Name (optional)" part: the field under it, its label read aloud only.
-        ModalSection(title = L("Name") + " " + L("(optional)")) {
-            val name = L("Name")
-            FieldChrome {
-                PlainTextField(label, L("e.g. Christmas"), Modifier.weight(1f).semantics { contentDescription = name })
-            }
-        }
-        ModalSection(title = L("Hours those days")) {
-            ChoiceCards(
-                options = listOf(
-                    Triple(false, L("Closed all day"), L("No online booking; booking a visit asks your team to confirm.")),
-                    Triple(true, L("Special hours"), L("These hours replace the usual week on those dates.")),
-                ),
-                selection = stateOf({ special }, { chooseSpecial(it) }),
-            )
-            if (special) {
-                val box = RoundedCornerShape(Theme.boxRadius)
-                TeamRangesEditor(
-                    ranges = ranges,
-                    modifier = Modifier
-                        .border(Theme.borderWidth, Theme.borderSoft, box)
-                        .padding(12.dp),
+        FormFlow {
+            FormBlock(question = FormQuestion.`when`, title = L("Dates")) {
+                ToggleRow(title = L("1 day"), isOn = oneDay, icon = "calendar-days")
+                DateRangeField(
+                    start = stateOf({ startDay }, { firstDay = it; form.clear("dates") }),
+                    end = stateOf({ endDay }, { lastDay = it; form.clear("dates") }),
+                    startLabel = L("First day"),
+                    endLabel = L("Last day"),
+                    lengthLabel = { LF("%d days", maxOf(1, it + 1)) },
+                    single = oneDay.value,
+                    minLength = 0,
+                    min = if (closure == null) today else null,
+                    key = "dates",
+                    form = form,
                 )
-                Box(Modifier.formScrollTarget("ranges", form))
+                ToggleRow(
+                    title = L("Every year"),
+                    subtitle = if (days > 31) L("Only for a month at most.") else L("It comes back on the same days each year: Christmas, New Year. Not for holidays that change date."),
+                    isOn = yearly,
+                    icon = "repeat",
+                )
+                if (spanError == null) {
+                    TeamBookedNotice(conflicts = conflicts, loading = checking, today = today, scheduleFilter = ScheduleFilter(day = conflicts?.firstDay, view = "day"))
+                }
             }
-        }
-        if (closure == null && otherLocations.isNotEmpty()) {
-            ModalSection(title = L("Also at"), subtitle = L("The same days and hours at your other locations. Each keeps its own copy to change later.")) {
-                otherLocations.forEach { location ->
-                    val on = alsoAt.contains(location.id)
-                    val box = RoundedCornerShape(Theme.boxRadius)
-                    // The web's checkbox rows: a 20 tick, the name, a 1 pt box.
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .plainButton { alsoAt = if (on) alsoAt.filter { it != location.id } else alsoAt + location.id }
-                            .background(Theme.surface, box)
-                            .border(Theme.borderWidth, Theme.borderSoft, box)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Tick(on = on)
-                        Text(location.name, Modifier.weight(1f), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+            // The web's "Name (optional)" part.
+            FormBlock(question = FormQuestion.what, title = L("Name") + " " + L("(optional)"), systemImage = "tag") {
+                PMTextField(L("Name"), text = label, prompt = L("e.g. Christmas"), optional = true, icon = "tag")
+            }
+            FormBlock(question = FormQuestion.`when`, title = L("Hours those days"), systemImage = "clock-3") {
+                val specialState: MutableState<Boolean> = stateOf({ special }, { chooseSpecial(it) })
+                FormChoices(
+                    options = listOf(
+                        OptionCard(false, title = L("Closed all day"), description = L("No online booking; booking a visit asks your team to confirm."), icon = "calendar-off"),
+                        OptionCard(true, title = L("Special hours"), description = L("These hours replace the usual week on those dates."), icon = "clock-3"),
+                    ),
+                    selection = specialState,
+                )
+                if (special) {
+                    TeamRangesEditor(ranges = ranges)
+                    Box(Modifier.formScrollTarget("ranges", form))
+                }
+            }
+            if (closure == null && otherLocations.isNotEmpty()) {
+                FormBlock(
+                    question = FormQuestion.where,
+                    title = L("Also at"),
+                    hint = L("The same days and hours at your other locations. Each keeps its own copy to change later."),
+                ) {
+                    val picked: MutableState<Set<String>> = stateOf({ alsoAt.toSet() }, { chosen -> alsoAt = otherLocations.map { it.id }.filter { it in chosen } })
+                    FormChoices(options = otherLocations.map { OptionCard(it.id, title = it.name, icon = "map-pin") }, selection = picked)
                 }
             }
         }

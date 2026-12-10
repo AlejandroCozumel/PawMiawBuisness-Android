@@ -993,17 +993,7 @@ private fun CustomerSection(m: CashCounterModel) {
                 }
             }
         } else {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .background(Theme.inputFill, CapsuleShape)
-                    .border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                PlainTextField(m.walkInName, L("Name on the receipt (optional)"), Modifier.fillMaxWidth(), style = Theme.bodyFont.copy(color = Theme.inkStrong))
-            }
+            PMTextField(L("Name on the receipt"), text = m.walkInName, optional = true, icon = "user-round")
         }
     }
 }
@@ -1678,23 +1668,15 @@ fun CashReceiptReady(
         }
         if (composing) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val label = L("Email for the receipt")
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .background(Theme.inputFill, CapsuleShape)
-                        .border(Theme.borderWidth, if (address.value.isNotEmpty() && !valid) Theme.coral else Theme.borderSoft, CapsuleShape)
-                        .padding(horizontal = 16.dp)
-                        .semantics { contentDescription = label },
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    PlainTextField(
-                        address, L("name@example.com"), Modifier.fillMaxWidth(),
-                        keyboard = KeyboardType.Email, capitalization = KeyboardCapitalization.None, autocorrect = false,
-                        style = Theme.bodyFont.copy(color = Theme.inkStrong),
-                    )
-                }
+                PMTextField(
+                    L("Email for the receipt"),
+                    text = address,
+                    prompt = L("name@example.com"),
+                    keyboard = KeyboardType.Email,
+                    capitalization = KeyboardCapitalization.None,
+                    icon = "mail",
+                    modifier = Modifier.weight(1f),
+                )
                 PMButton(L("Send"), systemImage = "send", size = ButtonSize.compact, isWorking = sending, enabled = valid) { send() }
                 IconCircleButton(systemImage = "x", label = L("Cancel")) { composing = false }
             }

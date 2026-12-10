@@ -848,18 +848,20 @@ fun SchedBookingSheet(
 
 @Composable
 private fun SchedBookingSelectionStep(model: SchedBookingModel) {
-    ModalSection(title = L("Client + pet"), systemImage = "user-round") {
-        // The one client-and-pet picker (search from 2 letters, 20 at a time, the chosen one on top).
-        ClientPetPicker(
-            client = stateOf({ model.client?.let { SchedClientBridge.picked(it) } }, { model.client = it?.let { c -> SchedClientBridge.sched(c) } }),
-            petIds = model.petIdsState,
-            pets = if (model.canBookTogether) ClientPetPicker.Pets.several else ClientPetPicker.Pets.one,
-            petRequired = true,
-            key = "client",
-            petKey = "pet",
-            form = model.form,
-            petHint = if (model.canBookTogether) L("Tap more than one to book them together: the same time and person, one bill, a report each.") else null,
-        )
+    FormFlow {
+        FormBlock(question = FormQuestion.who, title = L("Client + pet")) {
+            // The one client-and-pet picker (search from 2 letters, 20 at a time, the chosen one on top).
+            ClientPetPicker(
+                client = stateOf({ model.client?.let { SchedClientBridge.picked(it) } }, { model.client = it?.let { c -> SchedClientBridge.sched(c) } }),
+                petIds = model.petIdsState,
+                pets = if (model.canBookTogether) ClientPetPicker.Pets.several else ClientPetPicker.Pets.one,
+                petRequired = true,
+                key = "client",
+                petKey = "pet",
+                form = model.form,
+                petHint = if (model.canBookTogether) L("Tap more than one to book them together: the same time and person, one bill, a report each.") else null,
+            )
+        }
     }
 }
 
@@ -869,63 +871,61 @@ private fun SchedBookingSelectionStep(model: SchedBookingModel) {
 private fun SchedBookingServiceStep(model: SchedBookingModel) {
     val form = model.form
     val workspace = Workspace.shared
-    ModalSection(title = L("Service"), systemImage = "paw-print", tint = Theme.butter) {
-        val categories = model.categories
-        val category = model.category
-        if (model.catalog == null) {
-            LoadingState(text = L("Loading services…"))
-        } else if (category.isEmpty() || !categories.any { it.id == category }) {
-            // The web's option cards: each kind of service with its icon and colour.
-            FormField(label = L("Service category"), key = "category", form = form, required = true) {
-                OptionCards(
-                    options = categories.map { OptionCard(it.id, title = it.label, description = it.description, icon = Hue.categoryIcon(it.id), accent = Hue.category(it.id).color) },
-                    selection = stateOf<String>({ model.category }, { model.pickCategory(it) }),
-                    invalid = form.error("category") != null,
-                )
-            }
-        } else {
-            val meta = categories.firstOrNull { it.id == category }
-            val options = model.services.filter { it.category == category }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .formScrollTarget("service", form),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    FieldLabel(LF("Services · %@", meta?.label ?: ""), required = true, modifier = Modifier.weight(1f))
-                    Spacer(Modifier.width(8.dp))
-                    if (categories.size > 1) {
-                        PMButton(L("Change"), trailingIcon = "chevron-down", variant = ButtonVariant.link, size = ButtonSize.small) { model.pickCategory("") }
+    val categories = model.categories
+    val category = model.category
+    val categoryMeta = categories.firstOrNull { it.id == category }
+    val choosingCategory = category.isEmpty() || categoryMeta == null
+    val loaded = model.catalog != null
+    FormFlow {
+        FormBlock(
+            question = FormQuestion.what,
+            title = L("Service"),
+            hint = if (!loaded) null else if (choosingCategory) L("Service category")
+                else listOfNotNull(LF("Services · %@", categoryMeta?.label ?: ""), categoryMeta?.description.nonEmpty).joinToString("\n"),
+            systemImage = "paw-print",
+            required = loaded,
+            action = if (loaded && !choosingCategory && categories.size > 1) ({
+                PMButton(L("Change"), trailingIcon = "chevron-down", variant = ButtonVariant.link, size = ButtonSize.small) { model.pickCategory("") }
+            }) else null,
+        ) {
+            if (!loaded) {
+                FormNotice(message = L("Loading services…"), icon = "loader-circle")
+            } else if (choosingCategory) {
+                // The web's option cards: each kind of service with its icon and colour.
+                FormField(label = "", key = "category", form = form) {
+                    FormChoices(
+                        options = categories.map { OptionCard(it.id, title = it.label, description = it.description, icon = Hue.categoryIcon(it.id), hue = Hue.category(it.id)) },
+                        selection = stateOf<String?>({ model.category.nonEmpty }, { value -> if (value != null) model.pickCategory(value) }),
+                        invalid = form.error("category") != null,
+                    )
+                }
+            } else {
+                val options = model.services.filter { it.category == category }
+                FormField(label = "", key = "service", form = form) {
+                    if (options.isEmpty()) {
+                        FormNotice(
+                            tone = FormNotice.Tone.info,
+                            title = LF("No %@ services are switched on", categoryMeta?.label ?: ""),
+                            message = if (workspace.can(Permission.workspaceEdit)) L("Turn services on in Settings › Services, then book.") else L("Ask an owner or admin to turn services on in Settings."),
+                        )
+                    } else {
+                        FormChoices(
+                            options = options.map { OptionCard(it.id, title = it.label, description = it.description, icon = Hue.categoryIcon(category), hue = Hue.category(category)) },
+                            selection = stateOf<String?>({ model.serviceId.nonEmpty }, { value ->
+                                if (value != null) {
+                                    model.serviceId = value
+                                    form.clear("service")
+                                    // A short beat on the chosen card before the next step slides in, as the web's confirm blink.
+                                    model.scope.launch {
+                                        delay(220)
+                                        model.step = 2
+                                    }
+                                }
+                            }),
+                            invalid = form.error("service") != null,
+                        )
                     }
                 }
-                val description = meta?.description.nonEmpty
-                if (description != null) Text(description, style = Theme.text(14), color = Theme.inkSoft)
-                if (options.isEmpty()) {
-                    NoticeCard(
-                        tone = NoticeCard.Tone.info,
-                        title = LF("No %@ services are switched on", meta?.label ?: ""),
-                        message = if (workspace.can(Permission.workspaceEdit)) L("Turn services on in Settings › Services, then book.") else L("Ask an owner or admin to turn services on in Settings."),
-                    )
-                } else {
-                    OptionCards(
-                        options = options.map { OptionCard(it.id, title = it.label, description = it.description, icon = Hue.categoryIcon(category), accent = Hue.category(category).color) },
-                        selection = stateOf<String?>({ model.serviceId.nonEmpty }, { value ->
-                            if (value != null) {
-                                model.serviceId = value
-                                form.clear("service")
-                                // A short beat on the chosen card before the next step slides in, as the web's confirm blink.
-                                model.scope.launch {
-                                    delay(220)
-                                    model.step = 2
-                                }
-                            }
-                        }),
-                        invalid = form.error("service") != null,
-                    )
-                }
-                val error = form.error("service")
-                if (error != null) Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
             }
         }
     }
@@ -938,117 +938,135 @@ private fun SchedBookingDetailsStep(model: SchedBookingModel) {
     val form = model.form
     val walkIn = model.walkIn
     val editing = model.editing
-    ModalSection(title = L("Visit details"), systemImage = "calendar-days") {
-        PMTextField(
-            L("Visit or service"),
-            text = stateOf({ model.serviceLabel }, { model.serviceLabel = it; model.labelFromService = false }),
-            key = "serviceLabel",
-            form = form,
-            prompt = model.service?.label ?: L("e.g. Annual checkup"),
-            required = true,
-        )
-        if (!walkIn) {
-            DateTimeField(
-                label = L("Date"),
-                date = stateOf({ model.date }, { model.changeDate(it) }),
-                zone = SchedDay.zone,
-                min = if (editing == null) SchedDay.start(SchedDay.today) else null,
-                components = setOf(DatePickerComponent.date),
-                key = "date",
+    val client = model.client
+    FormFlow {
+        FormBlock(question = FormQuestion.what, title = L("What"), hint = L("The visit or service.")) {
+            PMTextField(
+                L("Visit or service"),
+                text = stateOf({ model.serviceLabel }, { model.serviceLabel = it; model.labelFromService = false }),
+                key = "serviceLabel",
                 form = form,
+                prompt = model.service?.label ?: L("e.g. Annual checkup"),
                 required = true,
+                icon = "paw-print",
             )
         }
-        if (model.canAssignAnyone) {
-            MenuField(label = L("Assignee"), options = model.assigneeOptions, selection = model.assigneeState, key = "assignee", form = form, required = true)
-        } else {
-            val me = model.me
-            FactRow(label = L("Assignee"), value = editing?.assignedMember?.name ?: me?.let { LF("%@ (You)", it.label) } ?: L("You"))
-            Text(
-                if (editing?.assignedMember?.id.let { it != null && it != me?.id }) L("Only admins or scheduling staff can reassign this visit.")
-                else L("Your current role books this visit under your own seat."),
-                style = Theme.captionFont,
-                color = Theme.inkSoft,
-            )
-        }
-        MenuField(
-            label = if (walkIn) L("Length") else L("Duration"),
-            options = SchedDurations.map { Pair(it, SchedDay.duration(it)) },
-            selection = model.durationState,
-            required = !walkIn,
-        )
-    }
-    if (walkIn) {
-        ModalSection(title = L("Arrival"), systemImage = "zap", tint = Theme.butter) {
-            ToggleRow(title = L("Start right away"), subtitle = L("Straight in, without waiting — for an emergency."), isOn = model.walkInStartState)
-            PMTextField(L("Weight (kg)"), text = model.walkInWeightState, key = "weight", form = form, prompt = "12.4", keyboard = KeyboardType.Decimal, optional = true)
-            if (model.walkInVetCare) {
-                SchedTriageFields(
-                    form = form,
-                    draft = stateOf({ model.walkInTriage }, { model.walkInTriage = it; model.triageInvalid = null }),
-                    invalid = model.triageInvalid,
+        FormBlock(question = FormQuestion.staff, title = L("With whom")) {
+            if (model.canAssignAnyone) {
+                MenuField(label = L("Assignee"), options = model.assigneeOptions, selection = model.assigneeState, key = "assignee", form = form, required = true, icon = "user-round")
+            } else {
+                val me = model.me
+                FormFacts(listOf(FormFact(L("Assignee"), value = editing?.assignedMember?.name ?: me?.let { LF("%@ (You)", it.label) } ?: L("You"), icon = "user-round")))
+                Text(
+                    if (editing?.assignedMember?.id.let { it != null && it != me?.id }) L("Only admins or scheduling staff can reassign this visit.")
+                    else L("Your current role books this visit under your own seat."),
+                    style = Theme.captionFont,
+                    color = Theme.inkSoft,
                 )
             }
         }
-    } else {
-        SchedBookingTimeSection(model)
-    }
-    if (model.canBeAtClientHome) {
-        ToggleRow(title = L("At the client’s home"), subtitle = L("The visit happens at one of the client’s addresses."), isOn = model.atClientHomeState)
-    }
-    val client = model.client
-    if (!model.homeVisit) {
-        MenuField(
-            label = L("Room"),
-            options = model.roomOptions,
-            selection = stateOf({ model.roomId }, { model.roomId = it; model.roomTouched = true }),
-            optional = true,
-        )
-    } else if (model.askAddress && client != null) {
-        ModalSection(title = L("At the client’s home"), systemImage = "house") {
-            SchedAddressPicker(
-                clientId = client.id,
-                addressId = stateOf({ model.serviceAddressId }, { model.serviceAddressId = it; model.addressError = null }),
-                accessNotes = model.accessNotesState,
-                error = model.addressError,
+        if (walkIn) {
+            FormBlock(question = FormQuestion.`when`, title = L("Arrival"), systemImage = "zap") {
+                FormGrid {
+                    ToggleRow(title = L("Start right away"), subtitle = L("Straight in, without waiting — for an emergency."), isOn = model.walkInStartState, icon = "zap")
+                    PMTextField(L("Weight (kg)"), text = model.walkInWeightState, key = "weight", form = form, prompt = "12.4", keyboard = KeyboardType.Decimal, optional = true, icon = "weight")
+                    MenuField(label = L("Length"), options = SchedDurations.map { Pair(it, SchedDay.duration(it)) }, selection = model.durationState, icon = "hourglass")
+                }
+                if (model.walkInVetCare) {
+                    SchedTriageFields(
+                        form = form,
+                        draft = stateOf({ model.walkInTriage }, { model.walkInTriage = it; model.triageInvalid = null }),
+                        invalid = model.triageInvalid,
+                    )
+                }
+            }
+        } else {
+            SchedBookingTimeSection(model)
+        }
+        if (!model.homeVisit || model.askAddress || model.canBeAtClientHome) {
+            FormBlock(
+                question = FormQuestion.where,
+                title = if (model.homeVisit) L("Where") else L("Room"),
+                systemImage = if (model.homeVisit) "map-pin" else "door-open",
+            ) {
+                if (model.canBeAtClientHome) {
+                    ToggleRow(title = L("At the client’s home"), subtitle = L("The visit happens at one of the client’s addresses."), isOn = model.atClientHomeState, icon = "house")
+                }
+                if (!model.homeVisit) {
+                    MenuField(
+                        label = L("Room"),
+                        options = model.roomOptions,
+                        selection = stateOf({ model.roomId }, { model.roomId = it; model.roomTouched = true }),
+                        optional = true,
+                        icon = "door-open",
+                    )
+                } else if (model.askAddress && client != null) {
+                    SchedAddressPicker(
+                        clientId = client.id,
+                        addressId = stateOf({ model.serviceAddressId }, { model.serviceAddressId = it; model.addressError = null }),
+                        accessNotes = model.accessNotesState,
+                        error = model.addressError,
+                        titled = false,
+                    )
+                }
+            }
+        } else {
+            FormBlock(question = FormQuestion.where, title = L("Where"), systemImage = "map-pin") {
+                FormNotice(tone = FormNotice.Tone.info, title = L("At the client’s home"), message = L("It happens at the client’s default address; change it on the visit if it is another one."), icon = "house")
+            }
+        }
+        val bookedPets = model.bookedPets
+        if (model.groomBooking && bookedPets.isNotEmpty()) {
+            SchedBookingGroomRequests(pets = bookedPets, values = model.groomRequestsState, familyOnApp = client?.householdId != null)
+        }
+        val problem = model.shownHoursProblem
+        val conflicts = model.shownConflicts
+        val together = model.takenTogether
+        if ((problem != null && !model.afterHours) || (together != null && conflicts.isEmpty()) || conflicts.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (problem != null && !model.afterHours) {
+                    SchedHoursWarning(problem = problem, personName = model.personLabel(problem), confirmed = model.hoursConfirmedState)
+                }
+                if (together != null && conflicts.isEmpty()) {
+                    FormNotice(
+                        tone = FormNotice.Tone.warn,
+                        title = LF("%@ takes %@ at once", together.first, together.second.toString()),
+                        message = LF("You are booking %@ together.", schedNames(together.third)),
+                    )
+                    ToggleRow(title = LF("Confirm that %@ takes the %@ pets together.", together.first, together.third.size.toString()), isOn = model.togetherConfirmedState)
+                }
+                SchedConflictWarning(conflicts = conflicts, confirmed = model.doubleBookConfirmedState)
+            }
+        }
+        if (editing == null && !walkIn) {
+            FormBlock(question = FormQuestion.save, title = L("Confirmation"), systemImage = "mail-check") {
+                val hasEmail = model.clientHasEmail
+                Disabled(!hasEmail) {
+                    ToggleRow(
+                        title = L("Request client confirmation"),
+                        subtitle = if (hasEmail) L("Send an email and app notification after this appointment is created.") else L("Add a client email before sending confirmation requests."),
+                        isOn = stateOf({ model.requestConfirmation && model.clientHasEmail }, { model.requestConfirmation = it }),
+                        icon = "mail-check",
+                    )
+                }
+            }
+        }
+        FormBlock(question = FormQuestion.notes, title = if (walkIn) L("Why they came") else L("Notes")) {
+            PMTextField(
+                if (walkIn) L("Why they came") else L("Notes"),
+                text = model.notesState,
+                prompt = model.categories.firstOrNull { it.id == model.category }?.reasonPlaceholder,
+                hint = if (walkIn) null else L("Only your team sees these notes. To tell the family something, send them a note from the visit."),
+                multiline = true,
+                icon = "notebook-pen",
             )
         }
-    } else {
-        NoticeCard(tone = NoticeCard.Tone.info, title = L("At the client’s home"), message = L("It happens at the client’s default address; change it on the visit if it is another one."))
-    }
-    val bookedPets = model.bookedPets
-    if (model.groomBooking && bookedPets.isNotEmpty()) {
-        SchedBookingGroomRequests(pets = bookedPets, values = model.groomRequestsState, familyOnApp = client?.householdId != null)
-    }
-    val problem = model.shownHoursProblem
-    if (problem != null && !model.afterHours) {
-        SchedHoursWarning(problem = problem, personName = model.personLabel(problem), confirmed = model.hoursConfirmedState)
-    }
-    val conflicts = model.shownConflicts
-    val together = model.takenTogether
-    if (together != null && conflicts.isEmpty()) {
-        NoticeCard(
-            tone = NoticeCard.Tone.warning,
-            title = LF("%@ takes %@ at once", together.first, together.second.toString()),
-            message = LF("You are booking %@ together.", schedNames(together.third)),
-        )
-        ToggleRow(title = LF("Confirm that %@ takes the %@ pets together.", together.first, together.third.size.toString()), isOn = model.togetherConfirmedState)
-    }
-    SchedConflictWarning(conflicts = conflicts, confirmed = model.doubleBookConfirmedState)
-    ModalSection(title = if (walkIn) L("Why they came") else L("Notes"), systemImage = "notebook-pen", tint = Theme.surfaceMuted) {
-        PMTextField(
-            if (walkIn) L("Why they came") else L("Notes"),
-            text = model.notesState,
-            prompt = model.categories.firstOrNull { it.id == model.category }?.reasonPlaceholder,
-            hint = if (walkIn) null else L("Only your team sees these notes. To tell the family something, send them a note from the visit."),
-            multiline = true,
-        )
-    }
-    // Last: a repeat is decided once the first visit is set. Only walks, sitting, classes and daycare repeat.
-    if (editing == null && !walkIn && model.bookingRepeats) {
-        ModalSection(title = L("Does this visit repeat?"), systemImage = "repeat", tint = Theme.surfaceMuted) {
-            FormField(label = "", key = "repeat", form = form) {
-                SchedRepeatFields(draft = model.repeatDraftState, firstDay = model.dayKey, category = model.category, invalid = form.error("repeat") != null)
+        // Last: a repeat is decided once the first visit is set. Only walks, sitting, classes and daycare repeat.
+        if (editing == null && !walkIn && model.bookingRepeats) {
+            FormBlock(question = FormQuestion.`when`, title = L("Does this visit repeat?"), systemImage = "repeat") {
+                FormField(label = "", key = "repeat", form = form) {
+                    SchedRepeatFields(draft = model.repeatDraftState, firstDay = model.dayKey, category = model.category)
+                }
             }
         }
     }
@@ -1059,7 +1077,27 @@ private fun SchedBookingDetailsStep(model: SchedBookingModel) {
 @Composable
 private fun SchedBookingTimeSection(model: SchedBookingModel) {
     val form = model.form
-    ModalSection(title = L("Schedule and confirmation"), systemImage = "clock-3", tint = Theme.butter) {
+    FormBlock(question = FormQuestion.`when`, title = L("When"), hint = L("The day, how long and the time.")) {
+        FormGrid {
+            DateTimeField(
+                label = L("Date"),
+                date = stateOf({ model.date }, { model.changeDate(it) }),
+                zone = SchedDay.zone,
+                min = if (model.editing == null) SchedDay.start(SchedDay.today) else null,
+                components = setOf(DatePickerComponent.date),
+                key = "date",
+                form = form,
+                required = true,
+                icon = "calendar-days",
+            )
+            MenuField(
+                label = L("Duration"),
+                options = SchedDurations.map { Pair(it, SchedDay.duration(it)) },
+                selection = model.durationState,
+                required = true,
+                icon = "hourglass",
+            )
+        }
         val dayKey = model.dayKey
         val hours = model.dayHours
         val open = model.openRanges
@@ -1082,12 +1120,15 @@ private fun SchedBookingTimeSection(model: SchedBookingModel) {
             } else {
                 closure?.first?.let { LF("The business is closed on %@ · %@", SchedDay.shortLabel(dayKey), it) } ?: LF("The business is closed on %@", SchedDay.shortLabel(dayKey))
             }
-            NoticeCard(
-                tone = NoticeCard.Tone.warning,
+            FormNotice(
+                tone = FormNotice.Tone.warn,
                 title = title,
                 message = if (next == null) L("No open day in the next months.") else null,
-                actionTitle = next?.let { LF("Go to %@", SchedDay.shortLabel(it)) },
-                action = next?.let { day -> { model.changeDate(SchedDay.date(fromKey = day)) } },
+                action = next?.let { day ->
+                    {
+                        PMButton(LF("Go to %@", SchedDay.shortLabel(day)), variant = ButtonVariant.link, size = ButtonSize.slim) { model.changeDate(SchedDay.date(fromKey = day)) }
+                    }
+                },
             )
         }
         val startBinding = stateOf({ model.startMinute }, { model.setStart(it) })
@@ -1102,6 +1143,7 @@ private fun SchedBookingTimeSection(model: SchedBookingModel) {
                 selection = startBinding,
                 key = "startTime",
                 form = form,
+                icon = "clock-3",
             )
         } else if (starts.isNotEmpty()) {
             MenuField(
@@ -1110,6 +1152,7 @@ private fun SchedBookingTimeSection(model: SchedBookingModel) {
                 selection = startBinding,
                 key = "startTime",
                 form = form,
+                icon = "clock-3",
             )
             Text(model.summaryText, style = Theme.captionFont, color = if (busy.size == starts.size) Theme.coralText else Theme.inkSoft)
         }
@@ -1117,17 +1160,7 @@ private fun SchedBookingTimeSection(model: SchedBookingModel) {
         if (start != null) {
             Text(LF("Ends at %@", SchedDay.timeLabel(minOf(start + model.duration, 1439))), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
         }
-        ToggleRow(title = L("Outside opening hours"), subtitle = L("Any time, for an emergency or a special case. It is noted on the visit."), isOn = model.afterHoursState)
-        if (model.editing == null) {
-            val hasEmail = model.clientHasEmail
-            Disabled(!hasEmail) {
-                ToggleRow(
-                    title = L("Request client confirmation"),
-                    subtitle = if (hasEmail) L("Send an email and app notification after this appointment is created.") else L("Add a client email before sending confirmation requests."),
-                    isOn = stateOf({ model.requestConfirmation && model.clientHasEmail }, { model.requestConfirmation = it }),
-                )
-            }
-        }
+        ToggleRow(title = L("Outside opening hours"), subtitle = L("Any time, for an emergency or a special case. It is noted on the visit."), isOn = model.afterHoursState, icon = "clock")
     }
 }
 

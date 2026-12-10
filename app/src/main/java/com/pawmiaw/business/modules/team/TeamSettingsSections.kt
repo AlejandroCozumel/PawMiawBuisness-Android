@@ -16,6 +16,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -391,16 +393,10 @@ private fun ServiceRow(service: TeamSettingsService, value: TeamOfferedDraft, en
         if (ticked) {
             AppMenu(
                 label = {
-                    Row(
-                        Modifier
-                            .size(width = 128.dp, height = 36.dp)
-                            .background(Theme.inputFill, box)
-                            .border(Theme.borderWidth, Theme.borderSoft, box)
-                            .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(TeamServicesSection.minutesLabel(minutes), Modifier.weight(1f), style = Theme.text(14), color = Theme.inkStrong, maxLines = 1)
+                    // The kit's field chrome, as a select.
+                    FieldChrome(modifier = Modifier.width(140.dp)) {
+                        Text(TeamServicesSection.minutesLabel(minutes), Modifier.weight(1f), maxLines = 1)
+                        Spacer(Modifier.width(4.dp))
                         Glyph("chevron-down", 16.dp, tint = Theme.inkSoft)
                     }
                 },
@@ -780,39 +776,37 @@ private fun TeamMoneySheet(
         primaryIcon = "save",
         onPrimary = { save() },
     ) {
-        if (canEditRegion) {
-            CountryField(code = countryCode, key = "country", hint = L("Changing it does not change your currency or tax: check them below."), form = form) { countryCode = it }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MenuField(label = L("Language for clients"), options = listOf("es" to "Español", "en" to "English"), selection = clientLanguage)
-                Text(L("Used when a client has not chosen one."), style = Theme.text(12), color = Theme.inkSoft)
-            }
-        }
-        if (store.currencyLocked) {
-            FormField(label = L("Currency")) {
-                FieldChrome {
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Glyph("lock", 14.dp, tint = Theme.inkSoft)
-                        Text(store.currency, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                    }
+        FormFlow {
+            if (canEditRegion) {
+                FormBlock(question = FormQuestion.where, title = L("Region"), systemImage = "globe") {
+                    CountryField(code = countryCode, key = "country", hint = L("Changing it does not change your currency or tax: check them below."), form = form) { countryCode = it }
+                    MenuField(
+                        label = L("Language for clients"), options = listOf("es" to "Español", "en" to "English"), selection = clientLanguage,
+                        icon = "languages", hint = L("Used when a client has not chosen one."),
+                    )
                 }
             }
-            NoticeCard(
-                tone = NoticeCard.Tone.info,
-                title = L("Set with the first bill"),
-                message = LF("Everything the business charges is in %@: prices, bills, stays, sales and reports. Now that money has been recorded in it, it no longer changes.", store.currency) +
-                    " " + L("If it is the wrong currency, write to") + " contact@pawmiaw.com " + L("and we will help you move it."),
-            )
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MenuField(label = L("Currency"), options = (TeamRegion.currencies + store.currency).toSet().sorted().map { it to it }, selection = currency)
-                Text(L("The whole business uses it. Changing it relabels Catalog prices without converting them; the first bill fixes it."), style = Theme.text(12), color = Theme.inkSoft)
+            FormBlock(question = FormQuestion.price, title = L("Money"), systemImage = "coins") {
+                if (store.currencyLocked) {
+                    FormFacts(listOf(FormFact(L("Currency"), value = store.currency, icon = "lock")))
+                    FormNotice(
+                        title = L("Set with the first bill"),
+                        message = LF("Everything the business charges is in %@: prices, bills, stays, sales and reports. Now that money has been recorded in it, it no longer changes.", store.currency) +
+                            " " + L("If it is the wrong currency, write to") + " contact@pawmiaw.com " + L("and we will help you move it."),
+                    )
+                } else {
+                    MenuField(
+                        label = L("Currency"), options = (TeamRegion.currencies + store.currency).toSet().sorted().map { it to it }, selection = currency,
+                        icon = "coins", hint = L("The whole business uses it. Changing it relabels Catalog prices without converting them; the first bill fixes it."),
+                    )
+                }
+                PMTextField(L("Standard tax rate (%)"), text = rate, key = "rate", form = form, hint = L("e.g. 16 for IVA in Mexico."), keyboard = KeyboardType.Decimal, icon = "percent")
+                ToggleRow(title = L("Prices include tax"), subtitle = if (included.value) L("The price on a tag is what the client pays.") else L("Tax is added on top of the price."), isOn = included, icon = "receipt-text")
+                ToggleRow(title = L("Cash difference alert"), subtitle = L("A register close off by more than this needs a note, and the owners are told by email and in the app."), isOn = alertOn, icon = "bell-ring")
+                if (alertOn.value) {
+                    MoneyField(label = LF("Alert above (%@)", (if (store.currencyLocked) store.currency else currency.value).uppercase()), cents = alertCents, key = "alert", form = form, currency = (if (store.currencyLocked) store.currency else currency.value).uppercase())
+                }
             }
-        }
-        PMTextField(L("Standard tax rate (%)"), text = rate, key = "rate", form = form, hint = L("e.g. 16 for IVA in Mexico."), keyboard = KeyboardType.Decimal)
-        ToggleRow(title = L("Prices include tax"), subtitle = if (included.value) L("The price on a tag is what the client pays.") else L("Tax is added on top of the price."), isOn = included)
-        ToggleRow(title = L("Cash difference alert"), subtitle = L("A register close off by more than this needs a note, and the owners are told by email and in the app."), isOn = alertOn)
-        if (alertOn.value) {
-            MoneyField(label = LF("Alert above (%@)", (if (store.currencyLocked) store.currency else currency.value).uppercase()), cents = alertCents, key = "alert", form = form, currency = (if (store.currencyLocked) store.currency else currency.value).uppercase())
         }
     }
 }

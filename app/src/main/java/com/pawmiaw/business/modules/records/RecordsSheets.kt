@@ -27,7 +27,6 @@ import com.pawmiaw.business.*
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 //
@@ -107,49 +106,51 @@ fun RecordsSignSheet(record: RecordsRecord, onSigned: (() -> Unit)? = null, modi
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
         ContextPills(client = record.clientText, linked = record.onPawMiaw, pets = listOf(record.petText))
-        val box = RoundedCornerShape(Theme.boxRadius)
-        Row(
-            Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, box).padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PetAvatar(name = record.petName, species = record.petSpecies, photoURL = record.petPhotoUrl, size = 48.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    recordsTypeChip(record.kind)
-                    Text(RecordsText.day(record.eventAt), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
+        FormFlow {
+            val box = RoundedCornerShape(Theme.boxRadius)
+            Row(
+                Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, box).padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PetAvatar(name = record.petName, species = record.petSpecies, photoURL = record.petPhotoUrl, size = 48.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        recordsTypeChip(record.kind)
+                        Text(RecordsText.day(record.eventAt), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
+                    }
+                    Text(record.titleText, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(record.titleText, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
 
-        ModalSection(title = if (record.onPawMiaw) L("What the family will see") else L("What goes into the chart")) {
-            val summary = RecordsPayload.summaryLine(record)
-            if (summary.isEmpty()) {
-                Text(L("This record has no summary or notes yet."), style = Theme.text(14), color = Theme.inkSoft)
-            } else {
-                Text(
-                    summary,
-                    style = Theme.text(14),
-                    color = Theme.inkStrong,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Theme.wash(Theme.aqua, 12.0), box)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+            FormBlock(question = FormQuestion.health, title = if (record.onPawMiaw) L("What the family will see") else L("What goes into the chart")) {
+                val summary = RecordsPayload.summaryLine(record)
+                if (summary.isEmpty()) {
+                    Text(L("This record has no summary or notes yet."), style = Theme.text(14), color = Theme.inkSoft)
+                } else {
+                    Text(
+                        summary,
+                        style = Theme.text(14),
+                        color = Theme.inkStrong,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Theme.wash(Theme.aqua, 12.0), box)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Bullet(
+                    "eye",
+                    if (record.onPawMiaw) LF("%@ sees it in their PawMiaw app as soon as it is signed.", record.clientText)
+                    else LF("%@ isn’t on PawMiaw — it becomes part of the chart you can share.", record.clientText),
                 )
+                Bullet("lock", L("The staff-only note stays with your team."))
+                Bullet("badge-check", L("Later changes are marked as a correction."))
             }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Bullet(
-                "eye",
-                if (record.onPawMiaw) LF("%@ sees it in their PawMiaw app as soon as it is signed.", record.clientText)
-                else LF("%@ isn’t on PawMiaw — it becomes part of the chart you can share.", record.clientText),
-            )
-            Bullet("lock", L("The staff-only note stays with your team."))
-            Bullet("badge-check", L("Later changes are marked as a correction."))
         }
     }
 }
@@ -219,23 +220,25 @@ fun RecordsWaiveSheet(followUp: RecordsFollowUp, modifier: Modifier = Modifier) 
         onPrimary = { submit() },
         modifier = modifier,
     ) {
-        Text(L("Only when there is truly nothing to write. Otherwise, write it on the visit: it closes on its own."), style = Theme.text(14), color = Theme.inkSoft)
-        // The web's "Why" heading over round chips (ChoiceChips), then the box for "Other".
-        ModalSection(title = L("Why")) {
-            val why = L("Why")
-            PillPicker(
-                options = reasonOptions,
-                selection = reason,
-                modifier = Modifier.semantics { contentDescription = why }.formScrollTarget("reason", form),
-            )
-            if (reason.value == "other") {
-                FieldChrome(invalid = form.error("note") != null, multiline = true, modifier = Modifier.formScrollTarget("note", form)) {
-                    PlainTextField(note, prompt = L("What happened"), modifier = Modifier.weight(1f), lines = 3..8, onChange = { form.clear("note") })
+        FormFlow {
+            FormNotice(message = L("Only when there is truly nothing to write. Otherwise, write it on the visit: it closes on its own."))
+            // The web's "Why" over its choices, then the box for "Other".
+            FormBlock(question = FormQuestion.what, title = L("Why")) {
+                val why = L("Why")
+                Column(Modifier.formScrollTarget("reason", form), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FormChoices(
+                        options = reasonOptions.map { OptionCard(it.first, title = it.second, icon = null) },
+                        selection = stateOf<String?>({ reason.value.nonEmpty }, { reason.value = it ?: "" }),
+                        invalid = form.error("reason") != null,
+                        modifier = Modifier.semantics { contentDescription = why },
+                    )
+                    form.error("reason")?.let { problem ->
+                        Text(problem, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                    }
                 }
-            }
-            val problem = form.error("reason") ?: form.error("note")
-            if (problem != null) {
-                Text(problem, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                if (reason.value == "other") {
+                    PMTextField(L("What happened"), text = note, key = "note", form = form, prompt = L("What happened"), multiline = true, icon = "notebook-pen")
+                }
             }
         }
     }
@@ -317,13 +320,6 @@ fun RecordsRangeSheet(
 
     LaunchedEffect(start.value) { if (end.value < start.value) end.value = start.value }
 
-    /** Days from the first to the last, both counted. */
-    val length: Int = run {
-        val first = runCatching { LocalDate.parse(start.value) }.getOrNull() ?: return@run 1
-        val last = runCatching { LocalDate.parse(maxOf(start.value, end.value)) }.getOrNull() ?: return@run 1
-        ChronoUnit.DAYS.between(first, last).toInt() + 1
-    }
-
     val options: List<Triple<String, String, String?>> =
         presets.map { Triple(it.rawValue, RecordsRange.name(it), null) } +
             listOf(Triple("all", L("Any date"), null), Triple("custom", L("Choose the days"), null))
@@ -348,12 +344,15 @@ fun RecordsRangeSheet(
         onPrimary = { apply() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        ChoiceCards(options = options, selection = choice)
-        if (choice.value == "custom") {
-            ModalSection(title = L("Or choose the days"), systemImage = "calendar-range") {
-                DayField(label = L("From"), day = start)
-                DayField(label = L("Until"), day = end, min = start.value)
-                Text(if (length == 1) L("1 day") else LF("%d days", length), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
+        FormFlow {
+            FormChoices(options = options.map { OptionCard(it.first, title = it.second, icon = null, hue = FormQuestion.`when`.hue) }, selection = choice, minimum = 150.dp)
+            if (choice.value == "custom") {
+                FormBlock(question = FormQuestion.`when`, title = L("Or choose the days"), systemImage = "calendar-range") {
+                    DateRangeField(
+                        start = start, end = end, startLabel = L("From"), endLabel = L("Until"),
+                        lengthLabel = { days -> if (days + 1 == 1) L("1 day") else LF("%d days", days + 1) }, minLength = 0,
+                    )
+                }
             }
         }
     }

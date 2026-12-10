@@ -570,18 +570,20 @@ fun CashCatalogEditorSheet(
             if (forDelivery) {
                 Text(L("It is added to the Catalog and you carry on receiving it."), style = Theme.text(14), color = Theme.inkSoft)
             }
-            if (item != null) {
-                DetailsSection(m)
-                PriceSection(m)
-                if (m.isProduct) StockSection(m)
-                AvailabilitySection(m)
-            } else {
-                when (m.step) {
-                    "price" -> PriceSection(m)
-                    "stock" -> StockSection(m)
-                    else -> DetailsSection(m)
+            FormFlow {
+                if (item != null) {
+                    DetailsSection(m)
+                    PriceSection(m)
+                    if (m.isProduct) StockSection(m)
+                    AvailabilitySection(m)
+                } else {
+                    when (m.step) {
+                        "price" -> PriceSection(m)
+                        "stock" -> StockSection(m)
+                        else -> DetailsSection(m)
+                    }
+                    if (m.isLastStep) AvailabilitySection(m)
                 }
-                if (m.isLastStep) AvailabilitySection(m)
             }
         }
     }
@@ -631,7 +633,7 @@ private fun Jumps(m: CashCatalogEditorModel) {
 /** "What are you adding?" (web `CatalogKindStep`, an `OptionCardGrid`): a service or a product; a tap opens its form. */
 @Composable
 private fun KindStep(m: CashCatalogEditorModel) {
-    ModalSection(title = L("What are you adding?"), subtitle = L("Each kind has its own details: a product has stock.")) {
+    FormBlock(question = FormQuestion.what, title = L("What are you adding?"), hint = L("Each kind has its own details: a product has stock."), systemImage = "shapes") {
         OptionCards(
             options = listOf("service", "product").map { type ->
                 OptionCard(
@@ -666,25 +668,27 @@ private fun ContextPills(m: CashCatalogEditorModel) {
 @Composable
 private fun DetailsSection(m: CashCatalogEditorModel) {
     val form = m.form
-    ModalSection(title = L("What it is"), modifier = Modifier.jumpTarget("section-details", m)) {
+    FormBlock(question = FormQuestion.what, title = L("What it is"), systemImage = "tag", modifier = Modifier.jumpTarget("section-details", m)) {
         PhotoField(
             label = L("Photo"), hint = L("JPG, PNG or WebP, up to 3 MB."), currentURL = m.item?.photoUrl, draft = m.photo,
             removeTitle = L("Remove the new photo"), removeSavedTitle = L("Remove photo"), removedNote = L("The photo is removed when you save."),
         )
         PMTextField(
             L("Name"), text = m.name, key = "name", form = form,
-            prompt = if (m.isProduct) L("e.g. Hypoallergenic dog food 2 kg") else L("e.g. Annual wellness exam"), required = true,
+            prompt = if (m.isProduct) L("e.g. Hypoallergenic dog food 2 kg") else L("e.g. Annual wellness exam"), required = true, icon = "tag",
         )
         val typeCategories = m.typeCategories
-        FormField(label = L("Category"), key = "category", form = form) {
+        FormField(label = L("Category"), key = "category", form = form, icon = "tags", picks = true) {
+            val expanded = remember { mutableStateOf(false) }
+            OpensOnTileTap { expanded.value = true }
             AppMenu(
                 label = {
                     FieldChrome {
-                        Text(typeCategories.firstOrNull { it.id == m.categoryId }?.name ?: L("Uncategorized"), style = Theme.text(14), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Glyph("chevron-down", 16.dp, tint = Theme.inkSoft)
+                        Text(typeCategories.firstOrNull { it.id == m.categoryId }?.name ?: L("Uncategorized"), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
+                expanded = expanded,
             ) {
                 item(L("Uncategorized")) { m.categoryId = "" }
                 typeCategories.forEach { entry ->
@@ -697,7 +701,7 @@ private fun DetailsSection(m: CashCatalogEditorModel) {
         if (m.addingCategory) {
             PMTextField(
                 if (m.isProduct) L("New product category") else L("New service category"), text = m.newCategory, key = "categoryName", form = form,
-                prompt = if (m.isProduct) L("e.g. Food") else L("e.g. Grooming"), required = true,
+                prompt = if (m.isProduct) L("e.g. Food") else L("e.g. Grooming"), required = true, icon = "tags",
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PMButton(L("Cancel"), variant = ButtonVariant.outline, size = ButtonSize.compact, fullWidth = true, modifier = Modifier.weight(1f)) {
@@ -710,13 +714,13 @@ private fun DetailsSection(m: CashCatalogEditorModel) {
         if (m.isProduct) {
             BarcodeField(
                 label = L("SKU"), text = m.sku, key = "sku", form = form, prompt = L("e.g. DF-2KG"), hint = L("Optional. Search finds it too."),
-                capitalization = KeyboardCapitalization.Characters,
+                capitalization = KeyboardCapitalization.Characters, icon = "hash",
             ) { scan ->
                 m.skuScanned = scan.code
                 m.scope.launch { m.checkTwin(scan.code, format = scan.format, isSku = true) }
             }
             m.skuTwin?.takeIf { it.first == m.sku.value }?.let { twin ->
-                NoticeCard(tone = NoticeCard.Tone.warning, title = LF("%@ already uses this SKU.", twin.second), message = L("Two items cannot share a SKU: change it, or it will not be saved."))
+                FormNotice(tone = FormNotice.Tone.warn, title = LF("%@ already uses this SKU.", twin.second), message = L("Two items cannot share a SKU: change it, or it will not be saved."))
             }
             val scanned = m.skuScanned
             if (scanned != null && scanned == m.sku.value && m.tracksOwnStock && m.canEditInventory) {
@@ -741,10 +745,18 @@ private fun DetailsSection(m: CashCatalogEditorModel) {
         } else {
             PMTextField(
                 L("Internal code"), text = m.sku, key = "sku", form = form, prompt = L("e.g. CONS-01"), hint = L("Optional. Search finds it too."),
-                capitalization = KeyboardCapitalization.Characters,
+                capitalization = KeyboardCapitalization.Characters, icon = "hash",
             )
         }
-        if (m.isProduct) {
+        PMTextField(L("Description"), text = m.description, prompt = L("Optional notes for the team: what it includes, when to offer it."), multiline = true, icon = "align-left")
+    }
+    if (m.isProduct) {
+        FormBlock(
+            question = FormQuestion.what,
+            title = L("Kind of product") + " · " + L("optional"),
+            hint = if (m.productKind == "medication") L("Sold to a PawMiaw family for their pet, a medication lands in the pet’s cabinet with its lot and expiry.") else null,
+            systemImage = "shapes",
+        ) {
             CashProductKindField(kind = stateOf({ m.productKind }) { value ->
                 m.productKind = value
                 if (value != "medication") {
@@ -752,11 +764,9 @@ private fun DetailsSection(m: CashCatalogEditorModel) {
                     m.requiresPrescription = false
                 }
             })
-            if (m.medication) {
-                if (m.mexico) MexicoGroups(m) else ControlledField(m)
-            }
+            if (m.medication && !m.mexico) ControlledField(m)
         }
-        PMTextField(L("Description"), text = m.description, prompt = L("Optional notes for the team: what it includes, when to offer it."), multiline = true)
+        if (m.medication && m.mexico) MexicoGroups(m)
     }
 }
 
@@ -766,7 +776,7 @@ private fun PriceSection(m: CashCatalogEditorModel) {
     val keepsNoPrice = m.item?.defaultUnitAmount == 0
     val lead = if (keepsNoPrice && m.price.value == null) L("No price yet: it will be asked for when charging. Add one here to stop asking.")
     else L("What staff see first on an invoice or at the counter. It can be changed on each sale.")
-    ModalSection(title = L("Price and tax"), modifier = Modifier.jumpTarget("section-price", m)) {
+    FormBlock(question = FormQuestion.price, title = L("Price and tax"), modifier = Modifier.jumpTarget("section-price", m)) {
         MoneyField(
             label = L("Price"), cents = m.price, key = "price", form = m.form,
             hint = lead + " " + LF("In %@, the business currency, set in Settings.", m.storeSettings?.currency ?: Workspace.shared.currency),
@@ -779,11 +789,12 @@ private fun PriceSection(m: CashCatalogEditorModel) {
 /** Whether it is offered on new sales (web `CatalogAvailabilitySection`). */
 @Composable
 private fun AvailabilitySection(m: CashCatalogEditorModel) {
-    ModalSection(title = L("Availability"), modifier = Modifier.jumpTarget("section-availability", m)) {
+    FormBlock(question = FormQuestion.settings, title = L("Availability"), systemImage = "eye", modifier = Modifier.jumpTarget("section-availability", m)) {
         ToggleRow(
             title = if (m.active.value) L("Active") else L("Archived"),
             subtitle = if (m.active.value) L("Offered on new invoices, visits and at the counter.") else L("Hidden from new sales. Past invoices keep it, and you can turn it back on any time."),
             isOn = m.active,
+            icon = "eye",
         )
     }
 }
@@ -798,33 +809,26 @@ private fun MexicoGroups(m: CashCatalogEditorModel) {
         Group("group_2", L("Group II · simple prescription"), L("Prescription only: sold to a client for a specific pet, never over the counter to a walk-in."), Theme.pink),
         Group("group_3", L("Group III · free sale"), L("Sold over the counter, with no prescription."), ProviderState.done.color),
     )
-    FormField(label = L("Group (NOM-064)"), hint = L("It is printed on the box: it decides whether it needs a prescription and whether it is controlled.")) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            groups.forEach { group ->
-                val chosen = current == group.value
-                val shape = RoundedCornerShape(Theme.boxRadius)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(if (chosen) Theme.wash(group.tone, 12.0) else Theme.surface, shape)
-                        .border(Theme.borderWidth, if (chosen) Theme.mix(group.tone, 60.0, Theme.inkStrong) else Theme.borderSoft, shape)
-                        .clip(shape)
-                        .plainButton(label = group.title) {
-                            m.controlSchedule = if (group.value == "group_1") "mx_group_1" else null
-                            m.requiresPrescription = group.value != "group_3"
-                        }
-                        .semantics { selected = chosen }
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).background(group.tone, CircleShape))
-                        Text(group.title, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                    }
-                    Text(group.body, style = Theme.text(12), color = Theme.inkSoft)
-                }
-            }
-        }
+    FormBlock(
+        question = FormQuestion.health,
+        title = L("Group (NOM-064)"),
+        hint = L("It is printed on the box: it decides whether it needs a prescription and whether it is controlled."),
+        systemImage = "scale",
+    ) {
+        FormChoices(
+            options = groups.map { group ->
+                OptionCard(
+                    group.value, title = group.title, description = group.body,
+                    icon = if (group.value == "group_1") "shield-alert" else if (group.value == "group_2") "file-text" else "shopping-bag",
+                    accent = group.tone,
+                )
+            },
+            selection = stateOf<String>({ current }, { value ->
+                m.controlSchedule = if (value == "group_1") "mx_group_1" else null
+                m.requiresPrescription = value != "group_3"
+            }),
+            stacked = true,
+        )
     }
 }
 
@@ -842,6 +846,7 @@ private fun ControlledField(m: CashCatalogEditorModel) {
             m.controlSchedule = value.nonEmpty
             if (value.nonEmpty != null) m.requiresPrescription = true
         },
+        icon = "shield-alert",
     )
     Text(L("Sold only against a controlled prescription; every unit goes to the control log."), style = Theme.text(12), color = Theme.inkSoft)
 }
@@ -850,7 +855,7 @@ private fun ControlledField(m: CashCatalogEditorModel) {
 private fun StockSection(m: CashCatalogEditorModel) {
     val form = m.form
     val item = m.item
-    ModalSection(title = L("Stock"), modifier = Modifier.jumpTarget("section-stock", m)) {
+    FormBlock(question = FormQuestion.stock, title = L("Stock"), modifier = Modifier.jumpTarget("section-stock", m)) {
         CashPackField(stockItemId = m.packId, stockItemName = m.packName, units = m.packUnits, picking = m.pickingPack, excludeId = item?.id, form = form)
         if (!m.isPack && !m.pickingPack.value) {
             Box(Modifier.formScrollTarget("trackInventory", form)) {
@@ -870,40 +875,45 @@ private fun StockSection(m: CashCatalogEditorModel) {
         }
         if (m.tracksOwnStock && m.canEditInventory) {
             if (m.controlled) {
-                NoticeCard(
-                    tone = NoticeCard.Tone.custom(Theme.pink), title = L("Controlled medicine: its stock is not typed here."),
+                FormNotice(
+                    tone = FormNotice.Tone.danger, title = L("Controlled medicine: its stock is not typed here."),
                     message = if (item?.inventory != null) L("It is received, counted and written off in Inventory, where each unit has its lot and expiry for the controlled register.")
                     else L("Save it, then receive it in Inventory with its lot and expiry: that is what opens its controlled register."),
-                    icon = null,
+                    icon = "shield-alert",
                 )
-                Disabled(true) {
+            }
+            FormGrid {
+                if (m.controlled) {
+                    Disabled(true) {
+                        PMTextField(
+                            if (item?.inventory == null) L("Starting quantity") else L("Quantity on hand"),
+                            text = constantState("${item?.inventory?.quantityOnHand ?: 0}"),
+                            icon = "package",
+                        )
+                    }
+                } else {
                     PMTextField(
-                        if (item?.inventory == null) L("Starting quantity") else L("Quantity on hand"),
-                        text = constantState("${item?.inventory?.quantityOnHand ?: 0}"),
+                        if (item?.inventory == null) L("Starting quantity") else L("Quantity on hand"), text = m.quantity, key = "quantity", form = form, prompt = "12",
+                        hint = if (m.forDelivery) L("What is on the shelf before this delivery: usually 0.") else if (item?.inventory != null) L("Changing it records a count.") else null,
+                        keyboard = KeyboardType.Number, required = true, icon = "package",
                     )
                 }
-            } else {
-                PMTextField(
-                    if (item?.inventory == null) L("Starting quantity") else L("Quantity on hand"), text = m.quantity, key = "quantity", form = form, prompt = "12",
-                    hint = if (m.forDelivery) L("What is on the shelf before this delivery: usually 0.") else if (item?.inventory != null) L("Changing it records a count.") else null,
-                    keyboard = KeyboardType.Number, required = true,
-                )
-            }
-            if (m.lowStockAlert) {
-                PMTextField(
-                    L("Reorder point"), text = m.reorderPoint, key = "reorderPoint", form = form, prompt = "3",
-                    hint = L("At or below this, it shows as needing restocking."), keyboard = KeyboardType.Number, required = true,
-                )
-            }
-            PMTextField(L("Reorder quantity"), text = m.reorderQuantity, key = "reorderQuantity", form = form, prompt = "12", hint = L("How many you usually order."), keyboard = KeyboardType.Number)
-            if (m.seesCost) MoneyField(label = L("Unit cost"), cents = m.unitCost, key = "unitCost", form = form, hint = L("What you pay per unit; it values your stock."))
-            BarcodeField(label = L("Barcode"), text = m.barcode, key = "barcode", form = form, prompt = L("Scan or type it")) { scan ->
-                m.scope.launch { m.checkTwin(scan.code, format = scan.format, isSku = false) }
+                if (m.lowStockAlert) {
+                    PMTextField(
+                        L("Reorder point"), text = m.reorderPoint, key = "reorderPoint", form = form, prompt = "3",
+                        hint = L("At or below this, it shows as needing restocking."), keyboard = KeyboardType.Number, required = true, icon = "bell-ring",
+                    )
+                }
+                PMTextField(L("Reorder quantity"), text = m.reorderQuantity, key = "reorderQuantity", form = form, prompt = "12", hint = L("How many you usually order."), keyboard = KeyboardType.Number, icon = "shopping-cart")
+                if (m.seesCost) MoneyField(label = L("Unit cost"), cents = m.unitCost, key = "unitCost", form = form, hint = L("What you pay per unit; it values your stock."))
+                BarcodeField(label = L("Barcode"), text = m.barcode, key = "barcode", form = form, prompt = L("Scan or type it")) { scan ->
+                    m.scope.launch { m.checkTwin(scan.code, format = scan.format, isSku = false) }
+                }
+                PMTextField(L("Where it is kept"), text = m.storageLocation, prompt = L("e.g. Front shelf A2"), icon = "map-pin")
             }
             m.barcodeTwin?.takeIf { it.first == m.barcode.value && form.error("barcode") == null }?.let { twin ->
-                NoticeCard(tone = NoticeCard.Tone.warning, title = LF("%@ already has this barcode.", twin.second), message = L("Two products cannot share a barcode: change it, or it will not be saved."))
+                FormNotice(tone = FormNotice.Tone.warn, title = LF("%@ already has this barcode.", twin.second), message = L("Two products cannot share a barcode: change it, or it will not be saved."))
             }
-            PMTextField(L("Where it is kept"), text = m.storageLocation, prompt = L("e.g. Front shelf A2"))
             ToggleRow(
                 title = L("Mark it low on Home and Inventory"),
                 subtitle = if (m.lowStockAlert) L("It shows as needing restocking at the reorder point, here, at the counter and on Home.") else L("Never flagged as low: it only shows once it is out of stock."),
@@ -915,14 +925,7 @@ private fun StockSection(m: CashCatalogEditorModel) {
             )
             ToggleRow(title = L("Allow backorders"), subtitle = L("Keep selling when the count reaches zero. Leave it off to stop at zero."), isOn = m.allowBackorder)
         } else if (m.tracksOwnStock && !m.forDelivery) {
-            Text(
-                L("Stock is tracked for this product, but your role cannot change stock settings here."),
-                style = Theme.text(14), color = Theme.inkSoft,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            )
+            FormNotice(message = L("Stock is tracked for this product, but your role cannot change stock settings here."))
         }
     }
 }
@@ -942,46 +945,18 @@ object CashCatalogText {
 }
 
 /**
- * What kind of product it is (web `ProductKindField`): one of a row of
- * choices, each with its icon on a chip in its colour; a second tap clears it.
+ * What kind of product it is (web `ProductKindField`): its cards, each with its icon in its
+ * colour; a second tap clears it.
  */
 @Composable
 private fun CashProductKindField(kind: MutableState<String>) {
     val kinds = listOf("medication", "food", "supply", "accessory", "other")
-    FormField(
-        label = L("Kind of product"),
-        hint = if (kind.value == "medication") L("Sold to a PawMiaw family for their pet, a medication lands in the pet’s cabinet with its lot and expiry.") else null,
-        optional = true,
-    ) {
-        FlowLayout(spacing = 8.dp) {
-            kinds.forEach { value ->
-                val chosen = kind.value == value
-                val tone = CashCatalogLook.productHue(value).color
-                val title = productKindTitle(value)
-                Row(
-                    Modifier
-                        .height(48.dp)
-                        .background(if (chosen) Theme.wash(tone, 18.0) else Theme.surface, CapsuleShape)
-                        .border(Theme.borderWidth, if (chosen) Theme.mix(tone, 60.0, Theme.inkStrong) else Theme.borderSoft, CapsuleShape)
-                        .clip(CapsuleShape)
-                        .plainButton(label = title) { kind.value = if (chosen) "" else value }
-                        .semantics { selected = chosen }
-                        .padding(start = 8.dp, end = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier.size(32.dp).background(if (chosen) tone else Theme.wash(tone, 26.0), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Glyph(CashCatalogLook.productIcon(value), 16.dp, tint = if (chosen) Theme.inkOnBright else Theme.inkStrong)
-                    }
-                    Text(title, style = Theme.text(14, FontWeight.Bold), color = if (chosen) Theme.inkStrong else Theme.inkSoft, maxLines = 1)
-                    if (chosen) Glyph("check", 16.dp, tint = Theme.inkStrong)
-                }
-            }
-        }
-    }
+    // A second tap on the chosen kind clears it (it is optional).
+    FormChoices(
+        options = kinds.map { value -> OptionCard(value, title = productKindTitle(value), icon = CashCatalogLook.productIcon(value), hue = CashCatalogLook.productHue(value)) },
+        selection = stateOf<String?>({ kind.value.nonEmpty }, { next -> kind.value = if (next == kind.value) "" else (next ?: "") }),
+        minimum = 150.dp,
+    )
 }
 
 private fun productKindTitle(value: String): String = when (value) {

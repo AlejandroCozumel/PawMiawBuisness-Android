@@ -445,8 +445,10 @@ private fun HospAddVitalsSheet(model: HospDetailModel, detail: HospDetail) {
         primaryIcon = "save",
         onPrimary = { save() },
     ) {
-        HospVitalsFields(draft = draft, invalid = invalid)
-        DateTimeField(label = L("Taken at"), date = recordedAt, zone = detail.zone, max = Instant.now(), key = "recordedAt", form = form)
-        PMTextField(L("Note"), text = notes, multiline = true)
+        FormFlow {
+            HospVitalsFields(draft = draft, invalid = invalid)
+            DateTimeField(label = L("Taken at"), date = recordedAt, zone = detail.zone, max = Instant.now(), key = "recordedAt", form = form, icon = "clock-3")
+            PMTextField(L("Note"), text = notes, multiline = true, icon = "notebook-pen")
+        }
     }
 }

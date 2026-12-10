@@ -631,37 +631,48 @@ private fun WhoStep(m: CashInvoiceEditorModel) {
 
 @Composable
 private fun BillStep(m: CashInvoiceEditorModel) {
-    val workspace = Workspace.shared
-    ModalSection(title = L("What it charges"), systemImage = "file-text", tint = Theme.aqua, modifier = Modifier.formScrollTarget("lines", m.form)) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    FormFlow {
+        FormBlock(question = FormQuestion.what, title = L("What it charges"), systemImage = "file-text", modifier = Modifier.formScrollTarget("lines", m.form)) {
             if (m.lines.isEmpty()) {
-                Text(
-                    L("Nothing on the bill yet. Find a service or product below, or type a line by hand."),
-                    style = Theme.text(14), color = Theme.inkSoft,
-                    modifier = Modifier.fillMaxWidth().background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius)).padding(12.dp),
-                )
+                FormNotice(message = L("Nothing on the bill yet. Find a service or product below, or type a line by hand."))
             }
             m.lines.forEach { line -> key(line.key) { LineEditor(m, line.key) } }
             ItemSearch(m)
             m.form.error("lines")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
         }
+        DiscountBlock(m)
+        FormBlock(question = FormQuestion.notes, title = L("Notes"), hint = L("Neither note is printed on the client’s receipt.")) {
+            PMTextField(L("Billing note"), text = m.billingNote, prompt = L("For the desk: what to check, how to follow up."), multiline = true, icon = "receipt-text")
+            PMTextField(L("Internal notes"), text = m.notes, prompt = L("Anything the clinic should keep on the bill itself."), multiline = true, icon = "notebook-pen")
+        }
     }
-    ModalSection(title = L("Discount and total"), systemImage = "circle-dollar-sign", tint = Theme.butter) {
-        if (m.canDiscount) {
-            MoneyField(label = L("Discount"), cents = stateOf({ m.discount }, { m.discount = it; m.changed = true }), key = "discount", form = m.form)
-            if (m.discountNeedsReason) CashReasonField(kind = CashReasonKind.discount, text = m.discountReason, key = "discountReason", form = m.form)
-        } else if ((m.discount ?: 0) > 0) {
-            FactRow(label = L("Discount"), value = cashMoney(m.discount))
+}
+
+@Composable
+private fun DiscountBlock(m: CashInvoiceEditorModel) {
+    val workspace = Workspace.shared
+    FormBlock(question = FormQuestion.price, title = L("Discount and total"), systemImage = "circle-dollar-sign") {
+        FormGrid {
+            if (m.canDiscount) {
+                MoneyField(label = L("Discount"), cents = stateOf({ m.discount }, { m.discount = it; m.changed = true }), key = "discount", form = m.form)
+            } else if ((m.discount ?: 0) > 0) {
+                FormFacts(listOf(FormFact(L("Discount"), value = cashMoney(m.discount))))
+            }
+            if (m.dateLocked) {
+                FormFacts(listOf(FormFact(L("Bill date"), value = DateText.date(m.issuedAt), icon = "calendar-days")))
+            } else {
+                DateTimeField(
+                    label = L("Bill date"), date = stateOf({ m.issuedAt }, { m.issuedAt = it; m.changed = true }),
+                    components = setOf(DatePickerComponent.date), key = "issuedAt", form = m.form, required = true,
+                )
+            }
+        }
+        if (m.canDiscount && m.discountNeedsReason) CashReasonField(kind = CashReasonKind.discount, text = m.discountReason, key = "discountReason", form = m.form)
+        if (!m.canDiscount && (m.discount ?: 0) > 0) {
             Text(L("You can see the discount here, but your role cannot change it."), style = Theme.text(12), color = Theme.inkSoft)
         }
         if (m.dateLocked) {
-            FactRow(label = L("Bill date"), value = DateText.date(m.issuedAt))
             Text(L("Fixed once the bill left draft: it is the day its money counts."), style = Theme.text(12), color = Theme.inkSoft)
-        } else {
-            DateTimeField(
-                label = L("Bill date"), date = stateOf({ m.issuedAt }, { m.issuedAt = it; m.changed = true }),
-                components = setOf(DatePickerComponent.date), key = "issuedAt", form = m.form, required = true,
-            )
         }
         Column(
             Modifier.fillMaxWidth().background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius)).padding(16.dp),
@@ -680,37 +691,34 @@ private fun BillStep(m: CashInvoiceEditorModel) {
             )
         }
     }
-    ModalSection(title = L("Notes"), systemImage = "file-text", tint = Theme.surfaceMuted) {
-        PMTextField(L("Billing note"), text = m.billingNote, prompt = L("For the desk: what to check, how to follow up."), multiline = true)
-        PMTextField(L("Internal notes"), text = m.notes, prompt = L("Anything the clinic should keep on the bill itself."), multiline = true)
-        Text(L("Neither note is printed on the client’s receipt."), style = Theme.text(12), color = Theme.inkSoft)
-    }
 }
 
 // MARK: Step 3: where it goes
 
 @Composable
 private fun DestinationStep(m: CashInvoiceEditorModel) {
-    // The question with its red mark, what it comes to, then the three ways (web `OptionCardGrid`).
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FieldLabel(L("Where does this bill go?"), required = true)
-        Text(
-            LF(if (m.includesTax) "%@, tax included, for %@." else "%@ before tax for %@.", cashMoney(m.total), m.client?.name.nonEmpty ?: m.bill?.clientName ?: "") + " " +
+    // The question with its red mark, what it comes to, then the three ways (web `FormChoice` grid).
+    FormFlow {
+        FormBlock(
+            question = FormQuestion.save,
+            title = L("Where does this bill go?"),
+            hint = LF(if (m.includesTax) "%@, tax included, for %@." else "%@ before tax for %@.", cashMoney(m.total), m.client?.name.nonEmpty ?: m.bill?.clientName ?: "") + " " +
                 L("Once it leaves draft, its products leave the shelf and its medicines count against their prescription."),
-            style = Theme.text(14), color = Theme.inkSoft,
-        )
-    }
-    OptionCards(options = destinationOptions(m), selection = stateOf<String>({ m.destination }, { next ->
-        m.destination = next
-        m.form.clear("dueAt")
-        m.changed = true
-    }))
-    if (m.destination == "open") {
-        // The family's receipt says it, and they are reminded the day before (docs/family-money.md §3).
-        DateTimeField(
-            label = L("Pay by"), date = m.dueAt, min = m.issuedAt, components = setOf(DatePickerComponent.date), key = "dueAt", form = m.form,
-            hint = L("The family sees this date and is reminded the day before."), required = true,
-        )
+            required = true,
+        ) {
+            OptionCards(options = destinationOptions(m), selection = stateOf<String>({ m.destination }, { next ->
+                m.destination = next
+                m.form.clear("dueAt")
+                m.changed = true
+            }))
+            if (m.destination == "open") {
+                // The family's receipt says it, and they are reminded the day before (docs/family-money.md §3).
+                DateTimeField(
+                    label = L("Pay by"), date = m.dueAt, min = m.issuedAt, components = setOf(DatePickerComponent.date), key = "dueAt", form = m.form,
+                    hint = L("The family sees this date and is reminded the day before."), required = true,
+                )
+            }
+        }
     }
 }
 
@@ -841,24 +849,19 @@ private fun LineEditor(m: CashInvoiceEditorModel, key: String) {
             L("What is charged"), text = stateOf({ m.line(key)?.label ?: "" }, { text -> m.updateLine(key) { it.copy(label = text) } }),
             key = "label-$key", form = form, prompt = L("e.g. Annual wellness exam"), required = true,
         )
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FormField(label = L("Qty"), key = "qty-$key", form = form, required = true, modifier = Modifier.width(88.dp)) {
-                PlainTextField(
-                    stateOf({ m.line(key)?.quantity?.toString() ?: "" }, { text ->
-                        m.updateLine(key) { it.copy(quantity = text.filter(Char::isDigit).toIntOrNull()) }
-                        m.changed = true
-                        form.clear("qty-$key")
-                    }),
-                    "1",
-                    Modifier.fillMaxWidth().fieldChrome(invalid = form.error("qty-$key") != null),
-                    keyboard = KeyboardType.Number,
-                    style = Theme.bodyFont.monospacedDigit().copy(textAlign = TextAlign.Center, color = Theme.inkStrong),
-                )
-            }
+        FormGrid {
+            PMTextField(
+                L("Qty"),
+                text = stateOf({ m.line(key)?.quantity?.toString() ?: "" }, { text ->
+                    m.updateLine(key) { it.copy(quantity = text.filter(Char::isDigit).toIntOrNull()) }
+                    m.changed = true
+                }),
+                key = "qty-$key", form = form, prompt = "1", required = true, number = PMTextField.Number.plain, icon = "hash",
+            )
             Disabled(value.courtesy && value.unit <= 0) {
                 MoneyField(
                     label = L("Unit price"), cents = stateOf({ m.line(key)?.unitAmount }, { cents -> m.updateLine(key) { it.copy(unitAmount = cents) }; m.changed = true }),
-                    key = "price-$key", form = form, modifier = Modifier.weight(1f),
+                    key = "price-$key", form = form,
                 )
             }
         }
@@ -886,18 +889,17 @@ private fun LineEditor(m: CashInvoiceEditorModel, key: String) {
             if (value.unpriced) {
                 Text(L("Needs a price"), style = Theme.text(12, FontWeight.Bold), color = Theme.destructive)
             }
-            if (value.unit <= 0 || value.courtesy) {
-                val hint = L("Given on purpose for $0: it doesn’t hold the bill for a price.")
-                PMSwitchStyle(
-                    isOn = stateOf({ m.line(key)?.courtesy ?: false }, { on ->
-                        m.updateLine(key) { it.copy(courtesy = on, unitAmount = if (on) 0 else null) }
-                        m.changed = true
-                    }),
-                    modifier = Modifier.semantics { onClick(label = hint, action = null) },
-                ) {
-                    Text(L("Courtesy"), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkStrong)
-                }
-            }
+        }
+        if (value.unit <= 0 || value.courtesy) {
+            FormToggle(
+                L("Courtesy"),
+                detail = L("Given on purpose for $0: it doesn’t hold the bill for a price."),
+                icon = "gift",
+                isOn = stateOf({ m.line(key)?.courtesy ?: false }, { on ->
+                    m.updateLine(key) { it.copy(courtesy = on, unitAmount = if (on) 0 else null) }
+                    m.changed = true
+                }),
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Spacer(Modifier.weight(1f))
@@ -913,7 +915,7 @@ private fun LineEditor(m: CashInvoiceEditorModel, key: String) {
         }
         val catalogId = value.catalogId
         if (value.needsPrescription && catalogId != null) {
-            FormField(label = L("Prescription"), key = "rx-$key", form = form) {
+            FormField(label = L("Prescription"), key = "rx-$key", form = form, icon = "file-text", below = true) {
                 CashPrescriptionPicker(
                     petId = m.petId, catalogItemId = catalogId,
                     selection = stateOf({ m.line(key)?.prescriptionItemId }, { id ->
@@ -925,11 +927,11 @@ private fun LineEditor(m: CashInvoiceEditorModel, key: String) {
                 )
             }
         }
-        PlainTextField(
-            stateOf({ m.line(key)?.description ?: "" }, { text -> m.updateLine(key) { it.copy(description = text) }; m.changed = true }),
-            L("A note on this line (optional)"),
-            Modifier.fillMaxWidth().fieldChrome(),
-            style = Theme.text(14).copy(color = Theme.inkStrong),
+        PMTextField(
+            L("Description"),
+            text = stateOf({ m.line(key)?.description ?: "" }, { text -> m.updateLine(key) { it.copy(description = text) }; m.changed = true }),
+            prompt = L("A note on this line (optional)"),
+            icon = "align-left",
         )
     }
 }

@@ -5,8 +5,6 @@ package com.pawmiaw.business
 object GlyphNames {
     /** SF Symbol (without ".fill") → Lucide. */
     val sf: Map<String, String> = hashMapOf(
-        "allergens" to "thermometer",
-        "apple.logo" to "apple",
         "alarm" to "alarm-clock",
         "app.badge" to "bell-dot",
         "archivebox" to "archive",
@@ -268,12 +266,15 @@ object GlyphNames {
         "wrench.and.screwdriver" to "wrench",
         "xmark" to "x",
         "xmark.circle" to "circle-x",
+        "allergens" to "thermometer",
+        "apple.logo" to "apple",
     )
 
     /** Older Lucide names → the icon in the catalog. */
     val aliases: Map<String, String> = hashMapOf(
         "alert-circle" to "circle-alert",
         "alert-triangle" to "triangle-alert",
+        "align-left" to "text-align-start",
         "arrow-down-circle" to "circle-arrow-down",
         "arrow-up-circle" to "circle-arrow-up",
         "arrow-up-right-from-circle" to "circle-arrow-out-up-right",
@@ -290,6 +291,7 @@ object GlyphNames {
         "edit-3" to "pen-line",
         "file-edit" to "file-pen",
         "file-plus-2" to "file-plus-corner",
+        "file-question" to "file-question-mark",
         "file-signature" to "file-pen-line",
         "file-warning" to "file-exclamation-point",
         "file-x-2" to "file-x-corner",
@@ -310,6 +312,7 @@ object GlyphNames {
         "more-horizontal" to "ellipsis",
         "panels-left-right" to "columns-3",
         "panels-top-bottom" to "rows-3",
+        "parking-square" to "square-parking",
         "pause-circle" to "circle-pause",
         "pen-box" to "square-pen",
         "pen-square" to "square-pen",
@@ -319,6 +322,7 @@ object GlyphNames {
         "sidebar" to "panel-left",
         "stars" to "sparkles",
         "stop-circle" to "circle-stop",
+        "text" to "text-align-start",
         "unlock" to "lock-open",
         "upload-cloud" to "cloud-upload",
         "user-2" to "user-round",

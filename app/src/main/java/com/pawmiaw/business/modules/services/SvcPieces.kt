@@ -88,27 +88,22 @@ fun SvcHandlingChips(
 /**
  * One choice of a report or a care card (web: the `min-h-8` option buttons):
  * 32 tall, a 2 pt border; chosen = solid PAW Blue, or red for a worry ("Diarrhea", "Bites").
- * `wash`: chosen = a blue border on an aqua wash (a session's "A walk / A class").
  */
 @Composable
 fun SvcChoiceChip(
     title: String,
     isSelected: Boolean,
     danger: Boolean = false,
-    wash: Boolean = false,
-    height: Dp = 32.dp,
     modifier: Modifier = Modifier,
     action: () -> Unit,
 ) {
     val ink = when {
         !isSelected -> Theme.inkSoft
         danger -> Theme.destructive
-        wash -> Theme.inkStrong
         else -> Theme.onBlue
     }
     val fill = when {
         !isSelected || danger -> Color.Transparent
-        wash -> Theme.wash(Theme.aqua, 18.0)
         else -> Theme.blue
     }
     val edge = if (isSelected) (if (danger) Theme.destructive else Theme.blue) else Theme.borderSoft
@@ -116,10 +111,10 @@ fun SvcChoiceChip(
         modifier
             .semantics { selected = isSelected }
             .plainButton(onClick = action)
-            .heightIn(min = height)
+            .heightIn(min = 32.dp)
             .background(fill, CapsuleShape)
             .border(Theme.borderWidth, edge, CapsuleShape)
-            .padding(horizontal = if (wash) 14.dp else 12.dp),
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(title, style = Theme.text(14, FontWeight.Bold), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

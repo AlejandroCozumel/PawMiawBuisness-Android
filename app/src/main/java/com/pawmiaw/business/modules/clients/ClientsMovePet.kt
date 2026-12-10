@@ -105,9 +105,8 @@ fun ClientsMovePetSheet(
     val form = remember { FormState() }
     var preview by remember { mutableStateOf<ClientsClosingPreview?>(null) }
     var previewFailed by remember { mutableStateOf(false) }
-    val query = remember { mutableStateOf("") }
-    val found = remember { Pager<ClientsClient>(fetch = { _, _ -> Page(emptyList(), 0) }) }
-    var chosen by remember { mutableStateOf<ClientsClient?>(null) }
+    val chosenState = remember { mutableStateOf<PickedClient?>(null) }
+    val chosen = chosenState.value
     val note = remember { mutableStateOf("") }
     val typed = remember { mutableStateOf("") }
     var savedSignature by remember { mutableStateOf<SignatureMark?>(null) }
@@ -117,8 +116,6 @@ fun ClientsMovePetSheet(
 
     val blockers = (preview?.pets ?: emptyList()).flatMap { it.blockers ?: emptyList() }
     val ready = preview != null && blockers.isEmpty()
-    /** What the search found, never the client it is already with. */
-    val results = found.items.filter { it.id != target.clientId }
 
     suspend fun loadPreview() {
         try {
@@ -185,7 +182,7 @@ fun ClientsMovePetSheet(
                     if (moved == 1) L("1 reminder went along") else if (moved > 1) LF("%d reminders went along", moved) else null,
                     if ((result.invitationsRevoked ?: 0) > 0) L("invitation revoked") else null,
                 )
-                val headline = LF("%1\$@ is now with %2\$@.", target.name, to.ownerName)
+                val headline = LF("%1\$@ is now with %2\$@.", target.name, to.name)
                 Toast.show(if (parts.isEmpty()) headline else "$headline ${parts.joinToString(" · ")}")
                 announceDataChanged()
                 dismiss()
@@ -209,7 +206,7 @@ fun ClientsMovePetSheet(
         isDirty = chosen != null || note.value.isNotEmpty() || typed.value.isNotEmpty() || signature.value.isDirty,
         form = form,
         primaryTitle = if (ready) {
-            if (saving) L("Moving…") else chosen?.let { LF("Move to %@", it.ownerFirstName.nonEmpty ?: it.ownerName) } ?: L("Move to another client")
+            if (saving) L("Moving…") else chosen?.let { LF("Move to %@", NameText.firstName(it.name).nonEmpty ?: it.name) } ?: L("Move to another client")
         } else null,
         primaryVariant = ButtonVariant.destructive,
         isWorking = saving,
@@ -217,146 +214,48 @@ fun ClientsMovePetSheet(
         onPrimary = if (ready) ({ submit() }) else null,
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.large)),
     ) {
-        FormField(label = L("New client"), key = "client", form = form, required = true) {
-            ClientsMoveClientPicker(
-                chosen = chosen,
-                query = query,
-                found = found,
-                results = results,
-                saving = saving,
-                onChoose = { client -> chosen = client; form.clear("client") },
-                onChange = { chosen = null; problem = null },
-            )
-        }
-        ClientsMoveWhatHappens(target, preview = preview, previewFailed = previewFailed, chosen = chosen)
-        if (blockers.isNotEmpty()) {
-            NoticeCard(tone = NoticeCard.Tone.problem, title = L("It can’t be done yet"), message = blockers.joinToString("\n") { ClientsText.blocker(it, name = target.name) })
+        FormFlow {
+            FormBlock(question = FormQuestion.who, title = L("New client"), required = true) {
+                // The one client search (web `ClientList`): never the client it is already with, nobody new.
+                Disabled(saving) {
+                    ClientPetPicker(
+                        client = chosenState, petIds = remember { mutableStateOf(emptyList()) }, pets = ClientPetPicker.Pets.none,
+                        label = L("Find the client"), key = "client", form = form,
+                        rowState = { if (it.id == target.clientId) ClientRowState.hidden else null }, canAdd = false,
+                        emptyText = L("No client matches. Create the client first, then move the pet."),
+                    )
+                }
+            }
+            FormBlock(question = FormQuestion.what, title = L("What happens")) {
+                ClientsMoveWhatHappens(target, preview = preview, previewFailed = previewFailed, chosen = chosen)
+            }
+            if (blockers.isNotEmpty()) {
+                FormNotice(tone = FormNotice.Tone.danger, title = L("It can’t be done yet"), message = blockers.joinToString("\n") { ClientsText.blocker(it, name = target.name) })
+            }
         }
         if (ready) {
-            PMTextField(L("Note (optional)"), text = note, key = "note", form = form, prompt = L("e.g. Her sister adopted her"), multiline = true)
-            ClientsStamp(signed = true)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FieldLabel(L("Your signature"), required = true)
-                SignatureCapture(modes = SignatureCaptureMode.savedOrDrawn, draft = signature, saved = savedSignature, savedHint = L("Your saved signature goes on this record."), label = null, form = form)
+            StitchedDivider()
+            FormFlow {
+                PMTextField(L("Note (optional)"), text = note, key = "note", form = form, prompt = L("e.g. Her sister adopted her"), multiline = true, icon = "notebook-pen")
+                ClientsStamp(signed = true)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FieldLabel(L("Your signature"), required = true)
+                    SignatureCapture(modes = SignatureCaptureMode.savedOrDrawn, draft = signature, saved = savedSignature, savedHint = L("Your saved signature goes on this record."), label = null, form = form)
+                }
+                PMTextField(LF("Type %@ to confirm", target.name), text = typed, key = "typed", form = form, prompt = target.name, capitalization = KeyboardCapitalization.None, required = true, icon = "pen-line")
+                problem?.let { FormNotice(tone = FormNotice.Tone.danger, message = it) }
             }
-            PMTextField(LF("Type %@ to confirm", target.name), text = typed, key = "typed", form = form, prompt = target.name, capitalization = KeyboardCapitalization.None, required = true)
-            problem?.let { Text(it, style = Theme.text(14, FontWeight.Bold), color = Theme.destructive) }
         }
     }
     LaunchedEffect(Unit) { loadPreview() }
     LaunchedEffect(typed.value) { problem = null }
     LaunchedEffect(note.value) { problem = null }
-    // The client search's one rule: the server searches from two letters, 250 ms after typing, 20 at a time.
-    Debounced(query.value) { value ->
-        val q = ClientSearch.query(value)
-        found.fetch = { offset, limit ->
-            if (q == null) Page(emptyList(), 0)
-            else API.get<Page<ClientsClient>>("/provider-clients", mapOf("limit" to "$limit", "offset" to "$offset", "search" to q))
-        }
-        found.reload()
-    }
-}
-
-private fun clientsMoveClientLine(client: ClientsClient): String =
-    listOfNotNull(client.ownerPhone.nonEmpty, client.allPets.filter { !it.isArchived }.joinToString(", ") { it.petName }.nonEmpty ?: L("No pets yet")).joinToString(" · ")
-
-@Composable
-private fun ClientsMoveClientPicker(
-    chosen: ClientsClient?,
-    query: MutableState<String>,
-    found: Pager<ClientsClient>,
-    results: List<ClientsClient>,
-    saving: Boolean,
-    onChoose: (ClientsClient) -> Unit,
-    onChange: () -> Unit,
-) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    if (chosen != null) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(Theme.wash(Theme.blue, 8.0), shape)
-                .border(Theme.borderWidth, Theme.blue, shape)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(36.dp).background(Theme.surface, CircleShape), contentAlignment = Alignment.Center) {
-                Glyph("user-round", 16.dp, tint = Theme.inkStrong)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(chosen.ownerName, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(clientsMoveClientLine(chosen), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(
-                L("Change"),
-                Modifier.plainButton(enabled = !saving, onClick = onChange).padding(horizontal = 12.dp, vertical = 6.dp),
-                style = Theme.text(14, FontWeight.Bold),
-                color = Theme.blue,
-            )
-        }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val searchLabel = L("Find the client")
-            SearchField(prompt = L("Search by name, phone or pet"), text = query, shape = SearchField.Shape.field, modifier = Modifier.semantics { contentDescription = searchLabel })
-            if (ClientSearch.query(query.value) != null) {
-                if ((found.isLoading || !found.loadedOnce) && results.isEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), color = Theme.inkSoft, strokeWidth = 2.dp)
-                        Text(L("Searching…"), style = Theme.text(14), color = Theme.inkSoft)
-                    }
-                } else if (results.isEmpty()) {
-                    Text(L("No client matches. Create the client first, then move the pet."), style = Theme.text(14), color = Theme.inkSoft)
-                } else {
-                    found.total?.let { total ->
-                        Text(
-                            (if (total == 1) LF("%@ result", "1") else LF("%@ results", total.toString())).uppercase(),
-                            style = Theme.text(12).tracking(1.4),
-                            color = Theme.inkSoft,
-                        )
-                    }
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 320.dp)
-                            .clip(shape)
-                            .border(Theme.borderWidth, Theme.borderSoft, shape)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        results.forEachIndexed { index, client ->
-                            key(client.id) {
-                                if (index > 0) RowDivider()
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .onScrolledIntoView { found.loadMoreIfNeeded(client) }
-                                        .plainButton { onChoose(client) }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(Modifier.size(36.dp).background(Theme.surfaceMuted, CircleShape), contentAlignment = Alignment.Center) {
-                                        Glyph("user-round", 16.dp, tint = Theme.inkStrong)
-                                    }
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(client.ownerName, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(clientsMoveClientLine(client), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-                        PagerFooter(found)
-                    }
-                }
-            }
-        }
-    }
+    LaunchedEffect(chosen?.id) { problem = null }
 }
 
 @Composable
-private fun ClientsMoveWhatHappens(target: ClientsMoveTarget, preview: ClientsClosingPreview?, previewFailed: Boolean, chosen: ClientsClient?) {
+private fun ClientsMoveWhatHappens(target: ClientsMoveTarget, preview: ClientsClosingPreview?, previewFailed: Boolean, chosen: PickedClient?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(L("What happens").uppercase(), style = brandText(11.2, FontWeight.ExtraBold).tracking(1.34), color = Theme.inkSoft)
         if (preview != null) {
             val visits = preview.upcomingVisits ?: emptyList()
             val reminders = preview.openFollowUps ?: 0
@@ -364,7 +263,7 @@ private fun ClientsMoveWhatHappens(target: ClientsMoveTarget, preview: ClientsCl
                 ClientsMoveLine("archive", LF("The record with %@ is archived, with everything written on it.", target.clientName))
                 ClientsMoveLine(
                     "file-clock",
-                    chosen?.let { LF("A new record starts with %@. It shows the earlier history (notes, vaccines, weights, prescriptions) to read, not to change.", it.ownerName) }
+                    chosen?.let { LF("A new record starts with %@. It shows the earlier history (notes, vaccines, weights, prescriptions) to read, not to change.", it.name) }
                         ?: L("A new record starts with the new client. It shows the earlier history (notes, vaccines, weights, prescriptions) to read, not to change."),
                 )
                 ClientsMoveLine(
@@ -405,7 +304,7 @@ private fun ClientsMoveWhatHappens(target: ClientsMoveTarget, preview: ClientsCl
                 )
             }
         } else if (previewFailed) {
-            Text(L("Could not check what is booked. Close and try again."), style = Theme.text(14, FontWeight.Bold), color = Theme.destructive)
+            FormNotice(tone = FormNotice.Tone.danger, message = L("Could not check what is booked. Close and try again."))
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), color = Theme.inkSoft, strokeWidth = 2.dp)

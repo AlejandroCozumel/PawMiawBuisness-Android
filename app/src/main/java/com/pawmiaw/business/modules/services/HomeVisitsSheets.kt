@@ -29,6 +29,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.pawmiaw.business.*
 import com.pawmiaw.business.stays.*
 import kotlinx.coroutines.CancellationException
@@ -114,27 +116,19 @@ fun SvcReassignSheet(item: SvcHomeVisitItem, members: List<SvcMember>, modifier:
     ) {
         ContextPills(client = item.client.name, pets = item.pets.map { it.name })
         if (candidates.isEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
-                    .padding(horizontal = 16.dp, vertical = 24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(L("Nobody else can take this visit."), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkSoft, textAlign = TextAlign.Center)
-            }
+            FormNotice(message = L("Nobody else can take this visit."))
         } else {
-            ChoiceCards(
-                options = candidates.map { Triple(it.id, it.shownName, null as String?) },
-                selection = stateOf({ memberId }) {
-                    memberId = it
+            FormChoices(
+                options = candidates.map { OptionCard(it.id, title = it.shownName, icon = "user-round", hue = Hue.teal) },
+                selection = stateOf<String?>({ memberId.nonEmpty }) {
+                    memberId = it ?: ""
                     clash = null
                     anyway.value = false
                 },
             )
         }
         clash?.let { text ->
-            NoticeCard(tone = NoticeCard.Tone.warning, title = L("Double booking"), message = text)
+            FormNotice(tone = FormNotice.Tone.warn, title = L("Double booking"), message = text)
             ToggleRow(title = L("Book it anyway — I know they overlap"), isOn = anyway)
         }
     }
@@ -222,10 +216,7 @@ fun SvcVisitCheckSheet(item: SvcHomeVisitItem, timeZone: String?, locationOn: Bo
         cancelTitle = L("Close"),
         modifier = modifier,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph("shield-check", 14.dp, tint = Theme.blue)
-            Text(L("Only owners and admins see this."), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
-        }
+        FormNotice(message = L("Only owners and admins see this."), icon = "shield-check")
         val loaded = check
         if (loaded != null) {
             val booked = loaded.bookedMinutes
@@ -244,22 +235,12 @@ fun SvcVisitCheckSheet(item: SvcHomeVisitItem, timeZone: String?, locationOn: Bo
             }
             if (!locationOn && loaded.stamps?.arrive == null && loaded.stamps?.finish == null) {
                 // Nothing was ever saved for this visit and the business records none: said, not two empty boxes.
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, on = 5.dp, off = 4.dp)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Glyph("locate-fixed", 16.dp, tint = Theme.inkSoft, modifier = Modifier.padding(top = 1.dp))
-                    Text(L("This business doesn’t record location on home visits. It is turned on in Settings."), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkSoft)
-                }
+                FormNotice(message = L("This business doesn’t record location on home visits. It is turned on in Settings."), icon = "locate-fixed")
             } else {
                 StampBlock(L("Arrival"), "arrive", loaded.stamps?.arrive)
                 StampBlock(L("Departure"), "finish", loaded.stamps?.finish)
                 if (loaded.address?.hasCoordinates == false) {
-                    Text(L("The address has no map point, so the distance can’t be measured."), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
+                    FormNotice(message = L("The address has no map point, so the distance can’t be measured."))
                 }
             }
         } else if (failed != null) {
@@ -311,18 +292,10 @@ fun SvcVaultSheet(item: SvcHomeVisitItem, reveal: SvcVaultReveal, modifier: Modi
         modifier = modifier,
     ) {
         val fields = SvcVault.fields.filter { reveal.vault[it].nonEmpty != null }
-        Column(Modifier.fillMaxWidth()) {
-            fields.forEachIndexed { index, field ->
-                if (index > 0) RowDivider()
-                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(SvcVault.label(field), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
-                    SelectionContainer {
-                        Text(reveal.vault[field] ?: "", style = Theme.text(17, FontWeight.Bold), color = Theme.inkStrong)
-                    }
-                }
-            }
+        SelectionContainer {
+            FormFacts(fields.map { FormFact(SvcVault.label(it), value = reveal.vault[it]) })
         }
-        Text(L("They stay on screen for 5 minutes at most, then hide again."), style = Theme.text(12), color = Theme.inkSoft)
+        FormNotice(message = L("They stay on screen for 5 minutes at most, then hide again."), icon = "eye")
     }
     LaunchedEffect(Unit) {
         delay(300_000)
@@ -422,9 +395,12 @@ fun SvcMoveDaySheet(
         onPrimary = { submit() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        Text(svcCapitalized(SvcTime.dayLong(date)), style = Theme.text(14, FontWeight.Bold), color = Theme.inkSoft)
-        MenuField(label = L("From"), options = fromOptions, selection = from, key = "from", form = form)
-        MenuField(label = L("To"), options = toOptions, selection = to)
+        FormBlock(question = FormQuestion.staff, title = svcCapitalized(SvcTime.dayLong(date))) {
+            FormGrid {
+                MenuField(label = L("From"), options = fromOptions, selection = from, key = "from", form = form, icon = "user-round-x")
+                MenuField(label = L("To"), options = toOptions, selection = to, icon = "user-round-check")
+            }
+        }
     }
     LaunchedEffect(Unit) { if (initialFrom != null) from.value = initialFrom }
 }
@@ -571,23 +547,20 @@ fun SvcHomeVisitSettingsTab(canManage: Boolean, businessName: String, modifier: 
     @Composable
     fun NumberRow(key: String, before: String, after: String, text: MutableState<String>, range: IntRange) {
         val valid = number(text.value, range) != null
-        FlowLayout(spacing = 8.dp, modifier = Modifier.formScrollTarget(key, form)) {
-            Text(before, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-            Box(Modifier.width(80.dp).fieldChrome(invalid = form.error(key) != null || !valid), contentAlignment = Alignment.Center) {
+        FormField(label = before, key = key, form = form, problem = if (valid) null else LF("From %d to %d", range.first, range.last), suffix = after) {
+            FieldChrome(invalid = form.error(key) != null || !valid) {
                 PlainTextField(
                     stateOf({ text.value }) { value ->
                         text.value = value.filter { it.isDigit() }.take(4)
                         form.clear(key)
                     },
                     "",
-                    Modifier.fillMaxWidth(),
+                    Modifier.weight(1f).semantics { contentDescription = before },
                     keyboard = KeyboardType.Number,
-                    style = Theme.bodyFont.copy(color = Theme.inkStrong, textAlign = TextAlign.Center, fontFeatureSettings = "tnum"),
+                    style = Theme.bodyFont.copy(fontFeatureSettings = "tnum"),
                     enabled = canManage,
                 )
             }
-            Text(after, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-            if (!valid) Text(LF("From %d to %d", range.first, range.last), style = Theme.text(12, FontWeight.Bold), color = Theme.destructive)
         }
     }
 
@@ -597,25 +570,26 @@ fun SvcHomeVisitSettingsTab(canManage: Boolean, businessName: String, modifier: 
             Disabled(!canManage) {
                 ToggleRow(title = L("Tell the family when a home visit starts"), subtitle = L("They get a notice in PawMiaw when you press “I’ve arrived”."), isOn = autoStarted)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(L("Offer “On my way” for"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                FlowLayout(spacing = 6.dp) {
-                    svcHomeCategoryOptions.forEach { (value, title) ->
-                        val on = categories.contains(value)
-                        Disabled(!canManage) {
-                            FilterChip(title = L(title), isSelected = on, tone = Theme.blue, icon = if (on) "check" else null) {
-                                categories = if (on) categories.filter { it != value } else categories + value
-                            }
-                        }
-                    }
+            FormField(label = L("Offer “On my way” for")) {
+                Disabled(!canManage) {
+                    FormChoices(
+                        options = svcHomeCategoryOptions.map { (value, title) -> OptionCard(value, title = L(title), icon = null) },
+                        selection = stateOf<Set<String>>({ categories.toSet() }) { picked -> categories = svcHomeCategoryOptions.map { it.first }.filter { it in picked } },
+                        minimum = 140.dp,
+                    )
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(L("“On my way” message"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                FieldChrome(multiline = true) {
-                    PlainTextField(message, L(svcHomeStandardMessage), Modifier.weight(1f), lines = 3..8, enabled = canManage)
+                Disabled(!canManage) {
+                    PMTextField(
+                        L("“On my way” message"),
+                        text = message,
+                        prompt = L(svcHomeStandardMessage),
+                        hint = L("Use {pet}, {client}, {business} and {minutes}. Text in [brackets] is sent only when you say how long."),
+                        multiline = true,
+                        icon = "message-square-text",
+                    )
                 }
-                Text(L("Use {pet}, {client}, {business} and {minutes}. Text in [brackets] is sent only when you say how long."), style = Theme.text(12), color = Theme.inkSoft)
                 if (canManage) {
                     SvcPlaceholderRow(
                         placeholders = listOf("{pet}", "{client}", "{business}", "{minutes}"),
@@ -631,8 +605,10 @@ fun SvcHomeVisitSettingsTab(canManage: Boolean, businessName: String, modifier: 
     @Composable
     fun LateRule() {
         SettingsRule(icon = "timer-off", tone = Theme.mango, title = L("Late and short visits"), hint = L("When the page flags a visit. Only owners and admins see short visits.")) {
-            NumberRow("late", before = L("A visit is late after"), after = L("minutes"), text = late, range = 5..120)
-            NumberRow("short", before = L("Flag a visit that lasted less than"), after = L("% of its booked time"), text = short, range = 10..90)
+            FormGrid {
+                NumberRow("late", before = L("A visit is late after"), after = L("minutes"), text = late, range = 5..120)
+                NumberRow("short", before = L("Flag a visit that lasted less than"), after = L("% of its booked time"), text = short, range = 10..90)
+            }
         }
     }
 
@@ -763,13 +739,12 @@ private fun SvcLocationDisclosureSheet(kind: String, days: Int, turnOn: suspend 
         onPrimary = { confirm() },
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        Text(
-            LF("When this is on, PawMiaw saves where the phone is at the moment someone presses Arrive and Finish on a home visit — not before, not after, and never in the background. During a walk with routes on, the path is recorded while the page stays open. Only owners and admins see locations; families only ever see the walk drawn as a line, without a map or an address. Locations are deleted after %d days. Tell your team before turning this on.", days),
-            style = Theme.text(15.2),
-            color = Theme.inkStrong,
+        FormNotice(
+            message = LF("When this is on, PawMiaw saves where the phone is at the moment someone presses Arrive and Finish on a home visit — not before, not after, and never in the background. During a walk with routes on, the path is recorded while the page stays open. Only owners and admins see locations; families only ever see the walk drawn as a line, without a map or an address. Locations are deleted after %d days. Tell your team before turning this on.", days),
+            icon = "shield-check",
         )
-        // Web: a checkbox in a bordered row.
-        StaysTickRow(title = L("I’ve told my team"), isOn = told)
+        // Web: a checkbox under the notice.
+        FormChoice(title = L("I’ve told my team"), icon = "users-round", hue = Hue.teal, selected = told.value, multiple = true, onSelect = { told.value = !told.value })
     }
 }
 

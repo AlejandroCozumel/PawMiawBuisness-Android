@@ -5,6 +5,7 @@
  "%d left@one": "%d left",
  "%d on the shelf, none to sell@one": "%d on the shelf, none to sell",
  "%d short — it needs a count@one": "%d short — it needs a count",
+ "1 user · 1 location · 1 GB": "1 user · 1 location · 1 GB",
  "Active@filter": "Active",
  "Active@item": "Active",
  "All@kind": "All",
@@ -22,6 +23,8 @@
  "Draft@status": "Draft",
  "In review@status": "In review",
  "Needs a price@status": "Needs a price",
+ "No charges": "No charges",
+ "Open with no end date. Nothing is charged.": "Open with no end date. Nothing is charged.",
  "Open@link": "Open",
  "Open@register": "Open",
  "Open@verb": "Open",
@@ -37,5 +40,6 @@
  "Refunded@status": "Refunded",
  "Returned@sale": "Returned",
  "Returned@status": "Returned",
- "Unpaid@status": "Unpaid"
+ "Unpaid@status": "Unpaid",
+ "Your free trial ends on %@. Add a card before then to keep your plan; if you don't, nothing is charged and the business moves to the Free plan (one person and one location), or pauses if your team is bigger.": "Your free trial ends on %@. Add a card before then to keep your plan; if you don't, nothing is charged and the business moves to the Free plan (one person and one location), or pauses if your team is bigger."
 }

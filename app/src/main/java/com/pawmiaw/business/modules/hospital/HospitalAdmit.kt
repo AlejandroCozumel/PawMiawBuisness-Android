@@ -10,8 +10,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
-import com.pawmiaw.business.stays.StaysPlainField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -294,62 +294,75 @@ fun HospAdmitSheet(modifier: Modifier = Modifier, onCreated: (HospOpened) -> Uni
                 )
             }
             HospAdmitStep.why -> {
-                // The web's "Why *" part: the reason under the title (no label of its own), then the
-                // emergency switch with its triage.
-                ModalSection(title = L("Why"), required = true) {
-                    StaysPlainField(
-                        prompt = L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"),
-                        text = reason, key = "reason", form = form, multiline = true,
-                        modifier = Modifier.hospLabel(L("Why")),
-                    )
-                    ToggleRow(title = L("Emergency"), subtitle = L("A critical emergency is never held back by the deposit."), isOn = emergency)
-                    if (emergency.value) {
-                        FormField(label = L("Triage")) {
-                            PillPicker(options = HospWords.priorities.map { it to HospWords.triage(it) }, choice = priority)
+                val triageName = L("Triage")
+                FormFlow {
+                    // The web's "Why *" part: the reason, then the emergency switch with its triage.
+                    FormBlock(question = FormQuestion.health, title = L("Why"), required = true) {
+                        PMTextField(
+                            L("Why"), text = reason, key = "reason", form = form, prompt = L("e.g. Gastroenteritis, dehydrated — IV fluids and monitoring"),
+                            multiline = true, icon = "stethoscope",
+                        )
+                        ToggleRow(title = L("Emergency"), subtitle = L("A critical emergency is never held back by the deposit."), isOn = emergency, icon = "siren", hue = Hue.peach)
+                        if (emergency.value) {
+                            FormChoices(
+                                options = HospWords.priorities.map { OptionCard(it, title = HospWords.triage(it), icon = null, accent = HospTone.triage(it)) },
+                                selection = priority,
+                                minimum = 140.dp,
+                                modifier = Modifier.hospLabel(triageName),
+                            )
                         }
                     }
-                }
-                ModalSection(title = L("Where and who")) {
-                    if (wards.isEmpty()) {
-                        NoticeCard(
-                            tone = NoticeCard.Tone.info, title = L("No wards set up yet"),
-                            message = L("Admit them without a place and place them from the ward later. Write the cage or bed below if you know it."),
-                        )
-                    } else {
-                        MenuField(
-                            label = L("Ward or cage"),
-                            options = listOf("" to L("Not placed yet")) + wards.map { ward ->
-                                ward.id to LF("%@ · %d of %d", ward.name ?: "", occupied[ward.id] ?: 0, ward.capacity ?: 0)
-                            },
-                            selection = roomId,
-                        )
-                        if (room != null && (occupied[room.id] ?: 0) >= (room.capacity ?: 0)) {
-                            Text(LF("%@ is full.", room.name ?: ""), style = Theme.text(12, FontWeight.Bold), color = Theme.mango)
+                    FormBlock(question = FormQuestion.where, title = L("Where and who")) {
+                        if (wards.isEmpty()) {
+                            FormNotice(
+                                title = L("No wards set up yet"),
+                                message = L("Admit them without a place and place them from the ward later. Write the cage or bed below if you know it."),
+                                icon = "bed-double",
+                            )
+                        }
+                        // "Ward 2 is full." under the ward's field.
+                        val roomFullHint = if (room != null && (occupied[room.id] ?: 0) >= (room.capacity ?: 0)) LF("%@ is full.", room.name ?: "") else null
+                        FormGrid {
+                            if (wards.isNotEmpty()) {
+                                MenuField(
+                                    label = L("Ward or cage"),
+                                    options = listOf("" to L("Not placed yet")) + wards.map { ward ->
+                                        ward.id to LF("%@ · %d of %d", ward.name ?: "", occupied[ward.id] ?: 0, ward.capacity ?: 0)
+                                    },
+                                    selection = roomId, icon = "door-open", hint = roomFullHint,
+                                )
+                            }
+                            PMTextField(L("Cage or bed"), text = cageLabel, prompt = L("e.g. C3"), icon = "bed-double")
+                            MenuField(label = L("Attending vet"), options = attendingOptions, selection = attendingId, icon = "user-round")
                         }
                     }
-                    PMTextField(L("Cage or bed"), text = cageLabel, prompt = L("e.g. C3"))
-                    MenuField(label = L("Attending vet"), options = attendingOptions, selection = attendingId)
                 }
             }
             HospAdmitStep.money -> {
-                ModalSection(
-                    title = L("Estimate and deposit"),
-                    subtitle = L("The family signs the estimate before the patient is admitted; the deposit stays as credit and is spent on the bill."),
-                ) {
-                    MoneyField(label = L("Estimate"), cents = estimate, key = "estimate", form = form, optional = true)
-                    MoneyField(label = L("Deposit"), cents = deposit, key = "deposit", form = form, optional = true)
-                    if (hasEstimate) {
-                        HospHint(text = LF("The family signs an estimate of %@.", Money.format(estimate.value, workspace.currency)))
-                        PillPicker(
-                            options = (if (clientOnApp) listOf("family" to L("Send it to the family’s app")) else emptyList()) + listOf("here" to L("Sign here, on this device")),
-                            choice = stateOf<String?>({ if (signHere) "here" else "family" }, { signHere = it == "here" }),
-                        )
-                    } else {
-                        HospHint(text = L("No estimate: nothing to sign."))
+                FormFlow {
+                    FormBlock(
+                        question = FormQuestion.price,
+                        title = L("Estimate and deposit"),
+                        hint = L("The family signs the estimate before the patient is admitted; the deposit stays as credit and is spent on the bill."),
+                    ) {
+                        FormGrid {
+                            MoneyField(label = L("Estimate"), cents = estimate, key = "estimate", form = form, optional = true)
+                            MoneyField(label = L("Deposit"), cents = deposit, key = "deposit", form = form, optional = true)
+                        }
+                        if (hasEstimate) {
+                            HospHint(text = LF("The family signs an estimate of %@.", Money.format(estimate.value, workspace.currency)))
+                            FormChoices(
+                                options = (if (clientOnApp) listOf(OptionCard("family", title = L("Send it to the family’s app"), icon = "send", hue = Hue.sky)) else emptyList()) +
+                                    listOf(OptionCard("here", title = L("Sign here, on this device"), icon = "pen-line", hue = Hue.sky)),
+                                selection = stateOf<String?>({ if (signHere) "here" else "family" }, { signHere = it == "here" }),
+                            )
+                        } else {
+                            HospHint(text = L("No estimate: nothing to sign."))
+                        }
                     }
+                    ToggleRow(title = L("Admit now"), subtitle = admitNowHint, isOn = admitNow, icon = "bed-double")
+                    PMTextField(L("Internal note"), text = internalNote, prompt = L("Only the team sees it."), multiline = true, icon = "notebook-pen")
                 }
-                ToggleRow(title = L("Admit now"), subtitle = admitNowHint, isOn = admitNow)
-                PMTextField(L("Internal note"), text = internalNote, prompt = L("Only the team sees it."), multiline = true)
             }
         }
     }

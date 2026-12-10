@@ -397,6 +397,8 @@ private fun StaysHomeVisitSheetBody(
         ModalSection(
             title = L("Checklist"),
             subtitle = if (status == "planned" || status == "missed") L("Tick it once you arrive.") else (if (all.isEmpty()) null else LF("%d of %d done", done, all.size)),
+            systemImage = "list-checks",
+            question = FormQuestion.what,
         ) {
             if (list == null) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -490,7 +492,7 @@ private fun StaysHomeVisitSheetBody(
             extras?.houseRules.nonEmpty?.let { StaysNoteBlock(label = L("House rules"), text = it, tint = Theme.mango) }
             val reports = extras?.reports ?: emptyList()
             if (reports.isNotEmpty()) {
-                ModalSection(title = L("Report cards from this visit")) {
+                ModalSection(title = L("Report cards from this visit"), systemImage = "message-square-heart", question = FormQuestion.notes) {
                     for (report in reports) {
                         key(report.id) {
                             val shape = RoundedCornerShape(Theme.boxRadius)
@@ -671,32 +673,34 @@ fun StaysVisitMoveSheet(
         onPrimary = { submit() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        // Web ReasonFrame: the sentence, what it needs, then the words with no label of their own.
-        when (move) {
-            "no-access" -> {
-                Text(L("The family and the owners are told at once, as an incident."), style = Theme.text(14), color = Theme.inkStrong)
-                Column(Modifier.formScrollTarget("reason", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceCards(options = reasons, selection = stateOf({ reason }, { value -> reason = value; form.clear("reason") }))
-                    form.error("reason")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+        // Web ReasonFrame: the sentence, what it needs, then the words.
+        FormFlow {
+            when (move) {
+                "no-access" -> {
+                    FormNotice(message = L("The family and the owners are told at once, as an incident."))
+                    Column(Modifier.formScrollTarget("reason", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceCards(options = reasons, selection = stateOf({ reason }, { value -> reason = value; form.clear("reason") }))
+                        form.error("reason")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+                    }
+                    PMTextField(L("Anything else (optional)"), text = note, key = "note", form = form, multiline = true, icon = "notebook-pen")
                 }
-                StaysPlainField(prompt = L("Anything else (optional)"), text = note, key = "note", form = form, multiline = true)
-            }
-            "cancel" -> {
-                Text(L("It won’t be charged. Its checklist moves to another visit that day."), style = Theme.text(14), color = Theme.inkStrong)
-                StaysPlainField(prompt = L("Reason (optional)"), text = note, key = "note", form = form, multiline = true)
-            }
-            "missed" -> {
-                Text(L("Nobody went. It isn’t charged, and only someone who manages stays can reopen it."), style = Theme.text(14), color = Theme.inkStrong)
-                StaysPlainField(prompt = L("What happened (optional)"), text = note, key = "note", form = form, multiline = true)
-            }
-            else -> {
-                Text(L("The visit is done. A line on how it went stays with the visit."), style = Theme.text(14), color = Theme.inkStrong)
-                if (undone.isNotEmpty()) {
-                    NoticeCard(tone = NoticeCard.Tone.warning, title = LF("Not done yet: %@", undone.joinToString(", ")))
-                } else if (checklist != null && checklist.first < checklist.second) {
-                    NoticeCard(tone = NoticeCard.Tone.warning, title = LF("Checklist · %d of %d", checklist.first, checklist.second))
+                "cancel" -> {
+                    FormNotice(message = L("It won’t be charged. Its checklist moves to another visit that day."))
+                    PMTextField(L("Reason (optional)"), text = note, key = "note", form = form, multiline = true, icon = "notebook-pen")
                 }
-                StaysPlainField(prompt = L("How it went (optional)"), text = note, key = "note", form = form, multiline = true)
+                "missed" -> {
+                    FormNotice(message = L("Nobody went. It isn’t charged, and only someone who manages stays can reopen it."))
+                    PMTextField(L("What happened (optional)"), text = note, key = "note", form = form, multiline = true, icon = "notebook-pen")
+                }
+                else -> {
+                    FormNotice(message = L("The visit is done. A line on how it went stays with the visit."))
+                    if (undone.isNotEmpty()) {
+                        FormNotice(tone = FormNotice.Tone.warn, message = LF("Not done yet: %@", undone.joinToString(", ")))
+                    } else if (checklist != null && checklist.first < checklist.second) {
+                        FormNotice(tone = FormNotice.Tone.warn, message = LF("Checklist · %d of %d", checklist.first, checklist.second))
+                    }
+                    PMTextField(L("How it went (optional)"), text = note, key = "note", form = form, multiline = true, icon = "notebook-pen")
+                }
             }
         }
     }
@@ -801,24 +805,30 @@ private fun StaysVisitChangeSheet(stay: StaysStay, visit: StaysHomeVisit, zone: 
         primaryIcon = "check",
         onPrimary = { submit() },
     ) {
-        DayField(label = L("Day"), day = stateOf({ date }, { date = it; reset() }), key = "date", form = form)
-        TimeField(label = L("Time"), value = stateOf({ startTime }, { startTime = it; reset() }), from = "05:00", to = "23:45")
-        if (!overnight) {
-            MenuField(
-                label = L("Length"),
-                options = (listOf(15, 20, 30, 45, 60, 90, 120, 180, 240) + minutes).toSortedSet().map { it to StaysHomePlanForm.minutesText(it) },
-                selection = stateOf({ minutes }, { minutes = it; reset() }),
-            )
+        FormFlow {
+            FormGrid {
+                DayField(label = L("Day"), day = stateOf({ date }, { date = it; reset() }), key = "date", form = form, icon = "calendar-days")
+                TimeField(label = L("Time"), value = stateOf({ startTime }, { startTime = it; reset() }), from = "05:00", to = "23:45", icon = "clock-3")
+                if (!overnight) {
+                    MenuField(
+                        label = L("Length"),
+                        options = (listOf(15, 20, 30, 45, 60, 90, 120, 180, 240) + minutes).toSortedSet().map { it to StaysHomePlanForm.minutesText(it) },
+                        selection = stateOf({ minutes }, { minutes = it; reset() }),
+                        icon = "hourglass",
+                    )
+                }
+                MenuField(
+                    label = L("Sitter"),
+                    options = listOf("" to L("Nobody yet")) + members.filter { it.canCare || it.id == visit.sitter?.memberId }.map { it.id to it.label },
+                    selection = stateOf({ memberId }, { memberId = it; reset() }),
+                    icon = "user-round",
+                )
+            }
+            if (reassigned) {
+                PMTextField(L("Why (the family reads it)"), text = reason, prompt = L("e.g. Laura is sick"), icon = "notebook-pen")
+            }
+            if (conflict) StaysHomeTeam.conflictNotice(confirmed = overlapOk)
         }
-        MenuField(
-            label = L("Sitter"),
-            options = listOf("" to L("Nobody yet")) + members.filter { it.canCare || it.id == visit.sitter?.memberId }.map { it.id to it.label },
-            selection = stateOf({ memberId }, { memberId = it; reset() }),
-        )
-        if (reassigned) {
-            PMTextField(L("Why (the family reads it)"), text = reason, prompt = L("e.g. Laura is sick"))
-        }
-        if (conflict) StaysHomeTeam.conflictNotice(confirmed = overlapOk)
     }
 
     LaunchedEffect(Unit) {

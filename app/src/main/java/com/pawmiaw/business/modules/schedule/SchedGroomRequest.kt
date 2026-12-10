@@ -162,50 +162,48 @@ fun SchedGroomRequestFields(
         value.value = value.value.change()
     }
 
-    fun toggled(list: List<String>, item: String): List<String> = if (list.contains(item)) list.filter { it != item } else list + item
-
-    suspend fun upload(picked: android.net.Uri) {
+    /** One at a time, in the order chosen: each lands in the request as it is then. */
+    suspend fun upload(datas: List<ByteArray>) {
         uploading = true
         try {
-            val jpeg = ImageUpload.load(picked) ?: return
-            val result: SchedGroomUploaded = ImageUpload.upload(jpeg, to = "/provider-groom-requests/photo")
-            // A photo lands after the upload: added to the request as it is now.
-            if (value.value.photoUrls.size < SchedGroomWords.photoLimit) update { copy(photoUrls = photoUrls + result.url) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            Toast.error(L("The photo did not upload. Try again."))
+            for (jpeg in datas) {
+                try {
+                    val result: SchedGroomUploaded = ImageUpload.upload(jpeg, to = "/provider-groom-requests/photo")
+                    if (value.value.photoUrls.size < SchedGroomWords.photoLimit) update { copy(photoUrls = photoUrls + result.url) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Toast.error(L("The photo did not upload. Try again."))
+                }
+            }
         } finally {
             uploading = false
         }
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { upload(uri) }
-    }
-
+    /** Any of the options as checkbox cards, kept in the options' order. */
     @Composable
-    fun Pills(options: List<String>, selected: List<String>, label: (String) -> String, toggle: (String) -> Unit) {
+    fun Choices(options: List<String>, selected: List<String>, label: (String) -> String, set: (List<String>) -> Unit) {
         Disabled(disabled) {
-            FlowLayout(spacing = 6.dp) {
-                options.forEach { option ->
-                    FilterChip(title = label(option), isSelected = selected.contains(option)) { toggle(option) }
-                }
-            }
+            FormChoices(
+                options = options.map { OptionCard(it, title = label(it), icon = null, hue = Hue.lavender) },
+                selection = stateOf<Set<String>>({ selected.toSet() }) { chosen -> set(options.filter { chosen.contains(it) }) },
+                minimum = 132.dp,
+            )
         }
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FormField(label = L("What should the groomer do?")) {
             // The web's mode cards: each with its icon; "same" can't be chosen before a first groom.
             Disabled(disabled) {
-                OptionCards(
+                FormChoices(
                     options = listOf(
                         OptionCard(
-                            true, title = L("Same as last time"), description = if (hasLast) lastHint else null, icon = "history", accent = Theme.aqua,
-                            unavailableReason = if (hasLast) null else L("No earlier groom yet — choose what they should do."),
+                            true, title = L("Same as last time"), description = if (hasLast) lastHint else null, icon = "history",
+                            unavailableReason = if (hasLast) null else L("No earlier groom yet — choose what they should do."), hue = Hue.lavender,
                         ),
-                        OptionCard(false, title = L("Something different"), description = L("Choose the services, the cut and the length."), icon = "pen-line", accent = Theme.aqua),
+                        OptionCard(false, title = L("Something different"), description = L("Choose the services, the cut and the length."), icon = "pen-line", hue = Hue.lavender),
                     ),
                     selection = stateOf<Boolean>({ value.value.sameAsLastTime && hasLast }) { same ->
                         if (same != value.value.sameAsLastTime) {
@@ -220,113 +218,76 @@ fun SchedGroomRequestFields(
             }
         }
         if (value.value.sameAsLastTime && hasLast && lastTime != null) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Theme.wash(Theme.aqua, 14.0), RoundedCornerShape(Theme.boxRadius))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(lastHint, style = Theme.captionFont, color = Theme.inkSoft)
-                Text(SchedGroomWords.lastTimeLine(lastTime).nonEmpty ?: L("Their usual cut"), style = Theme.bodyFont, color = Theme.inkStrong)
-            }
+            FormNotice(title = lastHint, message = SchedGroomWords.lastTimeLine(lastTime).nonEmpty ?: L("Their usual cut"), icon = "history")
         } else {
-            FormField(label = L("Services")) {
-                Pills(SvcReportText.groomServices, value.value.services, { SchedGroomWords.service(it) }) { item -> update { copy(services = toggled(services, item)) } }
+            FormField(label = L("Services"), icon = "scissors", below = true) {
+                Choices(SvcReportText.groomServices, value.value.services, { SchedGroomWords.service(it) }) { list -> update { copy(services = list) } }
             }
-            FormField(label = L("Style")) {
-                Pills(SvcReportText.styles, value.value.style?.let { listOf(it) } ?: emptyList(), { SchedGroomWords.style(it) }) { item ->
-                    update { copy(style = if (style == item) null else item) }
-                }
+            FormField(label = L("Style"), icon = "sparkles", below = true) {
+                // One style or none: a second tap on the chosen one clears it.
                 Disabled(disabled) {
-                    FieldChrome {
-                        PlainTextField(
-                            stateOf({ value.value.styleText }) { text -> update { copy(styleText = text) } },
-                            L("e.g. round ears, leave the tail long"),
-                            Modifier.weight(1f),
-                        )
-                    }
+                    FormChoices(
+                        options = SvcReportText.styles.map { OptionCard(it, title = SchedGroomWords.style(it), icon = null, hue = Hue.lavender) },
+                        selection = stateOf<String?>({ value.value.style }) { picked -> update { copy(style = picked) } },
+                        allowsClear = true,
+                        minimum = 132.dp,
+                    )
                 }
             }
             Disabled(disabled) {
                 PMTextField(
+                    L("Style details"), text = stateOf({ value.value.styleText }) { text -> update { copy(styleText = text) } },
+                    prompt = L("e.g. round ears, leave the tail long"), optional = true, icon = "sparkles",
+                )
+            }
+            Disabled(disabled) {
+                PMTextField(
                     L("Length"), text = stateOf({ value.value.length }) { text -> update { copy(length = text) } },
-                    prompt = L("Blade number or cm, e.g. #7 or 2 cm"), optional = true,
+                    prompt = L("Blade number or cm, e.g. #7 or 2 cm"), optional = true, icon = "ruler",
                 )
             }
         }
-        FormField(label = L("Areas")) {
-            Pills(SchedGroomWords.areas, value.value.areas, { SchedGroomWords.area(it) }) { item -> update { copy(areas = toggled(areas, item)) } }
+        FormField(label = L("Areas"), icon = "paw-print", below = true) {
+            Choices(SchedGroomWords.areas, value.value.areas, { SchedGroomWords.area(it) }) { list -> update { copy(areas = list) } }
         }
-        FormField(label = L("Reference photo")) {
-            FlowLayout(spacing = 8.dp) {
-                value.value.photoUrls.forEach { url ->
-                    Box(Modifier.size(76.dp)) {
-                        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(Theme.chipRadius)).background(Theme.surfaceMuted)) {
-                            APIConfig.assetURL(url)?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                        }
-                        if (!disabled) {
-                            IconCircleButton(
-                                systemImage = "x", label = L("Remove photo"), tint = Theme.destructive,
-                                modifier = Modifier.align(Alignment.TopEnd).scale(0.8f),
-                            ) { update { copy(photoUrls = photoUrls.filter { it != url }) } }
-                        }
-                    }
-                }
-                if (!disabled && value.value.photoUrls.size < SchedGroomWords.photoLimit) {
-                    val shape = RoundedCornerShape(Theme.chipRadius)
-                    Column(
-                        Modifier
-                            .size(76.dp)
-                            .background(Theme.surfaceMuted, shape)
-                            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.chipRadius, on = 5.dp, off = 4.dp)
-                            .plainButton(enabled = !uploading) {
-                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-                    ) {
-                        if (uploading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Theme.inkSoft)
-                        } else {
-                            Glyph("camera", 20.dp, tint = Theme.inkSoft)
-                        }
-                        Text(L("Add a photo"), style = Theme.text(11, FontWeight.Bold), color = Theme.inkSoft)
-                    }
-                }
-            }
+        FormField(label = L("Reference photo"), icon = "camera", below = true) {
+            FormPhotos(
+                label = L("Reference photo"),
+                items = value.value.photoUrls.map { FormPhotoItem(id = it, url = it) },
+                max = SchedGroomWords.photoLimit,
+                adding = uploading,
+                disabled = disabled,
+                onAdd = { datas -> scope.launch { upload(datas) } },
+                onRemove = { url -> update { copy(photoUrls = photoUrls.filter { it != url }) } },
+            )
         }
         Disabled(disabled) {
             PMTextField(
                 L("Note"), text = stateOf({ value.value.note }) { text -> update { copy(note = text) } },
-                prompt = L("Anything else the groomer should know"), optional = true, multiline = true,
+                prompt = L("Anything else the groomer should know"), optional = true, multiline = true, icon = "notebook-pen",
             )
         }
         // The extras the owner authorizes, and when they come back for the pet.
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph("banknote", 16.dp, tint = Theme.inkStrong)
-                    Text(L("Extras the owner authorizes"), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
+                    Glyph("hand-coins", 16.dp, tint = Theme.blue)
+                    Text(L("Extras the owner authorizes"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
                 }
                 Text(L("The groomer can add these without calling, up to this amount."), style = Theme.captionFont, color = Theme.inkSoft)
-                Disabled(disabled) {
-                    MoneyField(label = L("Up to"), cents = stateOf({ value.value.extrasUpToCents }) { cents -> update { copy(extrasUpToCents = cents) } }, optional = true)
-                }
-                Pills(SchedGroomWords.extras, value.value.extras, { SchedGroomWords.service(it) }) { item -> update { copy(extras = toggled(extras, item)) } }
             }
             Disabled(disabled) {
-                MenuField(
+                MoneyField(
+                    label = L("Up to"), cents = stateOf({ value.value.extrasUpToCents }) { cents -> update { copy(extrasUpToCents = cents) } },
+                    optional = true, currency = currency, icon = "hand-coins",
+                )
+            }
+            Choices(SchedGroomWords.extras, value.value.extras, { SchedGroomWords.service(it) }) { list -> update { copy(extras = list) } }
+            Disabled(disabled) {
+                TimeField(
                     label = L("Pickup time"),
-                    options = listOf<Pair<Int?, String>>(null to L("No pickup time")) + (7 * 60..21 * 60 step 15).map { Pair<Int?, String>(it, SchedDay.timeLabel(it)) },
-                    selection = stateOf({ value.value.pickupMinute }) { minute -> update { copy(pickupMinute = minute) } },
-                    optional = true,
+                    value = stateOf({ value.value.pickupTime ?: "" }) { time -> update { copy(pickupMinute = TimeField.minutes(time)) } },
+                    from = "07:00", to = "21:00", allowsEmpty = true, emptyTitle = L("No pickup time"), optional = true, icon = "clock-3",
                 )
             }
         }
@@ -403,10 +364,12 @@ fun SchedBookingGroomRequests(
     familyOnApp: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    ModalSection(
+    FormBlock(
+        question = FormQuestion.what,
         title = L("What the owner asked for"),
-        subtitle = if (familyOnApp) L("The groomer sees it on the visit; the family sees it in their app and can change it until the pet arrives.")
+        hint = if (familyOnApp) L("The groomer sees it on the visit; the family sees it in their app and can change it until the pet arrives.")
             else L("The groomer sees it on the visit. The family isn’t on PawMiaw: confirm it with them when the pet arrives."),
+        systemImage = "scissors",
         modifier = modifier,
     ) {
         pets.forEach { (id, name) ->
@@ -576,6 +539,10 @@ fun SchedGroomRequestSheet(
         onPrimary = { save() },
         modifier = modifier,
     ) {
-        SchedGroomRequestFields(value = draft, lastTime = view.lastTime, currency = view.extras?.currency)
+        FormFlow {
+            FormBlock(question = FormQuestion.what, title = L("What the owner asked for"), systemImage = "scissors") {
+                SchedGroomRequestFields(value = draft, lastTime = view.lastTime, currency = view.extras?.currency)
+            }
+        }
     }
 }

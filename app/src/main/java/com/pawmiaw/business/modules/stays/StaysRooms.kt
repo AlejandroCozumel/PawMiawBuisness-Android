@@ -478,38 +478,54 @@ private fun StaysRoomSheet(
         primaryIcon = "save",
         onPrimary = { save() },
     ) {
-        PMTextField(L("Name"), text = name, key = "name", form = form, prompt = L("e.g. Suite 1, Kennel A"))
-        MenuField(label = L("Type"), options = StaysWords.unitKinds.map { it to StaysWords.unitKind(it) }, selection = kind)
-        MenuField(label = L("For"), options = StaysWords.speciesKeys.map { it to StaysWords.species(it) }, selection = species)
-        PMTextField(
-            if (kind.value == "playroom") L("Pets at a time") else L("Pets per night"),
-            text = stateOf({ capacity.value }, { value -> capacity.value = value.filter { it.isDigit() } }),
-            keyboard = KeyboardType.Number,
-        )
-        if (kind.value == "playroom") {
-            Text(L("A playroom is for daycare: it doesn’t take nights."), style = Theme.text(14), color = Theme.inkSoft)
-        } else {
-            MoneyField(label = LF("Per pet per night (%@)", currency), cents = nightly)
-        }
-        MoneyField(label = LF("Per pet per daycare day (%@)", currency), cents = daily)
-        Text(
-            L("Leave a rate empty if this room doesn’t offer it: a stay here asks for its price (or a courtesy) when it’s charged."),
-            style = Theme.text(12), color = Theme.inkSoft,
-        )
-        PMTextField(L("Notes"), text = notes, prompt = L("e.g. Heated floor, garden view, for dogs under 15 kg"), multiline = true)
-        PhotoField(
-            label = L("Photo"), hint = L("The room as a family would see it: the bed, the space, the view. Optional."),
-            currentURL = unit?.photoUrl, draft = draft, optional = false, removedNote = L("The photo is removed when you save."),
-        )
-        if (hasPhoto && bare.isNotEmpty()) {
-            ToggleRow(
-                title = if (bare.size == 1) L("Also use it for the other room of this type") else LF("Also use it for the %d other rooms of this type", bare.size),
-                subtitle = L("Only the ones without a photo: rooms that have their own keep it."),
-                isOn = shareWithKind,
-            )
-        }
-        if (unit != null) {
-            ToggleRow(title = L("In use"), subtitle = L("Archived rooms leave the board and cannot be booked. Past stays keep them."), isOn = active)
+        FormFlow {
+            FormBlock(question = FormQuestion.where, title = L("Room"), systemImage = "bed-double") {
+                PMTextField(L("Name"), text = name, key = "name", form = form, prompt = L("e.g. Suite 1, Kennel A"), icon = "bed-double")
+                FormGrid {
+                    MenuField(label = L("Type"), options = StaysWords.unitKinds.map { it to StaysWords.unitKind(it) }, selection = kind, icon = "blocks")
+                    MenuField(label = L("For"), options = StaysWords.speciesKeys.map { it to StaysWords.species(it) }, selection = species, icon = "paw-print")
+                    PMTextField(
+                        if (kind.value == "playroom") L("Pets at a time") else L("Pets per night"),
+                        text = stateOf({ capacity.value }, { value -> capacity.value = value.filter { it.isDigit() } }),
+                        keyboard = KeyboardType.Number,
+                        icon = "users-round",
+                    )
+                }
+            }
+            FormBlock(question = FormQuestion.price, title = L("Price")) {
+                if (kind.value == "playroom") {
+                    FormNotice(message = L("A playroom is for daycare: it doesn’t take nights."))
+                }
+                FormGrid {
+                    if (kind.value != "playroom") {
+                        MoneyField(label = LF("Per pet per night (%@)", currency), cents = nightly)
+                    }
+                    MoneyField(label = LF("Per pet per daycare day (%@)", currency), cents = daily)
+                }
+                Text(
+                    L("Leave a rate empty if this room doesn’t offer it: a stay here asks for its price (or a courtesy) when it’s charged."),
+                    style = Theme.text(12), color = Theme.inkSoft,
+                )
+            }
+            FormBlock(question = FormQuestion.notes, title = L("Notes")) {
+                PMTextField(L("Notes"), text = notes, prompt = L("e.g. Heated floor, garden view, for dogs under 15 kg"), multiline = true, icon = "notebook-pen")
+            }
+            FormBlock(question = FormQuestion.settings, title = L("Photo"), systemImage = "camera") {
+                PhotoField(
+                    label = L("Photo"), hint = L("The room as a family would see it: the bed, the space, the view. Optional."),
+                    currentURL = unit?.photoUrl, draft = draft, optional = false, removedNote = L("The photo is removed when you save."),
+                )
+                if (hasPhoto && bare.isNotEmpty()) {
+                    ToggleRow(
+                        title = if (bare.size == 1) L("Also use it for the other room of this type") else LF("Also use it for the %d other rooms of this type", bare.size),
+                        subtitle = L("Only the ones without a photo: rooms that have their own keep it."),
+                        isOn = shareWithKind,
+                    )
+                }
+                if (unit != null) {
+                    ToggleRow(title = L("In use"), subtitle = L("Archived rooms leave the board and cannot be booked. Past stays keep them."), isOn = active)
+                }
+            }
         }
     }
 

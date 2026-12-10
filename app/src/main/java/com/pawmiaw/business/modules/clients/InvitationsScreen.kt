@@ -756,15 +756,7 @@ private fun InvitationDelivery(invitation: ClientsInvitation) {
 @Composable
 private fun ClientsInvitationSummary(invitation: ClientsInvitation) {
     val status = ClientsInvitationWords.effectiveStatus(invitation)
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Theme.surface, shape)
-            .border(Theme.borderWidth, Theme.borderSoft, shape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(ClientsInvitationWords.name(invitation), style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -772,27 +764,16 @@ private fun ClientsInvitationSummary(invitation: ClientsInvitation) {
             }
             ClientsInvitationStatusTag(status = status)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ClientsTermRow(label = L("Pets"), value = (invitation.pets ?: emptyList()).mapNotNull { it.petName }.joinToString(", ").nonEmpty ?: "—")
+        FormFacts(listOf(
+            FormFact(L("Pets"), value = (invitation.pets ?: emptyList()).mapNotNull { it.petName }.joinToString(", ").nonEmpty ?: "—", icon = "paw-print"),
             // "Sent" only when an email went out; a link shared by hand was created.
-            ClientsTermRow(
-                label = if (ClientsInvitationWords.wasEmailed(invitation)) L("Sent@invitation") else L("Created@invitation"),
+            FormFact(
+                if (ClientsInvitationWords.wasEmailed(invitation)) L("Sent@invitation") else L("Created@invitation"),
                 value = ClientsText.dayTime(invitation.createdAt) + (invitation.createdBy?.name.nonEmpty?.let { " · $it" } ?: ""),
-            )
-            if (status == "pending") ClientsTermRow(label = L("Expires@invitation"), value = ClientsText.dayTime(invitation.expiresAt))
-        }
-    }
-}
-
-/** A term and its value in a sheet's box (web `<dl>`): 14 grey label in a fixed column, the value 14 semibold. */
-@Composable
-private fun ClientsTermRow(label: String, value: String, width: Dp = 80.dp, icon: String? = null) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, style = Theme.text(14), color = Theme.inkSoft, modifier = Modifier.width(width).alignByBaseline())
-        Row(Modifier.weight(1f).alignByBaseline(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) Glyph(icon, 14.dp, tint = Theme.inkSoft)
-            Text(value, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
-        }
+                icon = "calendar-days",
+            ),
+            if (status == "pending") FormFact(L("Expires@invitation"), value = ClientsText.dayTime(invitation.expiresAt), icon = "hourglass") else null,
+        ))
     }
 }
 
@@ -836,8 +817,10 @@ private fun ClientsRevokeInvitationSheet(invitation: ClientsInvitation, onRevoke
         onPrimary = { revoke() },
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        ClientsInvitationSummary(invitation)
-        Text(L("If the family opens the link, they’ll see that the invitation is no longer valid."), style = Theme.text(14), color = Theme.inkSoft)
+        FormFlow {
+            ClientsInvitationSummary(invitation)
+            FormNotice(message = L("If the family opens the link, they’ll see that the invitation is no longer valid."))
+        }
     }
 }
 
@@ -936,16 +919,15 @@ fun ClientsReviewAcceptanceSheet(
             onPrimary = if (canManage) ({ approve() }) else null,
             modifier = detents,
         ) {
-            Text(
-                LF("%@ accepted from an account other than the email you invited. Nothing is shared until you confirm it’s the right person.", who),
-                style = Theme.text(14), color = Theme.inkSoft,
-            )
-            problem?.let {
-                NoticeCard(tone = NoticeCard.Tone.problem, title = it, message = L("Choose “It’s not this person”, then invite the family again so they can choose again."))
-            }
-            AcceptanceAccountBox(invitation)
-            ModalSection(title = L("Their choices"), subtitle = L("Your pets on the invitation, and what the family chose for each.")) {
-                AcceptanceChoices(invitation)
+            FormFlow {
+                FormNotice(tone = FormNotice.Tone.warn, message = LF("%@ accepted from an account other than the email you invited. Nothing is shared until you confirm it’s the right person.", who))
+                problem?.let {
+                    FormNotice(tone = FormNotice.Tone.danger, title = it, message = L("Choose “It’s not this person”, then invite the family again so they can choose again."))
+                }
+                AcceptanceAccountBox(invitation)
+                FormBlock(question = FormQuestion.who, title = L("Their choices"), hint = L("Your pets on the invitation, and what the family chose for each."), systemImage = "paw-print") {
+                    AcceptanceChoices(invitation)
+                }
             }
         }
     }
@@ -955,15 +937,7 @@ fun ClientsReviewAcceptanceSheet(
 @Composable
 private fun AcceptanceAccountBox(invitation: ClientsInvitation) {
     val account = invitation.pendingAcceptance?.account
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Theme.surface, shape)
-            .border(Theme.borderWidth, Theme.borderSoft, shape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(name = account?.name.nonEmpty ?: account?.email ?: "?", size = 40.dp, tint = Theme.coral)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -971,17 +945,11 @@ private fun AcceptanceAccountBox(invitation: ClientsInvitation) {
                 Text(account?.email ?: "—", style = Theme.text(14), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ClientsTermRow(label = L("Household"), value = invitation.pendingAcceptance?.household?.name.nonEmpty ?: "—", width = 96.dp, icon = "house")
-            ClientsTermRow(
-                label = L("Invited"),
-                value = listOfNotNull(ClientsInvitationWords.name(invitation), invitation.recipientEmail).joinToString(" · "),
-                width = 96.dp,
-            )
-            invitation.pendingAcceptance?.requestedAt?.let { at ->
-                ClientsTermRow(label = L("Accepted"), value = ClientsText.dayTime(at), width = 96.dp)
-            }
-        }
+        FormFacts(listOf(
+            FormFact(L("Household"), value = invitation.pendingAcceptance?.household?.name.nonEmpty ?: "—", icon = "house"),
+            FormFact(L("Invited"), value = listOfNotNull(ClientsInvitationWords.name(invitation), invitation.recipientEmail).joinToString(" · "), icon = "mail"),
+            invitation.pendingAcceptance?.requestedAt?.let { FormFact(L("Accepted"), value = ClientsText.dayTime(it), icon = "calendar-check") },
+        ))
     }
 }
 
@@ -1091,16 +1059,23 @@ fun ClientsReaddressSheet(invitation: ClientsInvitation, onDone: suspend () -> U
         onPrimary = { save() },
         modifier = modifier,
     ) {
-        PMTextField(L("Email"), text = email, key = "recipientEmail", form = form, keyboard = KeyboardType.Email)
-        PMTextField(L("Name"), text = name, key = "recipientName", form = form, prompt = invitation.client?.ownerName, capitalization = KeyboardCapitalization.Words)
-        ToggleRow(
-            title = L("Send the invitation email"),
-            subtitle = if (sendEmail.value) L("We email the new link to this address.") else L("We copy the new link for you to share."),
-            isOn = sendEmail,
-        )
-        NoticeCard(tone = NoticeCard.Tone.custom(Theme.aqua), message = L("A new link is made: the previous one stops working. The invitation stays open at least another week."), icon = null)
-        shareURL?.let { url ->
-            PMButton(L("Share link"), systemImage = "share", variant = ButtonVariant.outline, fullWidth = true) { shareItems(context, listOf(url)) }
+        FormFlow {
+            FormGrid {
+                PMTextField(L("Email"), text = email, key = "recipientEmail", form = form, keyboard = KeyboardType.Email, icon = "mail")
+                PMTextField(L("Name"), text = name, key = "recipientName", form = form, prompt = invitation.client?.ownerName, capitalization = KeyboardCapitalization.Words, icon = "user-round")
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ToggleRow(
+                    title = L("Send the invitation email"),
+                    subtitle = if (sendEmail.value) L("We email the new link to this address.") else L("We copy the new link for you to share."),
+                    isOn = sendEmail,
+                    icon = "send",
+                )
+                FormNotice(message = L("A new link is made: the previous one stops working. The invitation stays open at least another week."))
+                shareURL?.let { url ->
+                    PMButton(L("Share link"), systemImage = "share", variant = ButtonVariant.outline, fullWidth = true) { shareItems(context, listOf(url)) }
+                }
+            }
         }
     }
 }
@@ -1120,17 +1095,24 @@ fun ClientsInvitePicker(
     modifier: Modifier = Modifier,
 ) {
     val form = remember { FormState() }
-    val query = remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<ClientsClient?>(null) }
-    val pager = remember { Pager<ClientsClient>(fetch = { _, _ -> Page(items = emptyList(), total = 0) }) }
+    val selected = remember { mutableStateOf<PickedClient?>(null) }
+    var opening by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
-    Debounced(query.value) { value ->
-        // The client search's one rule: the server searches from two letters, 20 at a time.
-        val q = ClientSearch.query(value)
-        pager.fetch = { offset, limit ->
-            API.get("/provider-clients", mapOf("limit" to "$limit", "offset" to "$offset", "unlinked" to "true", "sort" to "name", "search" to q))
+    /** The invitation sheet reads the whole client (its pets, its language). */
+    fun open(picked: PickedClient) {
+        opening = true
+        scope.launch {
+            try {
+                onPick(API.get<ClientsClient>("/provider-clients/${picked.id}"))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                Toast.error(failure)
+            } finally {
+                opening = false
+            }
         }
-        pager.reload()
     }
 
     ProviderModal(
@@ -1140,84 +1122,32 @@ fun ClientsInvitePicker(
         accent = ModalAccent.aqua,
         form = form,
         primaryTitle = L("Continue"),
+        isWorking = opening,
         // The web's footer line: what Continue leads to.
         footerSummary = {
             Text(
-                if (selected == null) L("Pick a client to continue.") else L("Next: the email, the pets and how long the link lasts."),
+                if (selected.value == null) L("Pick a client to continue.") else L("Next: the email, the pets and how long the link lasts."),
                 style = Theme.text(14), color = Theme.inkSoft,
             )
         },
         onPrimary = {
-            val chosen = selected
-            if (form.check(listOf("client" to (if (chosen == null) L("Pick a client to continue.") else null))) && chosen != null) onPick(chosen)
+            val chosen = selected.value
+            if (form.check(listOf("client" to (if (chosen == null) L("Pick a client to continue.") else null))) && chosen != null) open(chosen)
         },
         modifier = modifier,
     ) {
-        SearchField(prompt = L("Client, pet, email or phone"), text = query, shape = SearchField.Shape.field)
-        Box(Modifier.formScrollTarget("client", form)) {
-            val error = pager.error
-            if (!pager.loadedOnce && pager.isLoading) {
-                LoadingState()
-            } else if (error != null && pager.items.isEmpty()) {
-                ErrorState(message = error) { pager.reload() }
-            } else if (pager.items.isEmpty()) {
-                val searched = ClientSearch.query(query.value)
-                EmptyState(
-                    systemImage = if (searched == null) "house" else "search",
-                    title = searched?.let { LF("No client matches “%@”", it) } ?: L("Every client is already on PawMiaw"),
-                    message = if (searched == null) L("New clients you add show up here until their family links.") else L("Families already linked don’t show here."),
-                    accent = Theme.aqua,
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pager.items.forEach { client ->
-                        key(client.id) {
-                            Box(Modifier.onScrolledIntoView { pager.loadMoreIfNeeded(client) }) {
-                                PickerRow(client, active = selected?.id == client.id, open = pending[client.id]) {
-                                    selected = if (selected?.id == client.id) null else client
-                                    form.clear("client")
-                                }
-                            }
-                        }
-                    }
-                    PagerFooter(pager)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PickerRow(client: ClientsClient, active: Boolean, open: ClientsInvitation?, onTap: () -> Unit) {
-    val pets = client.allPets.filter { !it.isArchived }
-    val contact = client.ownerEmail.nonEmpty ?: client.ownerPhone.nonEmpty ?: L("No email or phone yet")
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(if (active) Theme.wash(Theme.blue, 8.0) else Theme.surface, shape)
-            .border(Theme.borderWidth, if (active) Theme.blue else Theme.borderSoft, shape)
-            .plainButton { onTap() }
-            .semantics { selected = active }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Avatar(name = client.ownerName, imageURL = client.photoUrl, size = 40.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(client.ownerName, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOfNotNull(contact, pets.joinToString(", ") { it.petName }.nonEmpty).joinToString(" · "),
-                style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            if (open != null && open.status == "pending") {
-                Chip(
-                    text = LF("Invited · expires %@", DateText.ago(open.expiresAt)), tone = Chip.Tone.custom(Theme.mango), percent = 24.0, ink = Theme.inkStrong,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        Tick(on = active, style = Tick.Style.choice)
+        // The one client search (web `ClientList` in InviteClientPicker): families not on PawMiaw,
+        // an invitation still out noted on its row, nobody new.
+        ClientPetPicker(
+            client = selected, petIds = remember { mutableStateOf(emptyList()) }, pets = ClientPetPicker.Pets.none,
+            label = L("Search clients"), key = "client", form = form,
+            rowState = { client ->
+                val invited = pending[client.id]
+                if (invited == null || invited.status != "pending") null
+                else ClientRowState(note = LF("Invited · expires %@", DateText.ago(invited.expiresAt)))
+            },
+            canAdd = false, emptyText = L("Every client is already on PawMiaw"), unlinked = true, staysOpen = true,
+        )
     }
 }
 
@@ -1230,12 +1160,14 @@ private fun ClientsInvitationHistorySheet(invitation: ClientsInvitation) {
         title = L("Invitation history@sheet"), subtitle = invitation.recipientEmail, systemImage = "history", accent = ModalAccent.aqua, cancelTitle = L("Close"),
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.large)),
     ) {
-        ClientsInvitationSummary(invitation)
-        ModalSection(title = L("What happened")) {
-            AuditHistoryCard(
-                entityType = "provider_client_invitation", entityId = invitation.id, title = L("Activity"),
-                description = L("Who sent, resent or revoked it, and when the family answered."), startsOpen = true,
-            )
+        FormFlow {
+            ClientsInvitationSummary(invitation)
+            FormBlock(question = FormQuestion.notes, title = L("What happened"), systemImage = "history") {
+                AuditHistoryCard(
+                    entityType = "provider_client_invitation", entityId = invitation.id, title = L("Activity"),
+                    description = L("Who sent, resent or revoked it, and when the family answered."), startsOpen = true,
+                )
+            }
         }
     }
 }

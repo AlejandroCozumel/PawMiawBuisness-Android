@@ -192,48 +192,44 @@ fun RecordsVersionSheet(record: RecordsRecord, number: Int, latest: Int, modifie
         when {
             doc != null -> {
                 val asSigned = doc.asRecord(record)
-                NoticeCard(
-                    tone = NoticeCard.Tone.info,
-                    title = if (doc.current) L("This is the version everyone reads.") else LF("An earlier version, as it was signed. Everyone reads version %d.", latest),
-                )
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
-                        .padding(horizontal = 14.dp, vertical = 2.dp),
-                ) {
-                    RecordsLabelledRow(label = L("Title"), value = doc.title.nonEmpty ?: asSigned.kind.label)
-                    RowDivider()
-                    RecordsLabelledRow(label = L("Type"), value = asSigned.kind.label)
-                    RowDivider()
-                    RecordsLabelledRow(label = L("Date"), value = RecordsText.longDate(doc.eventAt))
-                    if (doc.followUpAt.nonEmpty != null) {
-                        RowDivider()
-                        RecordsLabelledRow(label = if (asSigned.kind.hasNextDose) L("Next dose") else L("Follow-up date"), value = RecordsText.longDate(doc.followUpAt))
-                    }
-                }
-                doc.summary.nonEmpty?.let {
-                    RecordsNoteBlock(title = L("For the family"), audience = L("As signed"), systemImage = "eye", tone = Theme.aqua, text = it)
-                }
-                doc.details.nonEmpty?.let {
-                    RecordsNoteBlock(title = L("Clinical notes"), audience = L("As signed"), systemImage = "stethoscope", tone = Theme.blue, text = it)
-                }
-                val rows = RecordsPayload.rows(asSigned)
-                if (rows.isNotEmpty()) {
-                    ModalSection(title = L("Record details"), subtitle = asSigned.kind.label, systemImage = "file-text") {
-                        Column(Modifier.fillMaxWidth()) {
-                            rows.forEachIndexed { index, row ->
-                                if (index > 0) RowDivider()
-                                RecordsLabelledRow(label = row.label, value = row.value)
+                FormFlow {
+                    FormNotice(message = if (doc.current) L("This is the version everyone reads.") else LF("An earlier version, as it was signed. Everyone reads version %d.", latest))
+
+                    FormFacts(listOf(
+                        FormFact(L("Title"), value = doc.title.nonEmpty ?: asSigned.kind.label, icon = "pen-line"),
+                        FormFact(L("Type"), value = asSigned.kind.label, icon = "clipboard-list"),
+                        FormFact(L("Date"), value = RecordsText.longDate(doc.eventAt), icon = "calendar-days"),
+                        if (doc.followUpAt.nonEmpty != null) {
+                            FormFact(if (asSigned.kind.hasNextDose) L("Next dose") else L("Follow-up date"), value = RecordsText.longDate(doc.followUpAt), icon = "calendar-clock")
+                        } else null,
+                    ))
+
+                    if (doc.summary.nonEmpty != null || doc.details.nonEmpty != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            doc.summary.nonEmpty?.let {
+                                RecordsNoteBlock(title = L("For the family"), audience = L("As signed"), systemImage = "eye", tone = Theme.aqua, text = it)
+                            }
+                            doc.details.nonEmpty?.let {
+                                RecordsNoteBlock(title = L("Clinical notes"), audience = L("As signed"), systemImage = "stethoscope", tone = Theme.blue, text = it)
                             }
                         }
                     }
-                }
-                doc.signedByName.nonEmpty?.let { name ->
-                    RecordsSignature(name = name, day = RecordsVersionWords.fullDay(doc.signedAt) + " · " + LF("version %d", doc.version))
-                }
-                doc.verifyUrl.nonEmpty?.let { url ->
-                    PMButton(L("Verify the signature"), systemImage = "shield-check", variant = ButtonVariant.outline, size = ButtonSize.compact) { openURL(url) }
+
+                    val rows = RecordsPayload.rows(asSigned)
+                    if (rows.isNotEmpty()) {
+                        FormBlock(question = FormQuestion.health, title = L("Record details"), hint = asSigned.kind.label, systemImage = "file-text") {
+                            FormFacts(rows.map { FormFact(it.label, value = it.value) })
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        doc.signedByName.nonEmpty?.let { name ->
+                            RecordsSignature(name = name, day = RecordsVersionWords.fullDay(doc.signedAt) + " · " + LF("version %d", doc.version))
+                        }
+                        doc.verifyUrl.nonEmpty?.let { url ->
+                            PMButton(L("Verify the signature"), systemImage = "shield-check", variant = ButtonVariant.outline, size = ButtonSize.compact) { openURL(url) }
+                        }
+                    }
                 }
             }
             problem != null -> ErrorState(message = problem) { attempt += 1 }

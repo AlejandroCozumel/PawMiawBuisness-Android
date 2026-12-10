@@ -20,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -465,18 +467,13 @@ private fun TeamCopyPanel(
             style = Theme.text(14, FontWeight.SemiBold),
             color = Theme.inkStrong,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(title = L("Weekdays"), isSelected = false) { targets = TeamHours.weekdays.filter { it != from.day }.toSet() }
-            FilterChip(title = L("Every day"), isSelected = false) { targets = others.toSet() }
-            FilterChip(title = L("None"), isSelected = false) { targets = emptySet() }
+        FlowLayout(spacing = 8.dp) {
+            PMButton(L("Weekdays"), variant = ButtonVariant.outline, size = ButtonSize.small) { targets = TeamHours.weekdays.filter { it != from.day }.toSet() }
+            PMButton(L("Every day"), variant = ButtonVariant.outline, size = ButtonSize.small) { targets = others.toSet() }
+            PMButton(L("None"), variant = ButtonVariant.outline, size = ButtonSize.small) { targets = emptySet() }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            others.forEach { day ->
-                FilterChip(title = TeamHours.dayShort(day), isSelected = targets.contains(day)) {
-                    targets = if (targets.contains(day)) targets - day else targets + day
-                }
-            }
-        }
+        val chosen: MutableState<Set<String>> = stateOf({ targets }, { targets = it })
+        FormChoices(options = others.map { OptionCard(it, title = TeamHours.dayShort(it), icon = null, hue = Hue.butter) }, selection = chosen, minimum = 96.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
             PMButton(L("Cancel"), variant = ButtonVariant.outline, size = ButtonSize.compact, action = onCancel)
             PMButton(
@@ -579,22 +576,12 @@ fun TeamTimeMenu(
     modifier: Modifier = Modifier,
     label: (String) -> String,
 ) {
-    val shape = RoundedCornerShape(Theme.fieldRadius)
     AppMenu(
         label = {
-            // The web's NativeSelect: 16 corners, a grey border (coral when wrong), the chevron at the right.
-            Row(
-                Modifier
-                    .widthIn(max = 160.dp)
-                    .fillMaxWidth()
-                    .heightIn(min = 40.dp)
-                    .background(Theme.inputFill, shape)
-                    .border(Theme.borderWidth, if (invalid) Theme.coral else Theme.borderSoft, shape)
-                    .padding(start = 12.dp, end = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FittedText(label(value.value), Modifier.weight(1f), style = Theme.text(14), color = Theme.inkStrong, minimumScaleFactor = 0.8f)
+            // The kit's field chrome (web NativeSelect): coral when wrong, the chevron at the right.
+            FieldChrome(invalid = invalid, modifier = Modifier.widthIn(max = 160.dp)) {
+                FittedText(label(value.value), Modifier.weight(1f), style = LocalTextStyle.current, color = LocalContentColor.current, minimumScaleFactor = 0.8f)
+                Spacer(Modifier.width(4.dp))
                 Glyph("chevron-down", 16.dp, tint = Theme.inkSoft)
             }
         },

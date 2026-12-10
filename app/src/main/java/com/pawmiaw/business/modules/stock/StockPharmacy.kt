@@ -470,21 +470,19 @@ fun StockRxNumberField(
     optional: Boolean = false,
     suffix: String? = null,
     decimal: Boolean = false,
+    /** The tile's mark (a Lucide name). */
+    icon: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    FormField(label = label, key = key, hint = hint, form = form, optional = optional, modifier = modifier) {
+    FormField(label = label, key = key, hint = hint, form = form, optional = optional, icon = icon, suffix = suffix, modifier = modifier) {
         FieldChrome(invalid = key?.let { form?.error(it) } != null) {
             PlainTextField(
                 text = text,
                 prompt = prompt,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics { contentDescription = label },
                 keyboard = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
                 style = Theme.bodyFont.monospacedDigit(),
             )
-            if (suffix != null) {
-                Spacer(Modifier.width(6.dp))
-                Text(suffix, style = Theme.text(14), color = Theme.inkSoft)
-            }
         }
     }
     // `.onChange(of: text)`: any change clears the field's mark.
@@ -591,41 +589,29 @@ private fun StockPeriodSheet(title: String, noneLabel: String, from: MutableStat
         },
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.large)),
     ) {
-        val current = StockPeriod.preset(from.value, to.value)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            StockPeriod.Preset.entries.forEach { preset ->
-                PeriodChoice(StockPeriod.name(preset), on = current == preset) {
-                    val range = StockPeriod.range(preset)
-                    from.value = range.first; to.value = range.second
-                    dismiss()
+        FormFlow {
+            val presetOptions = StockPeriod.Preset.entries.map { OptionCard("$it", title = StockPeriod.name(it), icon = "calendar-range", hue = Hue.butter) } +
+                listOf(OptionCard("none", title = noneLabel, icon = "calendar-days", hue = Hue.butter))
+            FormChoices(
+                options = presetOptions,
+                selection = stateOf<String?>(
+                    { if (from.value.isEmpty() && to.value.isEmpty()) "none" else StockPeriod.preset(from.value, to.value)?.let { "$it" } },
+                    { key ->
+                        val preset = StockPeriod.Preset.entries.firstOrNull { "$it" == key }
+                        if (preset != null) {
+                            val range = StockPeriod.range(preset); from.value = range.first; to.value = range.second
+                        } else { from.value = ""; to.value = "" }
+                        dismiss()
+                    },
+                ),
+                minimum = 150.dp,
+            )
+            FormBlock(question = FormQuestion.`when`, title = L("Or choose the days")) {
+                FormGrid {
+                    DayField(label = L("From"), day = draftFrom, optional = true, clearable = true, icon = "calendar-days")
+                    DayField(label = L("To"), day = draftTo, key = "to", form = form, optional = true, clearable = true, icon = "calendar-days")
                 }
             }
-            PeriodChoice(noneLabel, on = from.value.isEmpty() && to.value.isEmpty()) {
-                from.value = ""; to.value = ""
-                dismiss()
-            }
         }
-        Text(L("Or choose the days"), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
-        DayField(label = L("From"), day = draftFrom, optional = true, clearable = true)
-        DayField(label = L("To"), day = draftTo, key = "to", form = form, optional = true, clearable = true)
-    }
-}
-
-/** A quick choice, as the web's menu rows: 14 bold, a blue check on the one in use. */
-@Composable
-private fun PeriodChoice(title: String, on: Boolean, action: () -> Unit) {
-    val shape = RoundedCornerShape(Theme.chipRadius)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .background(if (on) Theme.wash(Theme.blue, 12.0) else Color.Transparent, shape)
-            .semantics { selected = on }
-            .plainButton(onClick = action)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
-        if (on) Glyph("check", 16.dp, tint = Theme.blue)
     }
 }

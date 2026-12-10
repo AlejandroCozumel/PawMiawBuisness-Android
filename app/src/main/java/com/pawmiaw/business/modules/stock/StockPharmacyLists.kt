@@ -1080,7 +1080,7 @@ fun StockCounselSheet(target: StockCounselTarget, onSaved: (() -> Unit)? = null,
         primaryIcon = "hand-heart", onPrimary = { scope.launch { save() } },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        PMTextField(L("What was explained"), text = note, hint = L("How to give it, what to watch for, when to come back."), optional = true, multiline = true)
+        PMTextField(L("What was explained"), text = note, hint = L("How to give it, what to watch for, when to come back."), optional = true, multiline = true, icon = "hand-heart")
     }
 }
 

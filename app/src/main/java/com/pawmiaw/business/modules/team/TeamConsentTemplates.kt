@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -241,12 +242,11 @@ fun TeamConsentTemplatesSection(model: TeamSettingsModel, modifier: Modifier = M
         },
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            NoticeCard(
-                tone = NoticeCard.Tone.warning,
+            FormNotice(
+                tone = FormNotice.Tone.warn,
                 title = L("Wording must be reviewed by a professional before you rely on it."),
                 message = L("The starting texts follow public guidance (NOM-064-ZOO-2000, AVMA) but aren’t legal advice for your business."),
                 icon = "scale",
-                look = NoticeCard.Look.banner,
             )
             Segmented(
                 options = listOf(
@@ -572,27 +572,17 @@ private fun TeamConsentTemplateEditor(
         onPrimary = if (canSave) ({ save() }) else null,
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.large)),
     ) {
-        NoticeCard(
-            tone = NoticeCard.Tone.warning,
+        FormNotice(
+            tone = FormNotice.Tone.warn,
             title = L("Wording must be reviewed by a professional before you rely on it."),
             message = L("The starting texts follow public guidance (NOM-064-ZOO-2000, AVMA) but aren’t legal advice for your business."),
             icon = "scale",
-            look = NoticeCard.Look.banner,
         )
         val current = draft
         if (!isNew && loadedDetail == null) {
             val error = detailFailed
             if (error != null) {
-                Text(
-                    error,
-                    Modifier
-                        .fillMaxWidth()
-                        .border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius))
-                        .padding(horizontal = 16.dp, vertical = 24.dp),
-                    style = Theme.text(14),
-                    color = Theme.inkSoft,
-                    textAlign = TextAlign.Center,
-                )
+                FormNotice(tone = FormNotice.Tone.danger, message = error)
             } else {
                 TeamProgress(minHeight = 120.dp)
             }
@@ -668,16 +658,7 @@ private fun StartPicker(
         if (library == null && !libraryFailed) {
             TeamProgress(minHeight = 80.dp)
         } else if (libraryFailed) {
-            Text(
-                L("The starting texts could not be loaded. Start from a blank one, or try again later."),
-                Modifier
-                    .fillMaxWidth()
-                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
-                    .padding(horizontal = 16.dp, vertical = 24.dp),
-                style = Theme.text(14),
-                color = Theme.inkSoft,
-                textAlign = TextAlign.Center,
-            )
+            FormNotice(tone = FormNotice.Tone.warn, message = L("The starting texts could not be loaded. Start from a blank one, or try again later."))
         } else {
             (library ?: emptyList()).forEach { entry ->
                 Row(
@@ -731,15 +712,7 @@ private fun Editor(
 ) {
     val box = RoundedCornerShape(Theme.boxRadius)
     if (detail?.status == "archived") {
-        Text(
-            L("Archived: it isn’t asked for any more. Restore it to change it."),
-            Modifier
-                .fillMaxWidth()
-                .background(Theme.surfaceMuted, box)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            style = Theme.text(14, FontWeight.SemiBold),
-            color = Theme.inkSoft,
-        )
+        FormNotice(message = L("Archived: it isn’t asked for any more. Restore it to change it."), icon = "archive")
     }
     if (isNew) {
         Row(Modifier.plainButton(onClick = onStartOver), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -754,6 +727,7 @@ private fun Editor(
             key = "title",
             form = form,
             prompt = L("e.g. Consent for surgery and anesthesia"),
+            icon = "file-text",
         )
     }
     FormField(label = L("Language")) {
@@ -838,72 +812,98 @@ private fun Editor(
 
     PMButton(if (preview) L("Back to the text") else L("See the preview"), variant = ButtonVariant.outline, size = ButtonSize.compact, action = onTogglePreview)
 
-    ModalSection(title = L("How long a signature lasts")) {
-        ChoiceCards(
-            options = listOf(
-                Triple("per_act", L("Each visit or stay"), L("Signed again every time, e.g. a surgery or a sedation.")),
-                Triple("standing", L("Once per pet"), L("Signed once and valid for the days you set, e.g. daycare rules.")),
-            ),
-            selection = stateOf({ draft.validity }, { if (!readOnly) setDraft(draft.copy(validity = it)) }),
-        )
-        if (draft.validity == "standing") {
+    FormFlow {
+        FormBlock(question = FormQuestion.`when`, title = L("How long a signature lasts"), systemImage = "hourglass") {
             Disabled(readOnly) {
-                PMTextField(
-                    L("Valid for (days)"),
-                    text = stateOf({ draft.validDays }, { value -> setDraft(draft.copy(validDays = value.filter { it.isDigit() }.take(4))); form.clear("validDays") }),
-                    key = "validDays",
-                    form = form,
-                    prompt = "365",
-                    hint = L("Leave it empty to keep it until it is revoked."),
-                    keyboard = androidx.compose.ui.text.input.KeyboardType.Number,
+                val validity: MutableState<String> = stateOf({ draft.validity }, { if (!readOnly) setDraft(draft.copy(validity = it)) })
+                FormChoices(
+                    options = listOf(
+                        OptionCard("per_act", title = L("Each visit or stay"), description = L("Signed again every time, e.g. a surgery or a sedation."), icon = "repeat"),
+                        OptionCard("standing", title = L("Once per pet"), description = L("Signed once and valid for the days you set, e.g. daycare rules."), icon = "check"),
+                    ),
+                    selection = validity,
                 )
             }
-        }
-    }
-
-    ModalSection(
-        title = L("Required before it starts"),
-        subtitle = L("A visit with one of these services, or a stay of these kinds, can’t start until it is signed. Owners and admins can still start with a reason."),
-    ) {
-        Text(L("Stays"), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
-        FlowLayout(spacing = 6.dp) {
-            TeamConsentRules.stayKinds.forEach { kind ->
-                FilterChip(title = TeamConsentRules.stayKindLabel(kind), isSelected = draft.stayKinds.contains(kind)) {
-                    if (readOnly) return@FilterChip
-                    setDraft(draft.copy(stayKinds = if (draft.stayKinds.contains(kind)) draft.stayKinds.filter { it != kind } else draft.stayKinds + kind))
+            if (draft.validity == "standing") {
+                Disabled(readOnly) {
+                    PMTextField(
+                        L("Valid for (days)"),
+                        text = stateOf({ draft.validDays }, { value -> setDraft(draft.copy(validDays = value.filter { it.isDigit() }.take(4))); form.clear("validDays") }),
+                        key = "validDays",
+                        form = form,
+                        prompt = "365",
+                        hint = L("Leave it empty to keep it until it is revoked."),
+                        keyboard = androidx.compose.ui.text.input.KeyboardType.Number,
+                        icon = "calendar-days",
+                    )
                 }
             }
         }
-        if (catalog == null) TeamProgress()
-        serviceGroups(draft, catalog, enabledCategories).forEach { (_, label, services) ->
-            Text(label, style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
-            FlowLayout(spacing = 6.dp) {
-                services.forEach { service ->
-                    FilterChip(title = service.label, isSelected = draft.serviceIds.contains(service.id)) {
-                        if (readOnly) return@FilterChip
-                        setDraft(draft.copy(serviceIds = if (draft.serviceIds.contains(service.id)) draft.serviceIds.filter { it != service.id } else draft.serviceIds + service.id))
+
+        FormBlock(
+            question = FormQuestion.settings,
+            title = L("Required before it starts"),
+            hint = L("A visit with one of these services, or a stay of these kinds, can’t start until it is signed. Owners and admins can still start with a reason."),
+            systemImage = "shield-check",
+        ) {
+            FormField(label = L("Stays")) {
+                Disabled(readOnly) {
+                    val kinds: MutableState<Set<String>> = stateOf({ draft.stayKinds.toSet() }, { picked ->
+                        if (!readOnly) setDraft(draft.copy(stayKinds = TeamConsentRules.stayKinds.filter { it in picked }))
+                    })
+                    FormChoices(
+                        options = TeamConsentRules.stayKinds.map { OptionCard(it, title = TeamConsentRules.stayKindLabel(it), icon = null) },
+                        selection = kinds,
+                        minimum = 150.dp,
+                    )
+                }
+            }
+            if (catalog == null) TeamProgress()
+            serviceGroups(draft, catalog, enabledCategories).forEach { (_, label, services) ->
+                FormField(label = label) {
+                    Disabled(readOnly) {
+                        val picked: MutableState<Set<String>> = stateOf({ draft.serviceIds.toSet() }, { chosen ->
+                            // Ticked in the order they are ticked, as before; one taken off leaves the rest.
+                            if (!readOnly) setDraft(draft.copy(serviceIds = draft.serviceIds.filter { it in chosen } + (chosen - draft.serviceIds.toSet()).sorted()))
+                        })
+                        FormChoices(
+                            options = services.map { OptionCard(it.id, title = it.label, icon = null) },
+                            selection = picked,
+                            minimum = 150.dp,
+                        )
+                    }
+                }
+            }
+            val known = (catalog?.services ?: emptyList()).map { it.id }.toSet()
+            val unknown = draft.serviceIds.filter { !known.contains(it) }
+            if (catalog != null && unknown.isNotEmpty()) {
+                FormField(label = L("Other services")) {
+                    Disabled(readOnly) {
+                        val picked: MutableState<Set<String>> = stateOf({ unknown.toSet() }, { chosen ->
+                            if (!readOnly) setDraft(draft.copy(serviceIds = draft.serviceIds.filter { known.contains(it) || it in chosen }))
+                        })
+                        FormChoices(
+                            options = unknown.map { OptionCard(it, title = it, icon = null) },
+                            selection = picked,
+                            minimum = 150.dp,
+                        )
                     }
                 }
             }
         }
-        val known = (catalog?.services ?: emptyList()).map { it.id }.toSet()
-        val unknown = draft.serviceIds.filter { !known.contains(it) }
-        if (catalog != null && unknown.isNotEmpty()) {
-            Text(L("Other services"), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
-            FlowLayout(spacing = 6.dp) {
-                unknown.forEach { id ->
-                    FilterChip(title = id, isSelected = true) { if (!readOnly) setDraft(draft.copy(serviceIds = draft.serviceIds.filter { it != id })) }
-                }
-            }
-        }
-    }
 
-    val versions = detail?.versions
-    if (versions != null && versions.isNotEmpty()) {
-        ModalSection(title = L("Versions"), subtitle = L("Each saved wording is a version. Consents already signed keep the exact words they were signed with.")) {
-            versions.forEach { version ->
-                androidx.compose.runtime.key(version.id) {
-                    VersionRow(version, inUse = version.version == detail.version, expanded = openVersion == version.id) { onToggleVersion(version.id) }
+        val versions = detail?.versions
+        if (versions != null && versions.isNotEmpty()) {
+            FormBlock(
+                question = FormQuestion.notes,
+                title = L("Versions"),
+                hint = L("Each saved wording is a version. Consents already signed keep the exact words they were signed with."),
+                systemImage = "history",
+            ) {
+                versions.forEach { version ->
+                    androidx.compose.runtime.key(version.id) {
+                        VersionRow(version, inUse = version.version == detail.version, expanded = openVersion == version.id) { onToggleVersion(version.id) }
+                    }
                 }
             }
         }

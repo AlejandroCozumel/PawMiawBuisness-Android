@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -511,35 +512,41 @@ private fun TeamTimeOffSheet(
         primaryIcon = "calendar-plus",
         onPrimary = { save() },
     ) {
-        ModalSection(title = L("Dates"), subtitle = L("Whole days.")) {
-            ToggleRow(title = L("1 day"), isOn = oneDay)
-            DayField(label = L("First day"), day = stateOf({ startDay }, { firstDay = it; form.clear("dates") }), min = today)
-            if (!oneDay.value) {
-                DayField(label = L("Last day"), day = stateOf({ endDay }, { lastDay = it; form.clear("dates") }), min = startDay)
-                Text(LF("%d days", maxOf(1, TeamDays.count(startDay, endDay))), style = Theme.text(14), color = Theme.inkSoft)
-            }
-            Column(Modifier.fillMaxWidth().formScrollTarget("dates", form)) {
-                form.error("dates")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
-            }
-            if (spanError == null) {
-                TeamBookedNotice(conflicts = conflicts, loading = checking, today = today, person = name, scheduleFilter = ScheduleFilter(memberId = member.id, view = "list"))
-            }
-        }
-        // The web's "Reason (optional)" part: the field under it, its label read aloud only.
-        ModalSection(title = L("Reason") + " " + L("(optional)")) {
-            val label = L("Reason")
-            FieldChrome {
-                PlainTextField(reason, L("e.g. Vacation"), Modifier.weight(1f).semantics { contentDescription = label })
-            }
-            FlowLayout(spacing = 6.dp) {
-                listOf("Vacation", "Sick", "Course", "Personal").forEach { key ->
-                    val text = L(key)
-                    FilterChip(title = text, isSelected = reason.value.trim() == text, solid = true) {
-                        reason.value = if (reason.value.trim() == text) "" else text
-                    }
+        FormFlow {
+            FormBlock(question = FormQuestion.`when`, title = L("Dates"), hint = L("Whole days.")) {
+                ToggleRow(title = L("1 day"), isOn = oneDay, icon = "calendar-days")
+                DateRangeField(
+                    start = stateOf({ startDay }, { firstDay = it; form.clear("dates") }),
+                    end = stateOf({ endDay }, { lastDay = it; form.clear("dates") }),
+                    startLabel = L("First day"),
+                    endLabel = L("Last day"),
+                    lengthLabel = { LF("%d days", maxOf(1, it + 1)) },
+                    single = oneDay.value,
+                    minLength = 0,
+                    min = today,
+                    key = "dates",
+                    form = form,
+                )
+                if (spanError == null) {
+                    TeamBookedNotice(conflicts = conflicts, loading = checking, today = today, person = name, scheduleFilter = ScheduleFilter(memberId = member.id, view = "list"))
                 }
             }
-            Text(L("The team sees the reason when booking; families never do."), style = Theme.text(14), color = Theme.inkSoft)
+            // The web's "Reason (optional)" part.
+            FormBlock(
+                question = FormQuestion.notes,
+                title = L("Reason") + " " + L("(optional)"),
+                hint = L("The team sees the reason when booking; families never do."),
+            ) {
+                PMTextField(L("Reason"), text = reason, prompt = L("e.g. Vacation"), optional = true, icon = "notebook-pen")
+                val picked: MutableState<String?> = stateOf({ reason.value.trim().nonEmpty }, { value ->
+                    reason.value = if (reason.value.trim() == value) "" else (value ?: "")
+                })
+                FormChoices(
+                    options = listOf("Vacation", "Sick", "Course", "Personal").map { OptionCard(L(it), title = L(it), icon = null) },
+                    selection = picked,
+                    minimum = 120.dp,
+                )
+            }
         }
     }
 }

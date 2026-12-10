@@ -199,7 +199,10 @@ private fun WorkspaceInvitations(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Toast.error(errorText(e))
+            // Its plan has no free user: the plan's sheet, saying whom to ask (PlanLimitSheet.kt).
+            val full = PlanLimit.from(e)?.takeIf { it.code == "seat_limit_reached" }
+            if (full != null) PlanLimitCenter.show(full.copy(foreign = true, askName = invitation.inviterName))
+            else Toast.error(errorText(e))
             if (e is APIError && e.status == 404) load()
         } finally {
             joining = null

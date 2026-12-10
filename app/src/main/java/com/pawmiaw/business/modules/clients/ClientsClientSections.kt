@@ -985,23 +985,23 @@ fun ClientsAddressSheet(
         onPrimary = { save() },
         modifier = modifier,
     ) {
-        ModalSection(title = L("Address"), systemImage = "map-pin") {
-            PMTextField(L("Name"), text = label, key = "label", form = form, prompt = L("Home, Office, Grandma’s…"), capitalization = KeyboardCapitalization.Words)
-            PMTextField(L("Street and number"), text = line1, key = "line1", form = form, prompt = L("Av. Juárez 120"), capitalization = KeyboardCapitalization.Words, required = true)
-            PMTextField(L("Apartment, neighbourhood"), text = line2, key = "line2", form = form, prompt = L("Int. 4, Col. Centro"), capitalization = KeyboardCapitalization.Words)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                PMTextField(L("City"), text = city, key = "city", form = form, capitalization = KeyboardCapitalization.Words, modifier = Modifier.weight(1f))
-                PMTextField(L("State"), text = state, key = "state", form = form, capitalization = KeyboardCapitalization.Words, modifier = Modifier.weight(1f))
+        FormFlow {
+            FormBlock(question = FormQuestion.where, title = L("Address")) {
+                PMTextField(L("Name"), text = label, key = "label", form = form, prompt = L("Home, Office, Grandma’s…"), capitalization = KeyboardCapitalization.Words, icon = "tag")
+                PMTextField(L("Street and number"), text = line1, key = "line1", form = form, prompt = L("Av. Juárez 120"), capitalization = KeyboardCapitalization.Words, required = true, icon = "map-pin")
+                PMTextField(L("Apartment, neighbourhood"), text = line2, key = "line2", form = form, prompt = L("Int. 4, Col. Centro"), capitalization = KeyboardCapitalization.Words, icon = "building-2")
+                FormGrid(minimum = 140.dp) {
+                    PMTextField(L("City"), text = city, key = "city", form = form, capitalization = KeyboardCapitalization.Words)
+                    PMTextField(L("State"), text = state, key = "state", form = form, capitalization = KeyboardCapitalization.Words)
+                    PMTextField(L("Postal code"), text = postalCode, key = "postalCode", form = form, keyboard = KeyboardType.Ascii, icon = "hash")
+                    CountryField(code = country.value.trim().uppercase(), key = "country", form = form, icon = "earth") { country.value = it }
+                }
+                PMTextField(L("How to recognise it"), text = reference, key = "reference", form = form, prompt = L("Green gate next to the pharmacy, ring twice"), multiline = true, icon = "door-open")
+                // The default one stays the default until another is made it.
+                Disabled(address?.isDefault == true) {
+                    ToggleRow(title = L("Default address"), subtitle = L("Home visits start from it."), isOn = isDefault, icon = "house")
+                }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                PMTextField(L("Postal code"), text = postalCode, key = "postalCode", form = form, keyboard = KeyboardType.Ascii, modifier = Modifier.weight(1f))
-                PMTextField(L("Country"), text = country, key = "country", form = form, prompt = "MX", capitalization = KeyboardCapitalization.Characters, modifier = Modifier.weight(1f))
-            }
-            PMTextField(L("How to recognise it"), text = reference, key = "reference", form = form, prompt = L("Green gate next to the pharmacy, ring twice"), multiline = true)
-        }
-        // The default one stays the default until another is made it.
-        Disabled(address?.isDefault == true) {
-            ToggleRow(title = L("Default address"), subtitle = L("Home visits start from it."), isOn = isDefault)
         }
         // Not ported yet (iOS neither): placing the spot (a maps link or the current location); an edited address keeps its spot.
     }
@@ -1072,9 +1072,15 @@ fun ClientsEmergencySheet(
         onPrimary = { save() },
         modifier = modifier,
     ) {
-        PMTextField(L("Name"), text = name, key = "name", form = form, capitalization = KeyboardCapitalization.Words)
-        PMTextField(L("Phone"), text = phone, key = "phone", form = form, keyboard = KeyboardType.Phone)
-        PMTextField(L("Relationship"), text = relationship, key = "relationship", form = form, prompt = L("Sister, neighbour, friend…"))
+        FormFlow {
+            FormBlock(question = FormQuestion.contact, title = L("Who to call")) {
+                FormGrid {
+                    PMTextField(L("Name"), text = name, key = "name", form = form, capitalization = KeyboardCapitalization.Words, icon = "user-round")
+                    PMTextField(L("Relationship"), text = relationship, key = "relationship", form = form, prompt = L("Sister, neighbour, friend…"), icon = "users-round")
+                }
+                PhoneField(L("Phone"), phone = phone, key = "phone", form = form)
+            }
+        }
     }
 }
 

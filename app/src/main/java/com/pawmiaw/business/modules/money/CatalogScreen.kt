@@ -1808,7 +1808,7 @@ fun CashArchiveSheet(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (warnings.isNotEmpty()) Text(L("Before you archive it"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
                 warnings.forEach { (icon, text) ->
-                    NoticeCard(tone = NoticeCard.Tone.custom(Theme.lime), message = text, icon = icon)
+                    FormNotice(tone = FormNotice.Tone.warn, message = text, icon = icon)
                 }
                 if (!loaded) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

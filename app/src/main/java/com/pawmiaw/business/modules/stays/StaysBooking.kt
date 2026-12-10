@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -285,32 +286,67 @@ fun StaysBookingSheet(
 @Composable
 private fun StaysBookingWhenStep(m: StaysBookingModel) {
     val kind = m.kind.value
-    Segmented(
-        options = listOf(Segmented.Option("boarding", L("Boarding"), icon = "moon"), Segmented.Option("daycare", L("Daycare"), icon = "sun")),
-        selection = m.kind,
-        label = L("Kind"),
-    )
-    ModalSection(title = L("When")) {
-        // A new stay starts today or later (the server says the same).
-        DayField(label = if (kind == "daycare") L("Day") else L("Check-in"), day = m.checkInDay, min = StaysDay.today(), key = "dates", form = m.form)
-        if (kind != "daycare") {
-            DayField(label = L("Check-out"), day = m.checkOutDay, min = StaysDay.add(m.checkInDay.value, 1))
-            if (m.datesReady) Text(StaysWords.units(kind, m.nights), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
+    FormFlow {
+        FormBlock(question = FormQuestion.what, title = L("What"), hint = L("Nights, or just the day."), systemImage = "paw-print") {
+            FormChoices(
+                options = listOf(
+                    OptionCard("boarding", title = L("Boarding"), description = L("Sleeps here"), icon = "moon", hue = Hue.periwinkle),
+                    OptionCard("daycare", title = L("Daycare"), description = L("Goes home the same day"), icon = "sun", hue = Hue.butter),
+                ),
+                selection = m.kind,
+            )
         }
-        TimeField(label = L("Arrival time"), value = m.checkInTime)
-        TimeField(label = L("Pickup time"), value = m.checkOutTime)
+        FormBlock(question = FormQuestion.`when`, title = L("When"), hint = L("Days and times.")) {
+            // A new stay starts today or later (the server says the same).
+            DateRangeField(
+                start = m.checkInDay, end = m.checkOutDay,
+                startLabel = if (kind == "daycare") L("Day") else L("Check-in"), endLabel = L("Check-out"),
+                lengthLabel = { StaysWords.units(kind, it) }, single = kind == "daycare", min = StaysDay.today(), key = "dates", form = m.form,
+            )
+            FormGrid {
+                TimeField(label = L("Arrival time"), value = m.checkInTime, icon = "log-in")
+                TimeField(label = L("Pickup time"), value = m.checkOutTime, icon = "log-out")
+            }
+        }
+        FormBlock(
+            question = FormQuestion.where,
+            title = L("Room"),
+            hint = if (m.units.isEmpty()) L("Add rooms in the Rooms tab to assign them here.") else L("Only rooms that fit can be chosen."),
+            systemImage = "door-open",
+        ) {
+            // A room that doesn't fit says why and can't be chosen.
+            FormChoices(
+                options = listOf(OptionCard<String?>(null, title = L("Decide later"), description = L("Book now, assign a room before arrival"), icon = "clock-3", hue = Hue.grey)) +
+                    m.roomOptions.map { option ->
+                        OptionCard<String?>(
+                            option.unit.id, title = option.unit.name,
+                            description = if (option.available) option.detail else StaysWords.unitKind(option.unit.kind),
+                            icon = StaysBookingLook.unitIcon(option.unit.unitKind), unavailableReason = if (option.available) null else option.detail,
+                            hue = StaysBookingLook.unitHue(option.unit.unitKind),
+                        )
+                    },
+                selection = m.unitId,
+            )
+        }
     }
-    ModalSection(title = L("Room"), subtitle = if (m.units.isEmpty()) L("Add rooms in the Rooms tab to assign them here.") else null) {
-        // A room that doesn't fit says why and stays unchosen.
-        val options = m.roomOptions
-        ChoiceCards(
-            options = listOf(Triple<String?, String, String?>(null, L("Decide later"), L("Book now, assign a room before arrival"))) +
-                options.map { Triple<String?, String, String?>(it.unit.id, it.unit.name, it.detail) },
-            selection = stateOf({ m.unitId.value }, { id ->
-                val option = if (id != null) options.firstOrNull { it.unit.id == id } else null
-                if (option != null && !option.available) Toast.error(option.detail) else m.unitId.value = id
-            }),
-        )
+}
+
+/** A room kind's look (web `UNIT_LOOK`; iOS `StaysBookingSheet.unitIcon` / `unitHue`). */
+private object StaysBookingLook {
+    fun unitIcon(kind: String): String = when (kind) {
+        "suite" -> "crown"
+        "condo" -> "cat"
+        "run" -> "fence"
+        "playroom" -> "blocks"
+        else -> "house"
+    }
+
+    fun unitHue(kind: String): Hue = when (kind) {
+        "suite" -> Hue.lavender
+        "condo" -> Hue.peach
+        "run" -> Hue.mint
+        "playroom" -> Hue.butter
+        else -> Hue.sky
     }
 }
 
@@ -319,64 +355,58 @@ private fun StaysBookingConfirmStep(m: StaysBookingModel) {
     val kind = m.kind.value
     val rate = m.rate
     val zeroTyped = rate != null && rate <= 0
-    ModalSection(title = L("Price")) {
-        key("rate-${m.unitId.value ?: "none"}-$kind") {
-            MoneyField(
-                label = if (kind == "daycare") L("Price per pet per day") else L("Price per pet per night"),
-                cents = stateOf({ m.rate }, { value -> m.rate = value; m.rateTouched = true }),
-                key = "rate", form = m.form,
-            )
-        }
-        // The total, the same height as the price.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .background(Theme.wash(Theme.butter, 40.0), RoundedCornerShape(Theme.boxRadius))
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                StaysWords.units(kind, m.nights) + (if (m.petCount > 1) " × " + LF("%d pets", m.petCount) else ""),
-                style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (rate == null || zeroTyped) L("No price yet") else Money.format(m.nights * rate * m.petCount, currency = m.currency),
-                style = brandHeading(18), color = Theme.inkStrong,
-            )
-        }
-        if (zeroTyped) {
-            Text(
-                L("A price is more than $0. To not charge it, leave it empty and give it as a courtesy when charging."),
-                style = Theme.text(12, FontWeight.SemiBold), color = Theme.destructive,
-            )
-        } else if (rate == null) {
-            // Booking only holds the room: the bill at check-out is where it gets its price, or goes as a courtesy.
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Theme.wash(Theme.mango, 16.0), RoundedCornerShape(Theme.boxRadius))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Glyph("tag", 14.dp, tint = Theme.inkStrong, modifier = Modifier.padding(top = 1.dp))
-                Text(L("No price yet: when charging the check-out, you put one or give it as a courtesy."), style = Theme.text(12), color = Theme.inkStrong)
+    FormFlow {
+        FormBlock(question = FormQuestion.price, title = L("Price"), systemImage = "tag") {
+            FormGrid {
+                key("rate-${m.unitId.value ?: "none"}-$kind") {
+                    MoneyField(
+                        label = if (kind == "daycare") L("Price per pet per day") else L("Price per pet per night"),
+                        cents = stateOf({ m.rate }, { value -> m.rate = value; m.rateTouched = true }),
+                        key = "rate", form = m.form,
+                    )
+                }
+                // The total, as tall as the price beside it.
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 68.dp)
+                        .background(Theme.wash(FormQuestion.price.hue.color, 20.0), RoundedCornerShape(Theme.boxRadius))
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        StaysWords.units(kind, m.nights) + (if (m.petCount > 1) " × " + LF("%d pets", m.petCount) else ""),
+                        style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkStrong,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        if (rate == null || zeroTyped) L("No price yet") else Money.format(m.nights * rate * m.petCount, currency = m.currency),
+                        style = brandHeading(20), color = Theme.inkStrong,
+                    )
+                }
+            }
+            if (zeroTyped) {
+                Text(
+                    L("A price is more than $0. To not charge it, leave it empty and give it as a courtesy when charging."),
+                    style = Theme.text(12, FontWeight.SemiBold), color = Theme.destructive,
+                )
+            } else if (rate == null) {
+                // Booking only holds the room: the bill at check-out is where it gets its price, or goes as a courtesy.
+                FormNotice(tone = FormNotice.Tone.warn, message = L("No price yet: when charging the check-out, you put one or give it as a courtesy."), icon = "tag")
             }
         }
-    }
-    ModalSection(title = L("How to save it")) {
-        ChoiceCards(
-            options = listOf(
-                Triple(false, L("Book now"), L("Confirmed, and the room is held.")),
-                Triple(true, L("Hold as a request"), L("Keeps the room, confirm it later")),
-            ),
-            selection = m.asRequest,
-        )
-    }
-    ModalSection(title = L("Notes")) {
-        PMTextField(L("What the owner asked for"), text = m.ownerInstructions, prompt = L("e.g. Afraid of thunder, no chicken treats"), multiline = true)
-        PMTextField(L("Note for the team"), text = m.internalNotes, prompt = L("Only your team sees this"), multiline = true)
+        FormBlock(question = FormQuestion.save, title = L("How to save it")) {
+            FormChoices(
+                options = listOf(
+                    OptionCard(false, title = L("Book now"), description = L("Confirmed, and the room is held."), icon = "check", hue = Hue.mint),
+                    OptionCard(true, title = L("Hold as a request"), description = L("Keeps the room, confirm it later"), icon = "clock-3", hue = Hue.peach),
+                ),
+                selection = m.asRequest,
+            )
+        }
+        FormBlock(question = FormQuestion.notes, title = L("Notes")) {
+            PMTextField(L("What the owner asked for"), text = m.ownerInstructions, prompt = L("e.g. Afraid of thunder, no chicken treats"), multiline = true, icon = "paw-print")
+            PMTextField(L("Note for the team"), text = m.internalNotes, prompt = L("Only your team sees this"), multiline = true, icon = "notebook-pen")
+        }
     }
 }

@@ -99,9 +99,9 @@ fun SchedStatusPills(appointment: SchedAppointment) {
 fun SchedConflictWarning(conflicts: List<SchedConflict>, confirmed: MutableState<Boolean>, modifier: Modifier = Modifier) {
     if (conflicts.isEmpty()) return
     val onlyOut = conflicts.all { it.kind == "room" && it.outOfService != null }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        NoticeCard(
-            tone = NoticeCard.Tone.problem,
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FormNotice(
+            tone = FormNotice.Tone.danger,
             title = if (onlyOut) L("Room out of service") else L("Double booking"),
             message = conflicts.joinToString("\n") { SchedConflicts.line(it) },
         )
@@ -115,8 +115,8 @@ fun SchedConflictWarning(conflicts: List<SchedConflict>, confirmed: MutableState
 /** Outside the hours (a closed date, someone's day off): said, and booked only on purpose. */
 @Composable
 fun SchedHoursWarning(problem: SchedHoursProblem, personName: String? = null, confirmed: MutableState<Boolean>, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        NoticeCard(tone = NoticeCard.Tone.warning, title = SchedHours.problemTitle(problem, personName = personName), message = SchedHours.problemBody(problem))
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FormNotice(tone = FormNotice.Tone.warn, title = SchedHours.problemTitle(problem, personName = personName), message = SchedHours.problemBody(problem))
         ToggleRow(title = L("Book it anyway"), isOn = confirmed)
     }
 }
@@ -559,26 +559,13 @@ fun SchedGateSheet(prompt: SchedGatePrompt, modifier: Modifier = Modifier) {
     ) {
         if (isDeposit) {
             // The deposit owed, and what happens with it.
-            val box = RoundedCornerShape(Theme.boxRadius)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Theme.wash(Theme.mango, 10.0), box)
-                    .border(Theme.borderWidth, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), box)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(Money.format(due?.owed ?: 0, due?.currency), style = Theme.heading(24), color = Theme.inkStrong)
-                if (due != null && (due.paid ?: 0) > 0) {
-                    Text(
-                        LF("%@ paid of %@.", Money.format(due.paid, due.currency), Money.format(due.amount, due.currency)),
-                        style = Theme.smallFont,
-                        color = Theme.inkSoft,
-                    )
-                } else {
-                    Text(L("The store’s emergency deposit (Store → Settings)."), style = Theme.smallFont, color = Theme.inkSoft)
-                }
-            }
+            FormNotice(
+                tone = FormNotice.Tone.warn,
+                title = Money.format(due?.owed ?: 0, due?.currency),
+                message = due?.let { if ((it.paid ?: 0) > 0) LF("%@ paid of %@.", Money.format(it.paid, it.currency), Money.format(it.amount, it.currency)) else null }
+                    ?: L("The store’s emergency deposit (Store → Settings)."),
+                icon = "hand-coins",
+            )
             Text(
                 if (canTake) L("Take it now: it stays as credit on their account, is used when they pay, and treatment starts right after.")
                 else L("Check the pet in first: the deposit is taken on the visit, then treatment starts."),
@@ -592,29 +579,14 @@ fun SchedGateSheet(prompt: SchedGatePrompt, modifier: Modifier = Modifier) {
             }
             if (context != null) {
                 if (satisfied) {
-                    NoticeCard(tone = NoticeCard.Tone.success, title = if (checkIn) L("Everything is signed. You can check in now.") else L("Everything is signed. You can start now."))
+                    FormNotice(tone = FormNotice.Tone.good, title = if (checkIn) L("Everything is signed. You can check in now.") else L("Everything is signed. You can start now."))
                 } else {
                     Text(L("Sign them here with the client, or send them to the family and start once they sign."), style = Theme.text(14), color = Theme.inkSoft)
                 }
                 ConsentsCard(context = context, bare = true) { list -> satisfied = list.requirement?.satisfied ?: (list.requirement == null) }
             } else {
                 if (prompt.missing.isNotEmpty()) {
-                    val box = RoundedCornerShape(Theme.boxRadius)
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(Theme.wash(Theme.mango, 10.0), box)
-                            .border(Theme.borderWidth, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), box)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        prompt.missing.forEach { line ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Glyph("circle-alert", 16.dp, tint = Theme.inkStrong)
-                                Text(line.title ?: "", style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
-                            }
-                        }
-                    }
+                    FormNotice(tone = FormNotice.Tone.warn, message = prompt.missing.mapNotNull { it.title }.joinToString("\n"), icon = "circle-alert")
                 } else {
                     Text(prompt.message, style = Theme.text(14), color = Theme.inkStrong)
                 }
@@ -718,67 +690,5 @@ object SchedVisitOps {
 fun SchedProgressView(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.size(20.dp), color = Theme.inkSoft, strokeWidth = 2.dp)
-    }
-}
-
-// MARK: - A sheet's bare text box
-
-/**
- * A text box with no label of its own: the `ModalSection` above it names it (web: a
- * `ProviderSheetSection` over a bare `Textarea`, the check-in's arrival notes). Marked,
- * said and scrolled to like any field of the form.
- */
-@Composable
-fun SchedBareField(
-    prompt: String,
-    text: MutableState<String>,
-    key: String? = null,
-    form: FormState,
-    multiline: Boolean = true,
-    modifier: Modifier = Modifier,
-) {
-    val error = key?.let { form.error(it) }
-    // iOS `.onChange(of: text)`: a change, not the first value.
-    var seen by remember { mutableStateOf(text.value) }
-    LaunchedEffect(text.value) {
-        if (text.value != seen) {
-            seen = text.value
-            if (key != null) form.clear(key)
-        }
-    }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .formScrollTarget(key ?: prompt, form),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FieldChrome(invalid = error != null, multiline = multiline, modifier = Modifier.semantics { contentDescription = prompt }) {
-            PlainTextField(text, prompt, Modifier.weight(1f), lines = if (multiline) 3..8 else 1..1)
-        }
-        if (error != null) {
-            Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
-        }
-    }
-}
-
-/**
- * One of a sheet's other ways out, as a bordered row: what it is, a line, and its button
- * (web visit-sheets: "Here for something else?", "It did happen?", "They never came?").
- */
-@Composable
-fun SchedWayRow(title: String, hint: String, actionTitle: String, icon: String, modifier: Modifier = Modifier, action: () -> Unit) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .border(Theme.borderWidth, Theme.borderSoft, shape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-            Text(hint, style = Theme.text(12), color = Theme.inkSoft)
-        }
-        PMButton(actionTitle, systemImage = icon, variant = ButtonVariant.outline, size = ButtonSize.small, action = action)
     }
 }

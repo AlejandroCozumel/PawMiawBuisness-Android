@@ -218,11 +218,13 @@ fun BarcodeField(
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     /** The longest code the field keeps (the server's limit). */
     maxLength: Int = 120,
+    /** The tile's mark: the barcode, or `hash` for a SKU or an internal code. */
+    icon: String? = "barcode",
     modifier: Modifier = Modifier,
     /** What the camera read, once it is in the field (a twin check, "also use it as the barcode"). */
     onScan: (BarcodeScan) -> Unit = {},
 ) {
-    FormField(label = label, key = key, hint = hint, form = form, optional = optional, modifier = modifier) {
+    FormField(label = label, key = key, hint = hint, form = form, optional = optional, icon = icon, modifier = modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CodeTextField(
                 text = text,

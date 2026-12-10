@@ -49,22 +49,6 @@ private suspend fun <T> attempt(block: suspend () -> T): T? = try {
     null
 }
 
-/** SwiftUI `LazyVGrid(columns: [GridItem(.adaptive(minimum:), spacing:)])`: as many columns as fit, rows `spacing` apart. */
-@Composable
-private fun <T> InviteAdaptiveGrid(items: List<T>, minimum: Dp, spacing: Dp, cell: @Composable (T) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = maxOf(1, ((maxWidth + spacing) / (minimum + spacing)).toInt())
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
-            items.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
-                    row.forEach { item -> Box(Modifier.weight(1f)) { cell(item) } }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun ClientsInviteSheet(client: ClientsClient, modifier: Modifier = Modifier) {
     val dismiss = LocalDismiss.current
@@ -234,25 +218,31 @@ fun ClientsInviteSheet(client: ClientsClient, modifier: Modifier = Modifier) {
             if (open != null) {
                 ClientsOpenInviteNotice(open, onReview = { reviewing = open }, onReaddress = { readdressing = open })
             }
-            ModalSection(title = L("Recipient"), subtitle = L("Email locked on accept"), systemImage = "user-round") {
-                PMTextField(L("Customer name"), text = name, key = "recipientName", form = form, prompt = L("Customer name"), capitalization = KeyboardCapitalization.Words, required = true)
-                PMTextField(L("Customer email"), text = email, key = "recipientEmail", form = form, prompt = "customer@example.com", keyboard = KeyboardType.Email, required = true)
-                MenuField(label = L("Expiration"), options = listOf(3, 7, 14, 30).map { it to LF("%d days", it) }, selection = stateOf({ days.intValue }, { days.intValue = it }))
+            FormFlow {
+                FormBlock(question = FormQuestion.who, title = L("Recipient"), hint = L("Email locked on accept")) {
+                    FormGrid {
+                        PMTextField(L("Customer name"), text = name, key = "recipientName", form = form, prompt = L("Customer name"), capitalization = KeyboardCapitalization.Words, required = true, icon = "user-round")
+                        PMTextField(L("Customer email"), text = email, key = "recipientEmail", form = form, prompt = "customer@example.com", keyboard = KeyboardType.Email, required = true, icon = "mail")
+                        MenuField(label = L("Expiration"), options = listOf(3, 7, 14, 30).map { it to LF("%d days", it) }, selection = stateOf({ days.intValue }, { days.intValue = it }), icon = "hourglass")
+                    }
+                }
+                ClientsInvitePetSelector(
+                    activePets = activePets,
+                    selected = selected,
+                    form = form,
+                    toggle = { pet ->
+                        selected = if (pet.id in selected) selected - pet.id else selected + pet.id
+                        form.clear("pets")
+                    },
+                )
+                FormBlock(question = FormQuestion.notes, title = L("Message"), systemImage = "message-square-text") {
+                    MenuField(
+                        label = L("Recipient email language"), options = listOf("" to L("Automatic"), "en" to L("English"), "es" to L("Spanish")), selection = language, icon = "languages",
+                        hint = L("For people without an account. Existing accounts keep their saved language."),
+                    )
+                    PMTextField(L("Message"), text = message, prompt = L("Optional note shown on the customer approval page."), multiline = true, icon = "message-square-text")
+                }
             }
-            ClientsInvitePetSelector(
-                activePets = activePets,
-                selected = selected,
-                form = form,
-                toggle = { pet ->
-                    selected = if (pet.id in selected) selected - pet.id else selected + pet.id
-                    form.clear("pets")
-                },
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MenuField(label = L("Recipient email language"), options = listOf("" to L("Automatic"), "en" to L("English"), "es" to L("Spanish")), selection = language)
-                Text(L("For people without an account. Existing accounts keep their saved language."), style = Theme.text(12), color = Theme.inkSoft)
-            }
-            PMTextField(L("Message"), text = message, prompt = L("Optional note shown on the customer approval page."), multiline = true)
         }
         LaunchedEffect(Unit) { loadInvitations() }
         reviewing?.let { invitation ->
@@ -306,75 +296,55 @@ private fun ClientsOpenInviteNotice(invitation: ClientsInvitation, onReview: () 
     )
 }
 
-/** "Mascotas a incluir" (web `ProviderClientPetSelector`): a card per active pet, a linked one shown but not choosable. */
+/** "Mascotas a incluir" (web `ProviderClientPetSelector`): a tile per active pet, a linked one shown but not choosable. */
 @Composable
 private fun ClientsInvitePetSelector(activePets: List<ClientsPet>, selected: Set<String>, form: FormState, toggle: (ClientsPet) -> Unit) {
     val error = form.error("pets")
     val shape = RoundedCornerShape(Theme.boxRadius)
-    Column(
-        Modifier
-            .formScrollTarget("pets", form)
-            .fillMaxWidth()
-            .then(if (error != null) Modifier.border(Theme.borderWidth, Theme.destructive.copy(alpha = 0.7f), shape) else Modifier)
-            .padding(if (error == null) 0.dp else 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    FormBlock(
+        question = FormQuestion.who,
+        title = L("Pets to include"),
+        hint = L("Choose which provider-side pet profiles this customer should approve."),
+        systemImage = "paw-print",
+        required = true,
+        modifier = Modifier.formScrollTarget("pets", form),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FieldLabel(L("Pets to include"), required = true)
-            Text(L("Choose which provider-side pet profiles this customer should approve."), style = Theme.text(12), color = Theme.inkSoft)
-        }
-        if (activePets.isEmpty()) {
-            Text(
-                L("This client has no pets available for invitation."),
-                Modifier
-                    .fillMaxWidth()
-                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
-                    .padding(horizontal = 16.dp, vertical = 20.dp),
-                style = Theme.text(14),
-                color = Theme.inkSoft,
-            )
-        } else {
-            InviteAdaptiveGrid(activePets, minimum = 300.dp, spacing = 12.dp) { pet ->
-                ClientsInvitePetCard(pet, active = !pet.isLinked && pet.id in selected) { toggle(pet) }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .then(if (error != null) Modifier.border(Theme.borderWidth, Theme.destructive.copy(alpha = 0.7f), shape) else Modifier)
+                .padding(if (error == null) 0.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (activePets.isEmpty()) {
+                Text(
+                    L("This client has no pets available for invitation."),
+                    Modifier
+                        .fillMaxWidth()
+                        .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
+                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                    style = Theme.text(14),
+                    color = Theme.inkSoft,
+                )
+            } else {
+                FormGridLayout(minimum = PetTile.grid) {
+                    activePets.forEach { pet -> ClientsInvitePetTile(pet, active = !pet.isLinked && pet.id in selected) { toggle(pet) } }
+                }
             }
+            if (error != null) Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
         }
-        if (error != null) Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
     }
 }
 
 @Composable
-private fun ClientsInvitePetCard(pet: ClientsPet, active: Boolean, toggle: () -> Unit) {
+private fun ClientsInvitePetTile(pet: ClientsPet, active: Boolean, toggle: () -> Unit) {
     val linked = pet.isLinked
     val kind = listOfNotNull(ClientsText.species(pet.petSpecies).nonEmpty, pet.petBreed.nonEmpty).joinToString(" · ").nonEmpty ?: L("Pet profile")
     val note = if (linked) L("Already linked@pet") else pet.microchipNumber.nonEmpty?.let { LF("Microchip %@", it) } ?: L("No microchip saved")
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .plainButton(enabled = !linked, onClick = toggle)
-            .semantics { this.selected = active }
-            .alpha(if (linked) 0.6f else 1f)
-            .background(if (active) Theme.wash(Theme.aqua, 18.0) else Theme.surface, shape)
-            .then(
-                if (linked) Modifier.dashedBorder(Theme.borderWidth, if (active) Theme.blue else Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
-                else Modifier.border(Theme.borderWidth, if (active) Theme.blue else Theme.borderSoft, shape)
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PetAvatar(name = pet.petName, species = pet.petSpecies, photoURL = pet.photoUrl, size = 48.dp, modifier = Modifier.border(Theme.borderWidth, Theme.blue, CircleShape))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(pet.petName, style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(kind, style = Theme.text(14), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(note, style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (linked) {
-            Glyph("link-2", 20.dp, tint = Theme.blue)
-        } else {
-            Tick(on = active)
-        }
-    }
+    PetTile(
+        name = pet.petName, species = pet.petSpecies, photoURL = pet.photoUrl, detail = kind, note = note, alarm = linked,
+        selected = active, multiple = !linked, disabled = linked, action = toggle,
+    )
 }
 
 // MARK: - "Invitar a PawMiaw" for many
@@ -599,52 +569,38 @@ private fun ClientsBulkInviteRow(client: ClientsClient, on: Boolean, invalid: Bo
 @Composable
 private fun ClientsBulkOutcome(outcome: ClientsBulkResult, clients: Map<String, ClientsClient>, onInviteOne: (ClientsClient) -> Unit) {
     val name = { id: String -> clients[id]?.ownerName ?: L("A client") }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph("send", 16.dp, tint = Theme.blue)
-            Text(
-                if (outcome.sent.size == 1) L("1 invitation sent") else LF("%d invitations sent", outcome.sent.size),
-                style = Theme.text(14, FontWeight.ExtraBold),
-                color = Theme.inkStrong,
-            )
-        }
-        if (outcome.sent.isEmpty()) {
-            Text(L("None went out."), style = Theme.text(14), color = Theme.inkSoft)
-        } else {
-            FlowLayout(spacing = 6.dp) {
-                outcome.sent.forEach {
-                    Chip(text = name(it.clientId), tone = Chip.Tone.custom(Theme.blue), percent = 10.0, ink = Theme.inkStrong, weight = FontWeight.SemiBold, size = Chip.Size.wide)
+    FormFlow {
+        FormBlock(question = FormQuestion.save, title = if (outcome.sent.size == 1) L("1 invitation sent") else LF("%d invitations sent", outcome.sent.size), systemImage = "send") {
+            if (outcome.sent.isEmpty()) {
+                Text(L("None went out."), style = Theme.text(14), color = Theme.inkSoft)
+            } else {
+                FlowLayout(spacing = 6.dp) {
+                    outcome.sent.forEach {
+                        Chip(text = name(it.clientId), tone = Chip.Tone.custom(Theme.blue), percent = 10.0, ink = Theme.inkStrong, weight = FontWeight.SemiBold, size = Chip.Size.wide)
+                    }
                 }
             }
         }
-    }
-    if (outcome.skipped.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph("circle-slash", 16.dp, tint = Theme.inkSoft)
-                Text(
-                    if (outcome.skipped.size == 1) L("1 not sent") else LF("%d not sent", outcome.skipped.size),
-                    style = Theme.text(14, FontWeight.ExtraBold),
-                    color = Theme.inkStrong,
-                )
-            }
-            val shape = RoundedCornerShape(Theme.boxRadius)
-            Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, shape)) {
-                outcome.skipped.forEachIndexed { index, entry ->
-                    key(entry.clientId) {
-                        if (index > 0) RowDivider()
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(name(entry.clientId), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(clientsBulkSkipReason(entry.reason), style = Theme.text(12), color = Theme.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            val client = clients[entry.clientId]
-                            if (entry.reason == "no_email" && client != null) {
-                                PMButton(L("Their link"), systemImage = "link-2", variant = ButtonVariant.outline, size = ButtonSize.compact) { onInviteOne(client) }
+        if (outcome.skipped.isNotEmpty()) {
+            FormBlock(question = FormQuestion.notes, title = if (outcome.skipped.size == 1) L("1 not sent") else LF("%d not sent", outcome.skipped.size), systemImage = "circle-slash") {
+                val shape = RoundedCornerShape(Theme.boxRadius)
+                Column(Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, shape)) {
+                    outcome.skipped.forEachIndexed { index, entry ->
+                        key(entry.clientId) {
+                            if (index > 0) RowDivider()
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(name(entry.clientId), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(clientsBulkSkipReason(entry.reason), style = Theme.text(12), color = Theme.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                val client = clients[entry.clientId]
+                                if (entry.reason == "no_email" && client != null) {
+                                    PMButton(L("Their link"), systemImage = "link-2", variant = ButtonVariant.outline, size = ButtonSize.compact) { onInviteOne(client) }
+                                }
                             }
                         }
                     }

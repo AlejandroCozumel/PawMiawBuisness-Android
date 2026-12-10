@@ -259,7 +259,6 @@ private fun RecordsRecordSheetBody(
     var removedSaved by remember { mutableStateOf<Set<String>>(emptySet()) }
     var saving by remember { mutableStateOf(false) }
     /** The picked file being dragged into a new place. */
-    var draggingFile by remember { mutableStateOf<UUID?>(null) }
 
     val zone = Workspace.shared.timeZone
     val isEditing = record != null
@@ -370,15 +369,6 @@ private fun RecordsRecordSheetBody(
     val savedFiles: List<RecordsAttachment> = record?.files ?: emptyList()
     fun usedSlots(): Int = savedFiles.count { !removedSaved.contains(it.id) } + newFiles.size
 
-    /** One place earlier or later (TalkBack's way to reorder). */
-    fun move(id: UUID, offset: Int) {
-        val from = newFiles.indexOfFirst { it.id == id }
-        if (from < 0) return
-        val to = from + offset
-        if (to !in newFiles.indices) return
-        newFiles = newFiles.toMutableList().also { java.util.Collections.swap(it, from, to) }
-    }
-
     fun addPhotos(uris: List<Uri>) {
         if (uris.isEmpty()) return
         scope.launch {
@@ -443,9 +433,6 @@ private fun RecordsRecordSheetBody(
         }
     }
 
-    val room = recordsMaxFiles - usedSlots()
-    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxOf(2, room))) { uris -> addPhotos(uris) }
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) addPhotos(listOf(uri)) }
     val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> addFiles(uris) }
 
     // MARK: Saving
@@ -637,13 +624,14 @@ private fun RecordsRecordSheetBody(
 
     @Composable
     fun TypeStep() {
-        ModalSection(title = L("Choose record type"), subtitle = L("Pick the kind of provider-side medical history entry you want to save."), systemImage = "clipboard-list") {
-            // The web's option cards: each kind with its icon, on the sheet's aqua.
-            val aqua = Theme.aqua
-            OptionCards(
-                options = RecordsKind.allCases.map { OptionCard(it, title = it.formLabel, description = it.summaryText, icon = it.systemImage, accent = aqua) },
-                selection = stateOf<RecordsKind>({ kind }, { choose(it) }),
-            )
+        FormFlow {
+            FormBlock(question = FormQuestion.what, title = L("Choose record type"), hint = L("Pick the kind of provider-side medical history entry you want to save.")) {
+                // The web's option cards: each kind with its icon.
+                OptionCards(
+                    options = RecordsKind.allCases.map { OptionCard(it, title = it.formLabel, description = it.summaryText, icon = it.systemImage, hue = FormQuestion.what.hue) },
+                    selection = stateOf<RecordsKind>({ kind }, { choose(it) }),
+                )
+            }
         }
     }
 
@@ -654,12 +642,12 @@ private fun RecordsRecordSheetBody(
         val hint = field.helper?.let { L(it) }
         when (field.input) {
             RecordsField.Input.text ->
-                PMTextField(L(field.label), text = value(field.key), key = key, form = form, prompt = L(field.placeholder), hint = hint, required = required)
+                PMTextField(L(field.label), text = value(field.key), key = key, form = form, prompt = L(field.placeholder), hint = hint, required = required, icon = "pen-line")
             RecordsField.Input.number ->
-                PMTextField(L(field.label), text = value(field.key), key = key, form = form, prompt = L(field.placeholder), hint = hint, keyboard = KeyboardType.Decimal, required = required)
+                PMTextField(L(field.label), text = value(field.key), key = key, form = form, prompt = L(field.placeholder), hint = hint, keyboard = KeyboardType.Decimal, required = required, icon = "pen-line")
             RecordsField.Input.date ->
-                OptionalDateField(label = L(field.label), date = dayValue(field.key), placeholder = L(field.placeholder), key = key, form = form, hint = hint, optional = false, required = required)
-            RecordsField.Input.select -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OptionalDateField(label = L(field.label), date = dayValue(field.key), placeholder = L(field.placeholder), key = key, form = form, hint = hint, optional = false, required = required, icon = "calendar-days")
+            RecordsField.Input.select ->
                 MenuField(
                     label = L(field.label),
                     options = menuOptions(field),
@@ -667,9 +655,9 @@ private fun RecordsRecordSheetBody(
                     key = key,
                     form = form,
                     required = required,
+                    icon = "list-checks",
+                    hint = hint,
                 )
-                if (hint != null) Text(hint, style = Theme.text(13), color = Theme.inkSoft)
-            }
         }
     }
 
@@ -706,9 +694,10 @@ private fun RecordsRecordSheetBody(
                 key = "assignee",
                 form = form,
                 required = true,
+                icon = "user-round",
             )
         } else {
-            FormField(label = L("Assignee"), key = "assignee", form = form, required = true) {
+            FormField(label = L("Assignee"), key = "assignee", form = form, required = true, icon = "user-round", below = true) {
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -729,179 +718,108 @@ private fun RecordsRecordSheetBody(
 
     @Composable
     fun Attachments() {
-        val tileBounds = remember { mutableStateMapOf<UUID, Rect>() }
-        var dragPointer by remember { mutableStateOf(Offset.Zero) }
-        var dragGrab by remember { mutableStateOf(Offset.Zero) }
-
+        val removedCount = savedFiles.count { removedSaved.contains(it.id) }
+        val limits = "${L("Images and PDFs")} · ${LF("up to %@ each", "10 MB")}"
+        // Saved files ("s:…") and new ones ("n:…") as the gallery's items.
+        val items = savedFiles.map { file ->
+            val removed = removedSaved.contains(file.id)
+            FormPhotoItem(
+                id = "s:${file.id}", dimmed = removed, caption = if (removed) L("Removed on save") else file.fileName,
+                removeIcon = if (removed) "undo-2" else "x",
+                removeLabel = if (removed) LF("Keep %@", file.fileName) else LF("Remove %@@file", file.fileName),
+            )
+        } + newFiles.mapIndexed { index, file ->
+            FormPhotoItem(
+                id = "n:${file.id}", image = file.preview, caption = file.name, place = if (newFiles.size > 1) index + 1 else null,
+                removeLabel = LF("Remove %@@file", file.name),
+            )
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (savedFiles.isNotEmpty() || newFiles.isNotEmpty()) {
-                RecordsAdaptiveGrid(minimum = 92.dp, spacing = 10.dp) {
-                    savedFiles.forEach { saved ->
-                        key(saved.id) {
-                            val removed = removedSaved.contains(saved.id)
-                            RecordsFileTile(
-                                name = saved.fileName,
-                                caption = if (removed) L("Removed on save") else L("Saved"),
-                                dimmed = removed,
-                                icon = if (removed) "arrow.uturn.backward" else "xmark",
-                                iconLabel = if (removed) LF("Keep %@", saved.fileName) else LF("Remove %@@file", saved.fileName),
-                                face = { if (saved.isImage) RecordsAuthImage(url = saved.url) else RecordsDocFace(saved.fileName) },
-                            ) {
-                                removedSaved = if (removed) removedSaved - saved.id else removedSaved + saved.id
-                            }
+            // The form kit's gallery: saved files (× marks one to go, ↶ keeps it), then the new ones in
+            // their upload order (a long-press drag moves one), then the add tile and "Choose files".
+            FormPhotos(
+                label = L("Files"),
+                items = items,
+                max = recordsMaxFiles + removedCount,
+                disabled = saving,
+                onPick = { uris -> addPhotos(uris) },
+                onRemove = { id ->
+                    if (id.startsWith("s:")) {
+                        val saved = id.removePrefix("s:")
+                        removedSaved = if (removedSaved.contains(saved)) removedSaved - saved else removedSaved + saved
+                    } else {
+                        newFiles = newFiles.filter { "n:${it.id}" != id }
+                    }
+                },
+                // A new file dragged onto another new one takes its place.
+                onMove = { from, to ->
+                    val source = newFiles.indexOfFirst { "n:${it.id}" == from }
+                    val target = newFiles.indexOfFirst { "n:${it.id}" == to }
+                    if (source >= 0 && target >= 0) {
+                        newFiles = newFiles.toMutableList().also { list -> list.add(target, list.removeAt(source)) }
+                    }
+                },
+                face = { item ->
+                    val saved = savedFiles.firstOrNull { "s:${it.id}" == item.id }
+                    val fresh = newFiles.firstOrNull { "n:${it.id}" == item.id }
+                    when {
+                        saved != null -> if (saved.isImage) RecordsAuthImage(url = saved.url) else RecordsDocFace(saved.fileName)
+                        fresh != null -> {
+                            val preview = fresh.preview
+                            if (preview != null) Image(preview, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            else RecordsDocFace(fresh.name)
                         }
                     }
-                    newFiles.forEachIndexed { index, file ->
-                        key(file.id) {
-                            val place = if (newFiles.size > 1) index + 1 else null
-                            val isDragging = draggingFile == file.id
-                            val moveLabel = LF("Move %@", file.name)
-                            val placeText = place?.let { LF("Place %d of %d", it, newFiles.size) } ?: ""
-                            val earlier = L("Move earlier")
-                            val later = L("Move later")
-                            val removeLabel = LF("Remove %@@file", file.name)
-                            RecordsFileTile(
-                                name = file.name,
-                                caption = null,
-                                dimmed = false,
-                                place = place,
-                                icon = "xmark",
-                                iconLabel = removeLabel,
-                                face = {
-                                    val preview = file.preview
-                                    if (preview != null) {
-                                        Image(preview, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                    } else {
-                                        RecordsDocFace(file.name)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .onGloballyPositioned { tileBounds[file.id] = it.boundsInRoot() }
-                                    .zIndex(if (isDragging) 1f else 0f)
-                                    .then(if (isDragging) Modifier else Modifier.recordsAnimatePlacement())
-                                    .graphicsLayer {
-                                        if (draggingFile == file.id) {
-                                            val bounds = tileBounds[file.id]
-                                            if (bounds != null) {
-                                                translationX = dragPointer.x - dragGrab.x - bounds.left
-                                                translationY = dragPointer.y - dragGrab.y - bounds.top
-                                            }
-                                            scaleX = 1.04f
-                                            scaleY = 1.04f
-                                        }
-                                    }
-                                    // Long-press and drag into another place: they upload in this order (the web's picker).
-                                    .pointerInput(file.id) {
-                                        detectDragGesturesAfterLongPress(
-                                            onDragStart = { grab ->
-                                                val bounds = tileBounds[file.id]
-                                                if (bounds != null) {
-                                                    draggingFile = file.id
-                                                    dragGrab = grab
-                                                    dragPointer = bounds.topLeft + grab
-                                                }
-                                            },
-                                            onDrag = { change, amount ->
-                                                if (draggingFile != file.id) return@detectDragGesturesAfterLongPress
-                                                change.consume()
-                                                dragPointer += amount
-                                                // Moves into the place of the one it is over, as it passes (the web's `rectSortingStrategy`).
-                                                val target = newFiles.firstOrNull { it.id != file.id && tileBounds[it.id]?.contains(dragPointer) == true }
-                                                if (target != null) {
-                                                    val from = newFiles.indexOfFirst { it.id == file.id }
-                                                    val to = newFiles.indexOfFirst { it.id == target.id }
-                                                    if (from >= 0 && to >= 0) {
-                                                        newFiles = newFiles.toMutableList().also { list ->
-                                                            val moved = list.removeAt(from)
-                                                            list.add(to, moved)
-                                                        }
-                                                    }
-                                                }
-                                            },
-                                            onDragEnd = { draggingFile = null },
-                                            onDragCancel = { draggingFile = null },
-                                        )
-                                    }
-                                    .clearAndSetSemantics {
-                                        contentDescription = moveLabel
-                                        stateDescription = placeText
-                                        customActions = listOf(
-                                            CustomAccessibilityAction(earlier) { move(file.id, -1); true },
-                                            CustomAccessibilityAction(later) { move(file.id, 1); true },
-                                            CustomAccessibilityAction(removeLabel) { newFiles = newFiles.filter { it.id != file.id }; true },
-                                        )
-                                    },
-                            ) {
-                                newFiles = newFiles.filter { it.id != file.id }
-                            }
+                },
+                extra = {
+                    if (recordsMaxFiles - usedSlots() > 0) {
+                        PMButton(L("Choose files"), systemImage = "file-plus", variant = ButtonVariant.outline, size = ButtonSize.compact, enabled = !saving) {
+                            importFiles.launch(arrayOf("application/pdf", "image/jpeg", "image/png", "image/heic", "image/gif", "image/webp"))
                         }
                     }
-                }
-            }
-            val roomLeft = recordsMaxFiles - usedSlots()
-            val limits = "${L("Images and PDFs")} · ${LF("up to %@ each", "10 MB")}"
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (newFiles.size > 1) L("Drag to change the order.") else limits,
-                    style = Theme.text(12), color = Theme.inkSoft,
-                    modifier = Modifier.weight(1f).padding(end = 4.dp),
-                )
-                Text(
-                    if (roomLeft <= 0) LF("Full: %d of %d", recordsMaxFiles, recordsMaxFiles) else LF("%d of %d", usedSlots(), recordsMaxFiles),
-                    style = Theme.text(12, FontWeight.Bold).monospacedDigit(),
-                    color = Theme.inkSoft,
-                    modifier = Modifier
-                        .background(if (roomLeft <= 0) Theme.wash(Theme.mango, 30.0) else Theme.surfaceMuted, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
-            if (roomLeft > 0) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PMButton(L("Choose photos"), systemImage = "images", variant = ButtonVariant.outline, size = ButtonSize.compact, enabled = !saving) {
-                        val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        if (roomLeft >= 2) pickPhotos.launch(request) else pickPhoto.launch(request)
-                    }
-                    PMButton(L("Choose files"), systemImage = "file-plus", variant = ButtonVariant.outline, size = ButtonSize.compact, enabled = !saving) {
-                        importFiles.launch(arrayOf("application/pdf", "image/jpeg", "image/png", "image/heic", "image/gif", "image/webp"))
-                    }
-                }
-            }
+                },
+            )
+            Text(if (newFiles.size > 1) L("Drag to change the order.") else limits, style = Theme.text(12), color = Theme.inkSoft)
         }
     }
 
     @Composable
     fun DetailsStep() {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            PMTextField(L("Title"), text = titleBinding, key = "title", form = form, prompt = LF("e.g. %@", kind.titlePlaceholder), required = true)
+        FormFlow {
+            PMTextField(L("Title"), text = titleBinding, key = "title", form = form, prompt = LF("e.g. %@", kind.titlePlaceholder), required = true, icon = "pen-line")
 
             val fields = kind.fields.filter { it.isShown(values) }
             if (fields.isNotEmpty()) {
-                ModalSection(
+                FormBlock(
+                    question = FormQuestion.health,
                     title = LF("%@ details", if (RecordsText.isSpanish) kind.formLabel.lowercase() else kind.formLabel),
                     systemImage = kind.systemImage,
                 ) {
-                    fields.forEach { field -> key(field.key) { FieldView(field) } }
+                    FormGrid {
+                        fields.forEach { field -> key(field.key) { FieldView(field) } }
+                    }
                 }
             }
 
-            OptionalDateField(
-                label = kind.eventDateLabel, date = eventDate, placeholder = L("Choose a day"),
-                max = Instant.now(), key = "eventDate", form = form, optional = false, required = true,
-            )
-
-            AssigneeField()
+            FormGrid {
+                OptionalDateField(
+                    label = kind.eventDateLabel, date = eventDate, placeholder = L("Choose a day"),
+                    max = Instant.now(), key = "eventDate", form = form, optional = false, required = true, icon = "calendar-days",
+                )
+                AssigneeField()
+            }
 
             PMTextField(
                 if (kind == RecordsKind.vetVisit) L("Owner summary") else L("Summary"), text = summary, key = "summary", form = form,
                 prompt = if (kind == RecordsKind.vetVisit) L("Short recap the owner can understand quickly") else L("Quick clinical summary"),
-                multiline = true,
+                multiline = true, icon = "align-left",
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OptionalDateField(
                     label = if (kind.hasNextDose) L("Next dose") else L("Follow-up date"), date = followUpDate,
                     placeholder = if (kind.hasNextDose) L("Add the next dose") else L("Add follow-up"),
-                    min = LocalDate.now(zone).atStartOfDay(zone).toInstant(), key = "followUpDate", form = form, optional = false,
+                    min = LocalDate.now(zone).atStartOfDay(zone).toInstant(), key = "followUpDate", form = form, optional = false, icon = "calendar-clock",
                 )
                 if (kind.hasNextDose) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -918,28 +836,28 @@ private fun RecordsRecordSheetBody(
                 L("Details"), text = details, key = "details", form = form,
                 prompt = if (kind == RecordsKind.vetVisit) L("Owner-facing visit details, what happened today, and anything useful to remember.")
                 else L("Clinical notes, observations, medication details, or anything the team should remember."),
-                multiline = true,
+                multiline = true, icon = "align-left",
             )
 
-            ModalSection(
+            FormBlock(
+                question = FormQuestion.notes,
                 title = L("Attachments"),
-                subtitle = L("Images and PDFs that belong to this record, up to 10 MB each with a maximum of 6 files."),
+                hint = L("Images and PDFs that belong to this record, up to 10 MB each with a maximum of 6 files."),
                 systemImage = "paperclip",
-                tint = Theme.borderSoft,
             ) {
                 Attachments()
             }
 
-            ModalSection(
+            FormBlock(
+                question = FormQuestion.notes,
                 title = L("Internal"),
-                subtitle = L("Staff-only context. This note stays separate from the owner-facing record."),
+                hint = L("Staff-only context. This note stays separate from the owner-facing record."),
                 systemImage = "lock",
-                tint = Theme.pink,
             ) {
                 PMTextField(
                     L("Internal note"), text = internalNote, key = "internalNote", form = form,
                     prompt = L("Private clinical context, follow-up rationale, or anything the team should keep internal."),
-                    multiline = true,
+                    multiline = true, icon = "lock",
                 )
             }
         }
@@ -1008,126 +926,6 @@ private fun RecordsDocFace(name: String) {
             modifier = Modifier.background(Theme.surface, CircleShape).padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
-}
-
-/** A file in the sheet: its face in a square, a round ✕ (or ↶) at its corner, its place in the upload order, its name. */
-@Composable
-private fun RecordsFileTile(
-    name: String,
-    caption: String?,
-    dimmed: Boolean,
-    place: Int? = null,
-    icon: String,
-    iconLabel: String,
-    face: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    action: () -> Unit,
-) {
-    val shape = RoundedCornerShape(Theme.chipRadius)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .alpha(if (dimmed) 0.4f else 1f)
-                    .clip(shape)
-                    .border(Theme.borderWidth, Theme.borderSoft, shape),
-            ) { face() }
-            // Its place in the upload order, when there is more than one.
-            if (place != null) {
-                Box(
-                    Modifier.align(Alignment.BottomStart).padding(5.dp).size(22.dp).background(Theme.inkStrong, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("$place", style = brandText(11, FontWeight.ExtraBold), color = Theme.surface)
-                }
-            }
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(5.dp)
-                    .size(26.dp)
-                    .background(Theme.surface, CircleShape)
-                    .border(Theme.borderWidth, Theme.borderSoft, CircleShape)
-                    .plainButton(label = iconLabel, onClick = action),
-                contentAlignment = Alignment.Center,
-            ) {
-                Glyph(icon, 14.dp, tint = Theme.inkStrong)
-            }
-        }
-        RecordsMiddleTruncatedText(name, Theme.text(11, FontWeight.Bold), Theme.inkStrong)
-        if (caption != null) Text(caption, style = Theme.text(11), color = Theme.inkSoft)
-    }
-}
-
-/** SwiftUI `.lineLimit(1).truncationMode(.middle)`: a file name's start, "…", its end (the extension). */
-@Composable
-private fun RecordsMiddleTruncatedText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
-    val measurer = rememberTextMeasurer()
-    BoxWithConstraints(modifier) {
-        val room = constraints.maxWidth
-        val bounded = constraints.hasBoundedWidth
-        val shown = remember(text, room, style) {
-            fun fits(value: String) = measurer.measure(value, style, maxLines = 1, softWrap = false).size.width <= room
-            fun cut(keep: Int): String {
-                val head = (keep + 1) / 2
-                return text.take(head) + "…" + text.takeLast(keep - head)
-            }
-            if (!bounded || fits(text)) text else {
-                var low = 0
-                var high = text.length - 1
-                while (low < high) {
-                    val mid = (low + high + 1) / 2
-                    if (fits(cut(mid))) low = mid else high = mid - 1
-                }
-                cut(low)
-            }
-        }
-        Text(shown, style = style, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
-    }
-}
-
-/**
- * SwiftUI `LazyVGrid(columns: [GridItem(.adaptive(minimum:), spacing:)])`: as many columns of at
- * least `minimum` as fit, sharing the width; every tile one child of one layout, so a tile moved
- * to another row keeps its state (a drag goes on).
- */
-@Composable
-private fun RecordsAdaptiveGrid(minimum: androidx.compose.ui.unit.Dp, spacing: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
-    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val gap = spacing.roundToPx()
-        val columns = maxOf(1, (width + gap) / (minimum.roundToPx() + gap))
-        val tile = maxOf(0, (width - gap * (columns - 1)) / columns)
-        val placeables = measurables.map { it.measure(Constraints.fixedWidth(tile)) }
-        val rows = placeables.chunked(columns)
-        val heights = rows.map { row -> row.maxOf { it.height } }
-        val height = heights.sum() + gap * maxOf(0, rows.size - 1)
-        layout(width, height) {
-            var y = 0
-            rows.forEachIndexed { r, row ->
-                row.forEachIndexed { c, placeable -> placeable.place(c * (tile + gap), y) }
-                y += heights[r] + gap
-            }
-        }
-    }
-}
-
-/** A tile glides to its new place when the order changes (iOS `.animation(.easeInOut(duration: 0.2), value:)`). */
-private fun Modifier.recordsAnimatePlacement(): Modifier = composed {
-    val scope = rememberCoroutineScope()
-    var target by remember { mutableStateOf<IntOffset?>(null) }
-    var animatable by remember { mutableStateOf<Animatable<IntOffset, AnimationVector2D>?>(null) }
-    this
-        .onPlaced { target = it.positionInParent().round() }
-        .offset {
-            val goal = target ?: return@offset IntOffset.Zero
-            val anim = animatable ?: Animatable(goal, IntOffset.VectorConverter).also { animatable = it }
-            if (anim.targetValue != goal) {
-                scope.launch { anim.animateTo(goal, tween(200, easing = FastOutSlowInEasing)) }
-            }
-            anim.value - goal
-        }
 }
 
 // MARK: - Reading a picked file

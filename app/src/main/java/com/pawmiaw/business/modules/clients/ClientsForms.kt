@@ -147,42 +147,53 @@ fun ClientsPetFields(
     nameWarning: String? = null,
 ) {
     if (linked) {
-        ModalSection(title = L("Linked household profile"), systemImage = "link-2", tint = Theme.aqua) {
+        FormBlock(question = FormQuestion.who, title = L("Linked household profile"), systemImage = "link-2") {
             val synced = linkedPet?.profileLastSyncedAt.nonEmpty?.let { LF("Last synced %@.", DateText.date(it)) }
-            Text(
-                listOfNotNull(L("Name, species and photo come from the family. Breed, sex, birthday, weight and microchip are your clinic’s own record: the family’s profile only fills what you leave empty."), synced).joinToString(" "),
-                style = Theme.text(12),
-                color = Theme.inkSoft,
+            FormNotice(
+                message = listOfNotNull(L("Name, species and photo come from the family. Breed, sex, birthday, weight and microchip are your clinic’s own record: the family’s profile only fills what you leave empty."), synced).joinToString(" "),
             )
             if (linkedPet != null) {
-                FactRow(label = L("Name"), value = linkedPet.petName)
-                FactRow(label = L("Species"), value = ClientsText.species(linkedPet.petSpecies))
+                FormFacts(listOf(
+                    FormFact(L("Name"), value = linkedPet.petName.nonEmpty ?: "—", icon = "paw-print"),
+                    FormFact(L("Species"), value = ClientsText.species(linkedPet.petSpecies).nonEmpty ?: "—", icon = "shapes"),
+                ))
             }
             linkedExtra?.invoke()
         }
     }
-    ModalSection(title = L("Pet profile"), systemImage = "paw-print", tint = Theme.pink) {
-        if (!linked) {
-            PhotoField(label = L("Pet photo"), hint = L("Optional, but useful for recognition."), currentURL = currentPhotoURL, draft = draft.photoState, shape = PhotoField.Shape.circle, optional = false, allowsRemove = false, addTitle = L("Upload photo"))
-            PMTextField(L("Pet name"), text = draft.nameState, key = "petName", form = form, prompt = namePrompt, capitalization = KeyboardCapitalization.Words, required = true)
-            if (nameWarning != null && form.error("petName") == null) {
-                NoticeCard(tone = NoticeCard.Tone.warning, message = nameWarning, icon = null)
+    FormBlock(
+        question = FormQuestion.who,
+        title = L("Pet profile"),
+        systemImage = "paw-print",
+        action = if (!linked) ({
+            FormPhoto(label = L("Pet photo"), currentURL = currentPhotoURL, draft = draft.photoState, placeholder = FormPhoto.Placeholder.species(draft.species), allowsRemove = false)
+        }) else null,
+    ) {
+        FormGrid {
+            if (!linked) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PMTextField(L("Pet name"), text = draft.nameState, key = "petName", form = form, prompt = namePrompt, capitalization = KeyboardCapitalization.Words, required = true, icon = "paw-print")
+                    if (nameWarning != null && form.error("petName") == null) {
+                        FormNotice(tone = FormNotice.Tone.warn, message = nameWarning)
+                    }
+                }
+                MenuField(label = L("Pet species"), options = ClientsText.speciesOptions, selection = draft.speciesState, required = true, icon = "shapes")
             }
-            MenuField(label = L("Pet species"), options = ClientsText.speciesOptions, selection = draft.speciesState, required = true)
+            PMTextField(L("Breed"), text = draft.breedState, prompt = L("Optional breed or type"), capitalization = KeyboardCapitalization.Words, icon = "tag")
+            OptionalDateField(
+                label = L("Birthday"),
+                date = stateOf({ if (draft.hasBirthday) draft.birthday else null }, { day ->
+                    draft.hasBirthday = day != null
+                    if (day != null) draft.birthday = day
+                }),
+                placeholder = L("Add birthday"),
+                zone = ZoneId.systemDefault(),
+                max = Instant.now(),
+                optional = false,
+                icon = "calendar-days",
+            )
         }
-        PMTextField(L("Breed"), text = draft.breedState, prompt = L("Optional breed or type"), capitalization = KeyboardCapitalization.Words)
-        OptionalDateField(
-            label = L("Birthday"),
-            date = stateOf({ if (draft.hasBirthday) draft.birthday else null }, { day ->
-                draft.hasBirthday = day != null
-                if (day != null) draft.birthday = day
-            }),
-            placeholder = L("Add birthday"),
-            zone = ZoneId.systemDefault(),
-            max = Instant.now(),
-            optional = false,
-        )
-        FormField(label = L("Sex")) {
+        FormField(label = L("Sex"), icon = "venus", below = true) {
             ChoiceCards(
                 tiles = listOf(
                     ChoiceCards.Tile("female", L("Female"), "venus"),
@@ -192,7 +203,7 @@ fun ClientsPetFields(
                 selection = draft.sexState,
             )
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        FormGrid {
             PMTextField(
                 L("Weight"),
                 text = draft.weightState,
@@ -200,19 +211,19 @@ fun ClientsPetFields(
                 form = form,
                 prompt = if (draft.unit == "kg") L("e.g. 12.5") else L("e.g. 27.5"),
                 keyboard = KeyboardType.Decimal,
-                modifier = Modifier.weight(1f),
+                icon = "weight",
             )
-            FormField(label = L("Unit"), modifier = Modifier.weight(1f)) {
+            FormField(label = L("Unit"), icon = "scale", below = true) {
                 ChoiceCards(tiles = listOf(ChoiceCards.Tile("kg", "KG"), ChoiceCards.Tile("lb", "LB")), selection = draft.unitState)
             }
+            PMTextField(L("Microchip number"), text = draft.microchipState, prompt = L("Optional chip number"), keyboard = KeyboardType.Ascii, capitalization = KeyboardCapitalization.None, icon = "scan-barcode")
+            preferredVet?.invoke()
         }
-        PMTextField(L("Microchip number"), text = draft.microchipState, prompt = L("Optional chip number"), keyboard = KeyboardType.Ascii, capitalization = KeyboardCapitalization.None)
-        preferredVet?.invoke()
         // A linked pet's neuter status is the family's (web: no switch for it).
         if (!linked) {
-            ToggleRow(title = L("Neutered or spayed"), subtitle = L("Save this now if it is already known."), isOn = draft.neuteredState)
+            ToggleRow(title = L("Neutered or spayed"), subtitle = L("Save this now if it is already known."), isOn = draft.neuteredState, icon = "heart-pulse")
         }
-        PMTextField(L("Pet notes"), text = draft.notesState, prompt = notesPrompt, multiline = true)
+        PMTextField(L("Pet notes"), text = draft.notesState, prompt = notesPrompt, multiline = true, icon = "notebook-pen")
     }
 }
 
@@ -301,27 +312,36 @@ private fun ClientsContactFields(
     /** The notice's client is chosen for what is being made ("Choose {name}"), not opened. */
     choosing: Boolean = false,
 ) {
-    ModalSection(title = L("Client profile"), systemImage = "contact-round", tint = Theme.aqua) {
-        PhotoField(label = L("Client photo"), hint = L("Optional, but useful for recognition."), currentURL = currentPhotoURL, draft = photo, shape = PhotoField.Shape.circle, optional = false, allowsRemove = false, addTitle = L("Upload photo"))
-        PMTextField(L("First name"), text = firstName, key = "ownerFirstName", form = form, prompt = L("e.g. Alejandro"), capitalization = KeyboardCapitalization.Words, required = true)
-        PMTextField(L("Last name"), text = lastName, prompt = L("Optional last name"), capitalization = KeyboardCapitalization.Words)
-    }
-    ModalSection(title = L("Contact details"), systemImage = "message-square-text", tint = Theme.butter) {
-        PMTextField(L("Client email"), text = email, key = "ownerEmail", form = form, prompt = "azamora@example.com", keyboard = KeyboardType.Email)
-        PMTextField(L("Client phone"), text = phone, key = "ownerPhone", form = form, prompt = "+52 55 1234 5678", keyboard = KeyboardType.Phone)
-        // Someone on file already has this phone or email: open them instead of adding a second.
-        ClientsExistingClientNotice(phone = phone.value, email = email.value, excludeClientId = clientId, onOpenClient = onOpenClient, choosing = choosing)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MenuField(label = L("Language to write to this client in"), options = listOf("" to L("Automatic"), "en" to L("English"), "es" to L("Spanish")), selection = language)
-            Text(
-                L("Emails and ready-made messages to this client go out in it. Automatic uses the business’s language; someone with a PawMiaw account gets emails in their account’s language."),
-                style = Theme.text(12),
-                color = Theme.inkSoft,
-            )
+    FormBlock(
+        question = FormQuestion.who,
+        title = L("Client profile"),
+        systemImage = "contact-round",
+        action = {
+            FormPhoto(label = L("Client photo"), currentURL = currentPhotoURL, draft = photo, placeholder = FormPhoto.Placeholder.initials("${firstName.value} ${lastName.value}"), allowsRemove = false)
+        },
+    ) {
+        FormGrid {
+            PMTextField(L("First name"), text = firstName, key = "ownerFirstName", form = form, prompt = L("e.g. Alejandro"), capitalization = KeyboardCapitalization.Words, required = true, icon = "user-round")
+            PMTextField(L("Last name"), text = lastName, prompt = L("Optional last name"), capitalization = KeyboardCapitalization.Words, icon = "user-round")
         }
     }
-    ModalSection(title = L("Client notes"), systemImage = "notebook-pen", tint = Theme.borderSoft) {
-        PMTextField(L("Client notes"), text = notes, prompt = L("Anything the clinic should remember about this client contact."), multiline = true)
+    FormBlock(question = FormQuestion.contact, title = L("Contact details"), systemImage = "message-square-text") {
+        FormGrid {
+            PMTextField(L("Client email"), text = email, key = "ownerEmail", form = form, prompt = "azamora@example.com", keyboard = KeyboardType.Email, icon = "mail")
+            PhoneField(L("Client phone"), phone = phone, key = "ownerPhone", form = form)
+        }
+        // Someone on file already has this phone or email: open them instead of adding a second.
+        ClientsExistingClientNotice(phone = phone.value, email = email.value, excludeClientId = clientId, onOpenClient = onOpenClient, choosing = choosing)
+        MenuField(
+            label = L("Language to write to this client in"),
+            options = listOf("" to L("Automatic"), "en" to L("English"), "es" to L("Spanish")),
+            selection = language,
+            icon = "languages",
+            hint = L("Emails and ready-made messages to this client go out in it. Automatic uses the business’s language; someone with a PawMiaw account gets emails in their account’s language."),
+        )
+    }
+    FormBlock(question = FormQuestion.notes, title = L("Client notes"), systemImage = "notebook-pen") {
+        PMTextField(L("Client notes"), text = notes, prompt = L("Anything the clinic should remember about this client contact."), multiline = true, icon = "notebook-pen")
     }
 }
 
@@ -569,12 +589,16 @@ fun ClientsCreateSheet(
         modifier = modifier,
     ) {
         if (step == 0) {
-            ClientsContactFields(photo = clientPhoto, firstName = firstName, lastName = lastName, email = email, phone = phone, language = language, notes = notes, form = form, onOpenClient = openExisting, choosing = choosing)
+            FormFlow {
+                ClientsContactFields(photo = clientPhoto, firstName = firstName, lastName = lastName, email = email, phone = phone, language = language, notes = notes, form = form, onOpenClient = openExisting, choosing = choosing)
+            }
             clientsQuietNote(text = L("Their first pet comes next. The client and the pet are saved together at the end."))
         } else {
             // Said again before saving: on the first step it is under the phone, easy to miss.
             ClientsExistingClientNotice(phone = phone.value, email = email.value, onOpenClient = openExisting, choosing = choosing)
-            ClientsPetFields(draft = pet, form = form, notesPrompt = L("Anything the clinic should remember about this pet intake."))
+            FormFlow {
+                ClientsPetFields(draft = pet, form = form, notesPrompt = L("Anything the clinic should remember about this pet intake."))
+            }
             clientsQuietNote(text = L("“Add client” saves the client and this pet together. You can add more pets later."))
             if (selfLinkAsk) {
                 ClientsSelfLinkCard(email = email.value.trim(), working = saving) { save(selfLink = it) }
@@ -669,11 +693,13 @@ fun ClientsEditClientSheet(
         onPrimary = if (selfLinkAsk) null else ({ save(selfLink = null) }),
         modifier = modifier,
     ) {
-        ClientsContactFields(
-            photo = photo, currentPhotoURL = client.photoUrl, firstName = firstName, lastName = lastName, email = email, phone = phone,
-            language = language, notes = notes, form = form, clientId = client.id,
-            onOpenClient = onOpenClient?.let { open -> { id: String -> dismiss(); open(id) } },
-        )
+        FormFlow {
+            ClientsContactFields(
+                photo = photo, currentPhotoURL = client.photoUrl, firstName = firstName, lastName = lastName, email = email, phone = phone,
+                language = language, notes = notes, form = form, clientId = client.id,
+                onOpenClient = onOpenClient?.let { open -> { id: String -> dismiss(); open(id) } },
+            )
+        }
         if (selfLinkAsk) {
             ClientsSelfLinkCard(email = email.value.trim(), working = saving) { save(selfLink = it) }
         }
@@ -743,7 +769,9 @@ fun ClientsAddPetSheet(client: ClientsClient, modifier: Modifier = Modifier, onS
         onPrimary = { save() },
         modifier = modifier,
     ) {
-        ClientsPetFields(draft = pet, form = form, namePrompt = L("e.g. Nina"), nameWarning = sameNamedPet?.let { LF("%@ already has a pet called %@.", client.ownerName, it) })
+        FormFlow {
+            ClientsPetFields(draft = pet, form = form, namePrompt = L("e.g. Nina"), nameWarning = sameNamedPet?.let { LF("%@ already has a pet called %@.", client.ownerName, it) })
+        }
     }
 }
 
@@ -824,28 +852,27 @@ fun ClientsEditPetSheet(clientName: String, pet: ClientsPet, onSaved: () -> Unit
         onPrimary = { save() },
         modifier = modifier,
     ) {
-        ClientsPetFields(
-            draft = draft,
-            form = form,
-            linked = pet.isLinked,
-            currentPhotoURL = pet.photoUrl,
-            linkedPet = if (pet.isLinked) pet else null,
-            linkedExtra = if (pet.isLinked && differences.isNotEmpty()) ({ ClientsDifferencesBox(differences, saving = saving, use = { use(it) }) }) else null,
-            preferredVet = {
-                // The preferred vet: only a linked pet keeps one.
-                val vetOptions = listOf("" to L("No preferred vet yet")) + members.map { it.id to it.label }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormFlow {
+            ClientsPetFields(
+                draft = draft,
+                form = form,
+                linked = pet.isLinked,
+                currentPhotoURL = pet.photoUrl,
+                linkedPet = if (pet.isLinked) pet else null,
+                linkedExtra = if (pet.isLinked && differences.isNotEmpty()) ({ ClientsDifferencesBox(differences, saving = saving, use = { use(it) }) }) else null,
+                preferredVet = {
+                    // The preferred vet: only a linked pet keeps one.
+                    val vetOptions = listOf("" to L("No preferred vet yet")) + members.map { it.id to it.label }
                     Disabled(!pet.isLinked) {
-                        MenuField(label = L("Preferred vet"), options = vetOptions, selection = draft.preferredMemberIdState, modifier = Modifier.alpha(if (pet.isLinked) 1f else 0.5f))
+                        MenuField(
+                            label = L("Preferred vet"), options = vetOptions, selection = draft.preferredMemberIdState, icon = "stethoscope",
+                            hint = if (pet.isLinked) L("Use this to override which vet should stay preferred for this linked pet.") else L("Preferred vet becomes available once this pet is linked to a real household."),
+                            modifier = Modifier.alpha(if (pet.isLinked) 1f else 0.5f),
+                        )
                     }
-                    Text(
-                        if (pet.isLinked) L("Use this to override which vet should stay preferred for this linked pet.") else L("Preferred vet becomes available once this pet is linked to a real household."),
-                        style = Theme.text(12),
-                        color = Theme.inkSoft,
-                    )
-                }
-            },
-        )
+                },
+            )
+        }
     }
     LaunchedEffect(Unit) {
         members = ClientsMembers.load()
@@ -862,30 +889,23 @@ fun ClientsEditPetSheet(clientName: String, pet: ClientsPet, onSaved: () -> Unit
 /** Where the family's profile differs (web: the mango box in the linked section). */
 @Composable
 private fun ClientsDifferencesBox(differences: List<ClientsFamilyDifference>, saving: Boolean, use: (ClientsFamilyDifference) -> Unit) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Theme.wash(Theme.mango, 10.0), shape)
-            .border(Theme.borderWidth, Theme.mango, shape)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(L("The family’s profile says something else"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-        differences.forEach { difference ->
-            key(difference.id) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        LF("%1\$@: the family says %2\$@ · you have %3\$@", difference.label, difference.text(difference.family), difference.text(difference.clinic)),
-                        Modifier.weight(1f),
-                        style = Theme.text(14),
-                        color = Theme.inkStrong,
-                    )
-                    PMButton(L("Use this"), variant = ButtonVariant.outline, size = ButtonSize.compact, enabled = !saving) { use(difference) }
+    NoticeCard(tone = NoticeCard.Tone.warning, title = L("The family’s profile says something else"), content = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            differences.forEach { difference ->
+                key(difference.id) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            LF("%1\$@: the family says %2\$@ · you have %3\$@", difference.label, difference.text(difference.family), difference.text(difference.clinic)),
+                            Modifier.weight(1f),
+                            style = Theme.text(14),
+                            color = Theme.inkStrong,
+                        )
+                        PMButton(L("Use this"), variant = ButtonVariant.outline, size = ButtonSize.compact, enabled = !saving) { use(difference) }
+                    }
                 }
             }
         }
-    }
+    })
 }
 
 // MARK: - The family's profile, where it differs

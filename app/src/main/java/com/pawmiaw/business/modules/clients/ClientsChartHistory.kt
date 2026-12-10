@@ -1292,18 +1292,26 @@ fun ClientsWeightSheet(chart: ClientsChart, onSaved: suspend () -> Unit, modifie
         onPrimary = { save() },
         modifier = modifier,
     ) {
-        PMTextField(
-            L("Weight (kg)"), text = kilograms, key = "weight", form = form, prompt = "12.4",
-            hint = change?.let { LF("That is %d%% from the last weight — check it’s right.", (it * 100).roundToInt()) },
-            keyboard = KeyboardType.Decimal, required = true,
-        )
-        DateTimeField(
-            label = L("Day"), date = day, zone = ZoneId.systemDefault(), max = Instant.now(),
-            components = setOf(DatePickerComponent.date), key = "day", form = form,
-        )
-        PMTextField(L("Note (optional)"), text = notes, prompt = L("e.g. Fasting, before surgery"))
-        if (chart.pet.linked == true) {
-            ToggleRow(title = L("Show it to the family in PawMiaw"), isOn = shared)
+        FormFlow {
+            FormBlock(question = FormQuestion.health, title = L("Weight"), systemImage = "scale") {
+                FormGrid {
+                    PMTextField(
+                        L("Weight (kg)"), text = kilograms, key = "weight", form = form, prompt = "12.4",
+                        keyboard = KeyboardType.Decimal, required = true, icon = "scale",
+                    )
+                    DateTimeField(
+                        label = L("Day"), date = day, zone = ZoneId.systemDefault(), max = Instant.now(),
+                        components = setOf(DatePickerComponent.date), key = "day", form = form, icon = "calendar-days",
+                    )
+                }
+                change?.let {
+                    FormNotice(tone = FormNotice.Tone.warn, message = LF("That is %d%% from the last weight — check it’s right.", (it * 100).roundToInt()))
+                }
+                PMTextField(L("Note (optional)"), text = notes, prompt = L("e.g. Fasting, before surgery"), icon = "notebook-pen")
+                if (chart.pet.linked == true) {
+                    ToggleRow(title = L("Show it to the family in PawMiaw"), isOn = shared, icon = "users-round")
+                }
+            }
         }
     }
 }

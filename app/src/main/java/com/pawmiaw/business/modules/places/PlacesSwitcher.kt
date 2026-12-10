@@ -292,7 +292,7 @@ private fun addPathTitle(path: PlacesAddPath): String = when (path) {
 private fun addPathHint(path: PlacesAddPath): String = when (path) {
     PlacesAddPath.buyAddon -> L("An extra location, from Subscription")
     PlacesAddPath.talkToSales -> L("Enterprise is a quote from our team")
-    else -> L("Starter is for one place")
+    else -> if (Workspace.shared.current?.plan == "free") L("The Free plan has one location") else L("Starter is for one place")
 }
 
 /** The place as a pill (the top bar), web `MobileSwitcherRow`. */

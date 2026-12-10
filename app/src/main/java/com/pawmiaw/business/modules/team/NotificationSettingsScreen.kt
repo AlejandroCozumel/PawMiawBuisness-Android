@@ -407,88 +407,34 @@ private fun CategoryRow(item: MutableState<TeamNotificationChoice>, saving: Bool
         }
         val timing = TeamNotificationCopy.timing(category)
         if (timing != null) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Theme.surfaceMuted, box)
-                    .border(Theme.borderWidth, Theme.borderSoft, box)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph("clock-3", 16.dp, tint = Theme.blue)
-                    Text(timing.title, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(timing.description, style = Theme.text(12), color = Theme.inkSoft)
-                FlowLayout(spacing = 8.dp, modifier = Modifier.padding(top = 8.dp)) {
-                    timing.options.forEach { (value, label) ->
-                        val on = item.value.leadTimes.contains(value)
-                        Box(
-                            Modifier
-                                .plainButton(enabled = !saving) {
-                                    val next = item.value.leadTimes.toMutableSet()
-                                    if (on) {
-                                        if (next.size > 1) next.remove(value)
-                                    } else {
-                                        next.add(value)
-                                    }
-                                    item.value = item.value.copy(leadTimes = timing.options.map { it.first }.filter { next.contains(it) })
-                                }
-                                .semantics { selected = on }
-                                .heightIn(min = 36.dp)
-                                .background(if (on) Theme.wash(Theme.lime, 42.0) else Theme.surface, CapsuleShape)
-                                .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, CapsuleShape)
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(label, style = Theme.text(12, FontWeight.Bold), color = if (on) Theme.inkStrong else Theme.inkSoft)
-                        }
-                    }
+            FormField(label = timing.title, hint = timing.description) {
+                // At least one is kept: taking off the last does nothing.
+                val leadTimes: MutableState<Set<Int>> = stateOf({ item.value.leadTimes.toSet() }, { next ->
+                    if (next.isNotEmpty()) item.value = item.value.copy(leadTimes = timing.options.map { it.first }.filter { next.contains(it) })
+                })
+                Disabled(saving) {
+                    FormChoices(
+                        options = timing.options.map { (value, label) -> OptionCard(value, title = label, icon = null, hue = Hue.mint) },
+                        selection = leadTimes,
+                        minimum = 120.dp,
+                    )
                 }
             }
         } else {
             val (title, description) = TeamNotificationCopy.notice(category)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Theme.surfaceMuted, box)
-                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph("bell", 16.dp, tint = Theme.blue)
-                    Text(title, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(description, style = Theme.text(12), color = Theme.inkSoft)
-            }
+            FormNotice(title = title, message = description, icon = "bell")
         }
-        TeamAdaptiveGrid(items = listOf(0, 1), minimum = 150.dp, spacing = 8.dp) { index ->
-            if (index == 0) {
-                ChannelToggle(L("In-app"), icon = "monitor-check", accent = Theme.lime, saving = saving, isOn = stateOf({ item.value.inApp }, { item.value = item.value.copy(inApp = it) }))
-            } else {
-                ChannelToggle(L("Email"), icon = "mail", accent = Theme.aqua, saving = saving, isOn = stateOf({ item.value.email }, { item.value = item.value.copy(email = it) }))
-            }
+        FormGrid(minimum = 150.dp) {
+            ChannelToggle(L("In-app"), icon = "monitor-check", hue = Hue.mint, saving = saving, isOn = stateOf({ item.value.inApp }, { item.value = item.value.copy(inApp = it) }))
+            ChannelToggle(L("Email"), icon = "mail", hue = Hue.sky, saving = saving, isOn = stateOf({ item.value.email }, { item.value = item.value.copy(email = it) }))
         }
     }
 }
 
-/** A channel's switch (web `ChannelToggle`): a 40 pill washed in its colour when on. */
+/** A channel's switch (web `ChannelToggle`): the kit's toggle tile, washed in its colour when on. */
 @Composable
-private fun ChannelToggle(title: String, icon: String, accent: Color, saving: Boolean, isOn: MutableState<Boolean>) {
-    PMSwitchStyle(
-        isOn = isOn,
-        enabled = !saving,
-        modifier = Modifier
-            .alpha(if (saving) 0.6f else 1f)
-            .heightIn(min = 40.dp)
-            .background(if (isOn.value) Theme.wash(accent, 34.0) else Theme.surfaceMuted, CapsuleShape)
-            .border(Theme.borderWidth, if (isOn.value) Theme.blue else Theme.borderSoft, CapsuleShape)
-            .padding(horizontal = 12.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph(icon, 16.dp, tint = Theme.blue)
-            Text(title, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+private fun ChannelToggle(title: String, icon: String, hue: Hue, saving: Boolean, isOn: MutableState<Boolean>) {
+    Disabled(saving) {
+        FormToggle(title, icon = icon, hue = hue, isOn = isOn)
     }
 }

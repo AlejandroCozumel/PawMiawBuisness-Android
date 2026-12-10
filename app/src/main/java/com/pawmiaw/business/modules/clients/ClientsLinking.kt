@@ -1,5 +1,11 @@
 package com.pawmiaw.business.clients
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -315,21 +321,6 @@ private fun ClientsLinkedMark() {
     Glyph("link-2", 14.dp, tint = Theme.blue, modifier = Modifier.semantics { contentDescription = label })
 }
 
-/**
- * A row to pick (SwiftUI `Button` + a double tap that picks and goes on): dims while pressed,
- * off while blocked.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun Modifier.clientsPickTap(enabled: Boolean, selected: Boolean, onTap: () -> Unit, onDoubleTap: () -> Unit): Modifier {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    return this
-        .graphicsLayer { alpha = if (pressed) 0.7f else 1f }
-        .semantics { this.selected = selected }
-        .combinedClickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onDoubleClick = onDoubleTap, onClick = onTap)
-}
-
 // MARK: - Possible matches
 
 @Composable
@@ -539,14 +530,16 @@ fun ClientsMergeClientSheet(
 ) {
     val dismiss = LocalDismiss.current
     val scope = rememberCoroutineScope()
-    val query = remember { mutableStateOf("") }
-    val pager = remember { Pager<ClientsClient>(fetch = { _, _ -> Page(emptyList(), 0) }) }
-    var picked by remember { mutableStateOf<ClientsClient?>(null) }
+    val pickedState = remember { mutableStateOf<PickedClient?>(null) }
+    val picked = pickedState.value
     var confirming by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
 
-    /** Every other client (not this one), as the server found them. */
-    val results = pager.items.filter { it.id != client.id }
+    fun linkedElsewhere(other: PickedClient): Boolean {
+        val mine = client.householdId.nonEmpty ?: return false
+        val theirs = other.householdId.nonEmpty ?: return false
+        return mine != theirs
+    }
 
     fun merge() {
         val chosen = picked ?: return
@@ -554,7 +547,7 @@ fun ClientsMergeClientSheet(
         scope.launch {
             try {
                 val result: ClientsMergeResult = API.post("/provider-clients/${client.id}/merge", mapOf("intoClientId" to chosen.id))
-                Toast.show(LF("Combined into %@.", chosen.ownerName))
+                Toast.show(LF("Combined into %@.", chosen.name))
                 announceDataChanged()
                 dismiss()
                 onMerged(result.targetId ?: chosen.id)
@@ -566,7 +559,7 @@ fun ClientsMergeClientSheet(
         }
     }
 
-    val target = picked?.ownerName ?: ""
+    val target = picked?.name ?: ""
     ProviderModal(
         title = if (confirming) LF("Combine %@ into %@?", client.ownerName, target) else L("Combine with another client"),
         subtitle = if (confirming) L("Check what moves before you combine.") else LF("Pick the record that stays. %@ moves into it.", client.ownerName),
@@ -583,105 +576,52 @@ fun ClientsMergeClientSheet(
     ) {
         val chosen = picked
         if (confirming && chosen != null) {
-            ClientsMergePair(
-                source = { ClientsMergeSide(stays = false) { ClientsMergeClientCard(client) } },
-                target = { ClientsMergeSide(stays = true) { ClientsMergeClientCard(chosen) } },
-            )
-            ModalSection(title = L("What happens")) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ClientsWhatHappensLine(LF("%1\$@ stays. Its pets, visits, invoices and payments, stays, reminders, notes and history are joined by %2\$@’s.", chosen.ownerName, client.ownerName))
-                    ClientsWhatHappensLine(LF("Contact details %1\$@ is missing are filled in from %2\$@, and the notes are joined.", chosen.ownerName, client.ownerName))
-                    ClientsWhatHappensLine(LF("%@’s record goes. This can’t be undone.", client.ownerName))
-                    ClientsWhatHappensLine(L("Two clients linked to different PawMiaw families can’t be combined."))
+            FormFlow {
+                ClientsMergePair(
+                    source = { ClientsMergeSide(stays = false) { ClientsMergeClientCard(client) } },
+                    target = {
+                        ClientsMergeSide(stays = true) {
+                            ClientsMergeCard(
+                                chosen.name, photo = chosen.photoUrl, linked = chosen.householdId.nonEmpty != null,
+                                lines = listOf(chosen.ownerEmail, chosen.ownerPhone, chosen.activePets.joinToString(", ") { it.name }),
+                            )
+                        }
+                    },
+                )
+                FormBlock(question = FormQuestion.what, title = L("What happens")) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ClientsWhatHappensLine(LF("%1\$@ stays. Its pets, visits, invoices and payments, stays, reminders, notes and history are joined by %2\$@’s.", chosen.name, client.ownerName))
+                        ClientsWhatHappensLine(LF("Contact details %1\$@ is missing are filled in from %2\$@, and the notes are joined.", chosen.name, client.ownerName))
+                        ClientsWhatHappensLine(LF("%@’s record goes. This can’t be undone.", client.ownerName))
+                        ClientsWhatHappensLine(L("Two clients linked to different PawMiaw families can’t be combined."))
+                    }
                 }
             }
         } else {
-            val searchLabel = L("Search clients")
-            SearchField(prompt = L("Client, pet, email or phone"), text = query, shape = SearchField.Shape.field, modifier = Modifier.semantics { contentDescription = searchLabel })
-            val error = pager.error
-            if (!pager.loadedOnce && pager.isLoading) {
-                LoadingState()
-            } else if (error != null && results.isEmpty()) {
-                ErrorState(message = error) { pager.reload() }
-            } else if (results.isEmpty()) {
-                val searched = ClientSearch.query(query.value)
-                EmptyState(systemImage = if (searched == null) "users-round" else "search", title = searched?.let { LF("No client matches “%@”", it) } ?: L("No other clients yet."), accent = Theme.lime)
-            } else {
-                val listLabel = L("Clients")
-                Column(Modifier.fillMaxWidth().semantics { contentDescription = listLabel }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    results.forEach { other ->
-                        key(other.id) {
-                            val isBlocked = client.householdId.nonEmpty.let { mine -> val theirs = other.householdId.nonEmpty; mine != null && theirs != null && mine != theirs }
-                            val selected = picked?.id == other.id
-                            ClientsMergeClientRow(
-                                other = other,
-                                isBlocked = isBlocked,
-                                selected = selected,
-                                onTap = { picked = if (selected) null else other },
-                                onDoubleTap = { if (!isBlocked) { picked = other; confirming = true } },
-                                modifier = Modifier.onScrolledIntoView { pager.loadMoreIfNeeded(other) },
-                            )
-                        }
-                    }
-                    PagerFooter(pager)
-                }
-            }
+            // The one client search (web `ClientList` in merge-client-sheet): never this client, nobody
+            // new, and one linked to a different PawMiaw family shown but not choosable.
+            ClientPetPicker(
+                client = pickedState, petIds = remember { mutableStateOf(emptyList()) }, pets = ClientPetPicker.Pets.none, label = L("Search clients"),
+                rowState = { entry ->
+                    if (entry.id == client.id) ClientRowState.hidden
+                    else if (linkedElsewhere(entry)) ClientRowState(disabled = true, note = L("Linked to a different PawMiaw family"))
+                    else null
+                },
+                canAdd = false, emptyText = L("No other clients yet."), staysOpen = true,
+            )
         }
-    }
-    // The client search's one rule: the server searches from two letters, 250 ms after typing, 20 at a time.
-    Debounced(query.value) { value ->
-        val q = ClientSearch.query(value)
-        pager.fetch = { offset, limit ->
-            API.get<Page<ClientsClient>>("/provider-clients", mapOf("limit" to "$limit", "offset" to "$offset", "search" to q))
-        }
-        pager.reload()
-    }
-}
-
-@Composable
-private fun ClientsMergeClientRow(
-    other: ClientsClient,
-    isBlocked: Boolean,
-    selected: Boolean,
-    onTap: () -> Unit,
-    onDoubleTap: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    val line = listOfNotNull(other.ownerEmail.nonEmpty ?: other.ownerPhone.nonEmpty, other.allPets.filter { !it.isArchived }.joinToString(", ") { it.petName }.nonEmpty)
-        .joinToString(" · ").nonEmpty ?: L("No contact details yet")
-    Row(
-        modifier
-            .fillMaxWidth()
-            .alpha(if (isBlocked) 0.55f else 1f)
-            .clientsPickTap(enabled = !isBlocked, selected = selected, onTap = onTap, onDoubleTap = onDoubleTap)
-            .background(if (selected) Theme.wash(Theme.blue, 8.0) else Theme.surface, shape)
-            .border(Theme.borderWidth, if (selected) Theme.blue else Theme.borderSoft, shape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Avatar(name = other.ownerName, imageURL = other.photoUrl, size = 40.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(other.ownerName, Modifier.weight(1f, fill = false), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                if (other.isLinked) ClientsLinkedMark()
-            }
-            Text(line, style = Theme.text(12), color = Theme.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (isBlocked) Text(L("Linked to a different PawMiaw family"), style = Theme.text(12, FontWeight.Bold), color = Theme.destructive)
-        }
-        Tick(on = selected, style = Tick.Style.choice)
     }
 }
 
 @Composable
 private fun ClientsMergeClientCard(c: ClientsClient) {
-    ClientsMergeHeading(name = c.ownerName, photoURL = c.photoUrl, linked = c.isLinked)
-    listOfNotNull(
-        c.ownerEmail.nonEmpty,
-        c.ownerPhone.nonEmpty,
-        c.allPets.filter { !it.isArchived }.joinToString(", ") { it.petName }.nonEmpty,
-    ).forEach { line ->
+    ClientsMergeCard(c.ownerName, photo = c.photoUrl, linked = c.isLinked, lines = listOf(c.ownerEmail, c.ownerPhone, c.allPets.filter { !it.isArchived }.joinToString(", ") { it.petName }))
+}
+
+@Composable
+private fun ClientsMergeCard(name: String, photo: String?, linked: Boolean, lines: List<String?>) {
+    ClientsMergeHeading(name = name, photoURL = photo, linked = linked)
+    lines.mapNotNull { it.nonEmpty }.forEach { line ->
         Text(line, style = Theme.text(13), color = Theme.inkSoft)
     }
 }
@@ -838,66 +778,77 @@ fun ClientsMergePetSheet(
     ) {
         val chosen = picked
         if (confirming && chosen != null) {
-            ClientsMergePair(
-                source = {
-                    ClientsMergeSide(stays = false) {
-                        ClientsMergeHeading(name = source.name, photoURL = source.photoUrl, species = source.species, isPet = true, linked = source.linked)
-                        ClientsMergeLines(listOf(listOfNotNull(ClientsText.species(source.species), source.breed.nonEmpty).joinToString(" · "), source.clientName, source.details))
+            FormFlow {
+                ClientsMergePair(
+                    source = {
+                        ClientsMergeSide(stays = false) {
+                            ClientsMergeHeading(name = source.name, photoURL = source.photoUrl, species = source.species, isPet = true, linked = source.linked)
+                            ClientsMergeLines(listOf(listOfNotNull(ClientsText.species(source.species), source.breed.nonEmpty).joinToString(" · "), source.clientName, source.details))
+                        }
+                    },
+                    target = {
+                        ClientsMergeSide(stays = true) {
+                            ClientsMergeHeading(name = chosen.name, photoURL = chosen.photoUrl, species = chosen.species, isPet = true, linked = chosen.linked)
+                            ClientsMergeLines(listOf(listOfNotNull(ClientsText.species(chosen.species), chosen.breed.nonEmpty).joinToString(" · "), chosen.clientName, chosen.details))
+                        }
+                    },
+                )
+                FormBlock(question = FormQuestion.what, title = L("What happens")) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ClientsWhatHappensLine(LF("%1\$@ stays. %2\$@’s visits, records, invoices, stays, reminders, weight history, notes and history move to it.", chosen.name, source.name))
+                        if (chosen.clientId != source.clientId) {
+                            ClientsWhatHappensLine(LF("%1\$@ belongs to %2\$@: what moves goes under %2\$@ too.", chosen.name, chosen.clientName))
+                        }
+                        ClientsWhatHappensLine(LF("Details %1\$@ is missing are filled in from %2\$@, and its care card is completed, not duplicated.", chosen.name, source.name))
+                        ClientsWhatHappensLine(LF("%@’s record goes. This can’t be undone.", source.name))
+                        ClientsWhatHappensLine(L("Two pets linked to different pets in PawMiaw can’t be combined."))
                     }
-                },
-                target = {
-                    ClientsMergeSide(stays = true) {
-                        ClientsMergeHeading(name = chosen.name, photoURL = chosen.photoUrl, species = chosen.species, isPet = true, linked = chosen.linked)
-                        ClientsMergeLines(listOf(listOfNotNull(ClientsText.species(chosen.species), chosen.breed.nonEmpty).joinToString(" · "), chosen.clientName, chosen.details))
-                    }
-                },
-            )
-            ModalSection(title = L("What happens")) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ClientsWhatHappensLine(LF("%1\$@ stays. %2\$@’s visits, records, invoices, stays, reminders, weight history, notes and history move to it.", chosen.name, source.name))
-                    if (chosen.clientId != source.clientId) {
-                        ClientsWhatHappensLine(LF("%1\$@ belongs to %2\$@: what moves goes under %2\$@ too.", chosen.name, chosen.clientName))
-                    }
-                    ClientsWhatHappensLine(LF("Details %1\$@ is missing are filled in from %2\$@, and its care card is completed, not duplicated.", chosen.name, source.name))
-                    ClientsWhatHappensLine(LF("%@’s record goes. This can’t be undone.", source.name))
-                    ClientsWhatHappensLine(L("Two pets linked to different pets in PawMiaw can’t be combined."))
                 }
             }
         } else {
-            ModalSection(title = LF("%@’s other pets", source.clientName)) {
-                if (own.isEmpty()) {
-                    EmptyState(systemImage = "paw-print", title = LF("%@ has no other pets.", source.clientName), accent = Theme.lime)
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        own.forEach { choice -> key(choice.id) { row(choice, otherClient = false) } }
+            FormFlow {
+                FormBlock(question = FormQuestion.who, title = LF("%@’s other pets", source.clientName), systemImage = "paw-print") {
+                    if (own.isEmpty()) {
+                        EmptyState(systemImage = "paw-print", title = LF("%@ has no other pets.", source.clientName), accent = Theme.lime)
+                    } else {
+                        FormGridLayout(minimum = PetTile.grid) {
+                            own.forEach { choice -> key(choice.id) { row(choice, otherClient = false) } }
+                        }
                     }
                 }
-            }
-            if (canSearchOthers) {
-                ModalSection(title = L("Another client’s pet"), subtitle = L("When the same pet was registered under someone else in the family.")) {
-                    val searchLabel = L("Search pets")
-                    SearchField(prompt = L("Pet, owner, phone or microchip"), text = query, shape = SearchField.Shape.field, modifier = Modifier.semantics { contentDescription = searchLabel })
-                    val searched = ClientSearch.query(query.value)
-                    if (searched != null) {
-                        if (!directory.loadedOnce || (directory.isLoading && others.isEmpty())) {
-                            LoadingState()
-                        } else if (others.isEmpty()) {
-                            EmptyState(systemImage = "search", title = LF("No other client’s pet matches “%@”", searched), accent = Theme.lime)
-                        } else {
-                            val listLabel = L("Another client’s pet")
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .alpha(if (directory.isLoading) 0.6f else 1f)
-                                    .semantics { contentDescription = listLabel },
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                others.forEach { (entry, choice) ->
-                                    key(entry.id) {
-                                        row(choice, otherClient = true, rowModifier = Modifier.onScrolledIntoView { directory.loadMoreIfNeeded(entry) })
+                if (canSearchOthers) {
+                    FormBlock(
+                        question = FormQuestion.who,
+                        title = L("Another client’s pet"),
+                        hint = L("When the same pet was registered under someone else in the family."),
+                        systemImage = "search",
+                    ) {
+                        val searchLabel = L("Search pets")
+                        SearchField(prompt = L("Pet, owner, phone or microchip"), text = query, shape = SearchField.Shape.field, modifier = Modifier.semantics { contentDescription = searchLabel })
+                        val searched = ClientSearch.query(query.value)
+                        if (searched != null) {
+                            if (!directory.loadedOnce || (directory.isLoading && others.isEmpty())) {
+                                LoadingState()
+                            } else if (others.isEmpty()) {
+                                EmptyState(systemImage = "search", title = LF("No other client’s pet matches “%@”", searched), accent = Theme.lime)
+                            } else {
+                                val listLabel = L("Another client’s pet")
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .alpha(if (directory.isLoading) 0.6f else 1f)
+                                        .semantics { contentDescription = listLabel },
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    FormGridLayout(minimum = PetTile.grid) {
+                                        others.forEach { (entry, choice) ->
+                                            key(entry.id) {
+                                                row(choice, otherClient = true, rowModifier = Modifier.onScrolledIntoView { directory.loadMoreIfNeeded(entry) })
+                                            }
+                                        }
                                     }
+                                    PagerFooter(directory)
                                 }
-                                PagerFooter(directory)
                             }
                         }
                     }
@@ -944,35 +895,35 @@ private fun ClientsMergePetRow(
     onDoubleTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
     val line = listOfNotNull(
         ClientsText.species(choice.species),
         choice.breed.nonEmpty,
         if (otherClient) choice.clientName else null,
         if (choice.archived) L("Archived@pet") else null,
+        if (choice.linked) L("Linked to PawMiaw") else null,
     ).joinToString(" · ")
-    Row(
-        modifier
-            .fillMaxWidth()
-            .alpha(if (isBlocked) 0.55f else 1f)
-            .clientsPickTap(enabled = !isBlocked, selected = selected, onTap = onTap, onDoubleTap = onDoubleTap)
-            .background(if (selected) Theme.wash(Theme.blue, 8.0) else Theme.surface, shape)
-            .border(Theme.borderWidth, if (selected) Theme.blue else Theme.borderSoft, shape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PetAvatar(name = choice.name, species = choice.species, photoURL = choice.photoUrl, size = 40.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(choice.name, Modifier.weight(1f, fill = false), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                if (choice.linked) ClientsLinkedMark()
-            }
-            Text(line, style = Theme.text(12), color = Theme.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            choice.details.nonEmpty?.let { Text(it, style = Theme.text(12), color = Theme.inkSoft) }
-            if (isBlocked) Text(L("Linked to a different pet in PawMiaw"), style = Theme.text(12, FontWeight.Bold), color = Theme.destructive)
-        }
-        Tick(on = selected, style = Tick.Style.choice)
+    PetTile(
+        name = choice.name, species = choice.species, photoURL = choice.photoUrl,
+        detail = listOf(line, choice.details).filter { it.isNotEmpty() }.joinToString("\n"),
+        note = if (isBlocked) L("Linked to a different pet in PawMiaw") else null, alarm = isBlocked,
+        selected = selected, disabled = isBlocked,
+        modifier = modifier.clientsDoubleTap(enabled = !isBlocked, onDoubleTap = onDoubleTap),
+        action = onTap,
+    )
+}
+
+/**
+ * A second tap soon after the first (iOS `.simultaneousGesture(TapGesture(count: 2))`): watched on
+ * the way in, so the tile's own tap still answers each time.
+ */
+private fun Modifier.clientsDoubleTap(enabled: Boolean, onDoubleTap: () -> Unit): Modifier = if (!enabled) this else pointerInput(onDoubleTap) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+        val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        } ?: return@awaitEachGesture
+        if (waitForUpOrCancellation(PointerEventPass.Initial) != null && second.id.value >= 0) onDoubleTap()
     }
 }
 
@@ -1181,47 +1132,49 @@ fun ClientsUnlinkPetSheet(target: ClientsUnlinkTarget, onDone: suspend () -> Uni
         onPrimary = { unlink() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ClientsWhatHappensLine(LF("Your clinic keeps its copy of %@, with every visit, record and invoice.", target.petName), tint = Theme.pink)
-            ClientsWhatHappensLine(LF("The family stops sharing %@ with your clinic: what they add in PawMiaw no longer reaches you, and what you write no longer reaches them.", target.petName), tint = Theme.pink)
-            ClientsWhatHappensLine(L("If it was the wrong pet, unlink it and invite the family again to link the right one."), tint = Theme.pink)
-            // Said whatever is chosen: paid bills never leave the family that paid them.
-            ClientsWhatHappensLine(ClientsUnlinkRules.receiptsLine(preview), tint = Theme.pink)
-        }
-        val shown = preview
-        if (reading) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(16.dp), color = Theme.inkSoft, strokeWidth = 2.dp)
-                Text(L("Checking what they owe…"), style = Theme.text(14), color = Theme.inkSoft)
+        FormFlow {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ClientsWhatHappensLine(LF("Your clinic keeps its copy of %@, with every visit, record and invoice.", target.petName), tint = Theme.pink)
+                ClientsWhatHappensLine(LF("The family stops sharing %@ with your clinic: what they add in PawMiaw no longer reaches you, and what you write no longer reaches them.", target.petName), tint = Theme.pink)
+                ClientsWhatHappensLine(L("If it was the wrong pet, unlink it and invite the family again to link the right one."), tint = Theme.pink)
+                // Said whatever is chosen: paid bills never leave the family that paid them.
+                ClientsWhatHappensLine(ClientsUnlinkRules.receiptsLine(preview), tint = Theme.pink)
             }
-        } else if (asks && shown != null) {
-            ModalSection(title = L("What happens to what they owe?")) {
-                val count = ClientsUnlinkRules.owedCount(shown)
-                val soft = Theme.inkSoft
-                Text(
-                    buildAnnotatedString {
-                        append(LF("They owe you %@", ClientsUnlinkRules.owedAmounts(shown)))
-                        withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = soft)) {
-                            append(" · " + if (count == 1) L("1 open bill") else LF("%d open bills", count))
-                        }
-                    },
-                    style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong,
-                )
-                OptionCards(
-                    options = listOfNotNull(
-                        OptionCard(ClientsUnlinkRules.keep, title = L("Keep charging"), description = L("The family keeps seeing what they owe and their receipts."), icon = "hand-coins", accent = Theme.pink),
-                        if (canForgive) OptionCard(ClientsUnlinkRules.forgive, title = L("Forgive the balance"), description = L("Everything pending is forgiven."), icon = "hand-heart", accent = Theme.pink) else null,
-                        OptionCard(ClientsUnlinkRules.notTheirs, title = L("It was another family"), description = L("What was never paid stops showing in their PawMiaw; what was paid stays with whoever paid it."), icon = "users", accent = Theme.pink),
-                    ),
-                    selection = choice,
-                )
-                if (choice.value == ClientsUnlinkRules.forgive) {
-                    PMTextField(
-                        L("Why is it forgiven?"), text = reason, key = "reason", form = form,
-                        prompt = L("e.g. The family moved away, a courtesy"),
-                        hint = L("Only your team sees the reason. It shows in Cortes as an exception."),
-                        multiline = true, required = true,
+            val shown = preview
+            if (reading) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = Theme.inkSoft, strokeWidth = 2.dp)
+                    Text(L("Checking what they owe…"), style = Theme.text(14), color = Theme.inkSoft)
+                }
+            } else if (asks && shown != null) {
+                FormBlock(question = FormQuestion.price, title = L("What happens to what they owe?")) {
+                    val count = ClientsUnlinkRules.owedCount(shown)
+                    val soft = Theme.inkSoft
+                    Text(
+                        buildAnnotatedString {
+                            append(LF("They owe you %@", ClientsUnlinkRules.owedAmounts(shown)))
+                            withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = soft)) {
+                                append(" · " + if (count == 1) L("1 open bill") else LF("%d open bills", count))
+                            }
+                        },
+                        style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong,
                     )
+                    FormChoices(
+                        options = listOfNotNull(
+                            OptionCard(ClientsUnlinkRules.keep, title = L("Keep charging"), description = L("The family keeps seeing what they owe and their receipts."), icon = "hand-coins", hue = FormQuestion.price.hue),
+                            if (canForgive) OptionCard(ClientsUnlinkRules.forgive, title = L("Forgive the balance"), description = L("Everything pending is forgiven."), icon = "hand-heart", hue = FormQuestion.price.hue) else null,
+                            OptionCard(ClientsUnlinkRules.notTheirs, title = L("It was another family"), description = L("What was never paid stops showing in their PawMiaw; what was paid stays with whoever paid it."), icon = "users", hue = FormQuestion.price.hue),
+                        ),
+                        selection = stateOf<String>({ choice.value }, { choice.value = it; form.clear("reason") }),
+                    )
+                    if (choice.value == ClientsUnlinkRules.forgive) {
+                        PMTextField(
+                            L("Why is it forgiven?"), text = reason, key = "reason", form = form,
+                            prompt = L("e.g. The family moved away, a courtesy"),
+                            hint = L("Only your team sees the reason. It shows in Cortes as an exception."),
+                            multiline = true, required = true, lines = 2..5, icon = "message-square-text",
+                        )
+                    }
                 }
             }
         }

@@ -96,9 +96,11 @@ fun HospUpdatesTab(model: HospDetailModel, detail: HospDetail, canCare: Boolean,
         if (canCare && open) {
             Card(spacing = 12.dp) {
                 HospCardGroup(title = L("New update"), icon = "message-square-text")
-                PillPicker(
-                    options = (if (onApp) listOf("owner" to L("To the family")) else emptyList()) + listOf("internal" to L("Team only")),
-                    choice = stateOf<String?>({ visibility ?: (if (onApp) "owner" else "internal") }, { visibility = it }),
+                FormChoices(
+                    options = (if (onApp) listOf(OptionCard("owner", title = L("To the family"), icon = "users", hue = Hue.sky)) else emptyList()) +
+                        listOf(OptionCard("internal", title = L("Team only"), icon = "eye-off", hue = Hue.grey)),
+                    selection = stateOf<String?>({ visibility ?: (if (onApp) "owner" else "internal") }, { visibility = it }),
+                    minimum = 140.dp,
                 )
                 if (!onApp) HospHint(text = L("The family isn’t on PawMiaw: updates stay with the team. Call them."))
                 PMTextField(
@@ -107,8 +109,13 @@ fun HospUpdatesTab(model: HospDetailModel, detail: HospDetail, canCare: Boolean,
                     else L("e.g. Watch the IV line; restless after 22:00"),
                     multiline = true,
                 )
-                FormField(label = L("Condition (optional)")) {
-                    PillPicker(options = HospWords.conditions.map { it to HospWords.condition(it) }, choice = condition, allowsNone = true)
+                FormField(label = L("Condition (optional)"), icon = "heart-pulse", hue = Hue.teal, below = true) {
+                    // A second tap on the chosen one clears it.
+                    FormChoices(
+                        options = HospWords.conditions.map { OptionCard(it, title = HospWords.condition(it), icon = null, accent = HospTone.condition(it)) },
+                        selection = hospClearing(condition),
+                        minimum = 120.dp,
+                    )
                 }
                 PhotoField(label = L("Photo"), draft = photo, allowsRemove = false)
                 PMButton(if (toFamily) L("Send to the family") else L("Save note"), systemImage = "send", fullWidth = true, isWorking = sending) { send() }

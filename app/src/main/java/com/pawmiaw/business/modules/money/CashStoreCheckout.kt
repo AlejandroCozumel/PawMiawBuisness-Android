@@ -192,37 +192,21 @@ fun CashAmbiguousCodeSheet(found: CashAmbiguousCode, onChoose: (CashProduct) -> 
         accent = ModalAccent.mango,
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            found.products.forEach { product ->
-                val shape = RoundedCornerShape(Theme.boxRadius)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .background(Theme.surface, shape)
-                        .border(Theme.borderWidth, Theme.borderSoft, shape)
-                        .plainButton(label = product.name) {
-                            dismiss()
-                            onChoose(product)
-                        }
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(product.name, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        product.sku.nonEmpty?.let { sku ->
-                            Text(sku, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Text(
-                        if (product.unitAmount > 0) cashMoney(product.unitAmount, product.currency) else L("No price"),
-                        style = Theme.heading(16).monospacedDigit(),
-                        color = Theme.inkStrong,
-                    )
-                }
-            }
-        }
-        Text(L("Give each product its own barcode in the Catalog so a scan finds one."), style = Theme.text(12), color = Theme.inkSoft)
+        // One of several: a tap sells that one.
+        FormChoices(
+            options = found.products.map { product ->
+                OptionCard(
+                    product.id, title = product.name, description = product.sku.nonEmpty, icon = "package", hue = Hue.peach,
+                    footer = if (product.unitAmount > 0) cashMoney(product.unitAmount, product.currency) else L("No price"),
+                )
+            },
+            selection = stateOf<String?>({ null }, { id ->
+                val product = found.products.firstOrNull { it.id == id } ?: return@stateOf
+                dismiss()
+                onChoose(product)
+            }),
+            stacked = true,
+        )
+        FormNotice(message = L("Give each product its own barcode in the Catalog so a scan finds one."))
     }
 }

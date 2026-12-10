@@ -204,53 +204,60 @@ fun StaysCheckInSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: ()
 
         // Each pet in its own bordered card (web `rounded-card border p-5`, no shadow).
         Card(padding = 20.dp, spacing = 24.dp, flat = true) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(pet.petName ?: "", style = brandHeading(24), color = Theme.inkStrong, modifier = Modifier.weight(1f))
-                if (pet.linkedToHousehold == true) {
-                    Chip(
-                        text = L("From the family’s PawMiaw"), tone = Chip.Tone.custom(Theme.lime), icon = "sparkles",
-                        percent = 35.0, ink = Theme.blueText, size = Chip.Size.medium,
-                    )
-                }
-            }
-            StaysAllergies(allergies = pet.allergies ?: emptyList())
-            ModalSection(title = L("Vaccines"), subtitle = hint) {
-                val shape = RoundedCornerShape(Theme.boxRadius)
-                for (vaccine in pet.vaccines ?: emptyList()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .border(Theme.borderWidth, Theme.borderSoft, shape)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(StaysWords.vaccine(vaccine.key), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                            Text(vaccineLine(vaccine), style = Theme.text(12), color = Theme.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        // Web: a pill in the state's colour at 45%, the words navy.
-                        Chip(StaysWords.vaccineStatus(vaccine.status), color = ProviderState.vaccine(vaccine.status).color, percent = 45.0, size = Chip.Size.medium)
+            FormFlow {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(pet.petName ?: "", style = brandHeading(24), color = Theme.inkStrong, modifier = Modifier.weight(1f))
+                    if (pet.linkedToHousehold == true) {
+                        Chip(
+                            text = L("From the family’s PawMiaw"), tone = Chip.Tone.custom(Theme.lime), icon = "sparkles",
+                            percent = 35.0, ink = Theme.blueText, size = Chip.Size.medium,
+                        )
                     }
                 }
-                if ((pet.vaccines ?: emptyList()).isEmpty()) {
-                    Text(L("No vaccines are required for this pet."), style = Theme.text(14), color = Theme.inkSoft)
+                val allergies = pet.allergies ?: emptyList()
+                if (allergies.isNotEmpty()) {
+                    FormNotice(tone = FormNotice.Tone.danger, message = L("Allergies") + ": " + allergies.joinToString(", "))
                 }
-                if (index != null) {
-                    StaysTickRow(
-                        title = L("I checked the vaccination card"), icon = "shield-check", muted = true,
-                        isOn = stateOf({ drafts.firstOrNull { it.stayPetId == pet.stayPetId }?.confirmVaccines == true }, { value -> change { it.copy(confirmVaccines = value) } }),
-                    )
+                FormBlock(question = FormQuestion.health, title = L("Vaccines"), hint = hint, systemImage = "syringe") {
+                    val shape = RoundedCornerShape(Theme.boxRadius)
+                    for (vaccine in pet.vaccines ?: emptyList()) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .border(Theme.borderWidth, Theme.borderSoft, shape)
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(StaysWords.vaccine(vaccine.key), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
+                                Text(vaccineLine(vaccine), style = Theme.text(12), color = Theme.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            // Web: a pill in the state's colour at 45%, the words navy.
+                            Chip(StaysWords.vaccineStatus(vaccine.status), color = ProviderState.vaccine(vaccine.status).color, percent = 45.0, size = Chip.Size.medium)
+                        }
+                    }
+                    if ((pet.vaccines ?: emptyList()).isEmpty()) {
+                        Text(L("No vaccines are required for this pet."), style = Theme.text(14), color = Theme.inkSoft)
+                    }
+                    if (index != null) {
+                        val checked = drafts.firstOrNull { it.stayPetId == pet.stayPetId }?.confirmVaccines == true
+                        FormChoice(
+                            title = L("I checked the vaccination card"), icon = "shield-check",
+                            selected = checked, multiple = true,
+                            onSelect = { change { it.copy(confirmVaccines = !checked) } },
+                        )
+                    }
                 }
-            }
-            ModalSection(title = L("Care plan"), subtitle = planHint) {
-                if (index != null) {
-                    StaysCarePlanEditor(
-                        items = stateOf({ drafts.firstOrNull { it.stayPetId == pet.stayPetId }?.items ?: emptyList() }, { value -> change { it.copy(items = value) } }),
-                        notes = stateOf({ drafts.firstOrNull { it.stayPetId == pet.stayPetId }?.notes ?: "" }, { value -> change { it.copy(notes = value) } }),
-                        suggestions = suggested,
-                    )
+                FormBlock(question = FormQuestion.health, title = L("Care plan"), hint = planHint, systemImage = "clipboard-list") {
+                    if (index != null) {
+                        StaysCarePlanEditor(
+                            items = stateOf({ drafts.firstOrNull { it.stayPetId == pet.stayPetId }?.items ?: emptyList() }, { value -> change { it.copy(items = value) } }),
+                            notes = stateOf({ drafts.firstOrNull { it.stayPetId == pet.stayPetId }?.notes ?: "" }, { value -> change { it.copy(notes = value) } }),
+                            suggestions = suggested,
+                        )
+                    }
                 }
             }
         }
@@ -296,33 +303,35 @@ fun StaysCheckInSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: ()
         }
         val loaded = intake
         if (loaded != null) {
-            for (pet in loaded.pets ?: emptyList()) key(pet.stayPetId) { PetSection(pet) }
-            ModalSection(title = L("Belongings"), subtitle = L("What came with them, so it all goes home.")) {
-                if (belongings.isNotEmpty()) {
-                    FlowLayout(spacing = 6.dp) {
-                        belongings.forEachIndexed { index, item ->
-                            Chip(
-                                text = item, tone = Chip.Tone.muted, icon = "trash-2",
-                                modifier = Modifier.plainButton(label = "${L("Remove")} $item") {
-                                    belongings = belongings.toMutableList().also { if (index in it.indices) it.removeAt(index) }
-                                },
-                            )
+            FormFlow {
+                for (pet in loaded.pets ?: emptyList()) key(pet.stayPetId) { PetSection(pet) }
+                FormBlock(question = FormQuestion.what, title = L("Belongings"), hint = L("What came with them, so it all goes home."), systemImage = "package") {
+                    if (belongings.isNotEmpty()) {
+                        FlowLayout(spacing = 6.dp) {
+                            belongings.forEachIndexed { index, item ->
+                                Chip(
+                                    text = item, tone = Chip.Tone.muted, icon = "trash-2",
+                                    modifier = Modifier.plainButton(label = "${L("Remove")} $item") {
+                                        belongings = belongings.toMutableList().also { if (index in it.indices) it.removeAt(index) }
+                                    },
+                                )
+                            }
                         }
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FieldChrome(modifier = Modifier.weight(1f)) {
-                        PlainTextField(
-                            belongingDraft, prompt = L("e.g. Blue blanket, leash, food bag"), modifier = Modifier.weight(1f),
-                            imeAction = ImeAction.Done, onSubmit = { addBelonging() },
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PMTextField(
+                            L("Belongings"), text = belongingDraft, prompt = L("e.g. Blue blanket, leash, food bag"), icon = "package",
+                            onSubmit = { addBelonging() }, modifier = Modifier.weight(1f),
                         )
+                        PMButton(L("Add"), variant = ButtonVariant.outline, size = ButtonSize.compact) { addBelonging() }
                     }
-                    PMButton(L("Add"), variant = ButtonVariant.outline, size = ButtonSize.compact) { addBelonging() }
                 }
-            }
-            ModalSection(title = L("Emergency contact")) {
-                StaysPlainField(prompt = L("Name"), text = contactName)
-                StaysPlainField(prompt = L("Phone"), text = contactPhone, key = "phone", form = form, keyboard = KeyboardType.Phone)
+                FormBlock(question = FormQuestion.contact, title = L("Emergency contact")) {
+                    FormGrid {
+                        PMTextField(L("Name"), text = contactName, icon = "user-round")
+                        PhoneField(L("Phone"), phone = contactPhone, key = "phone", form = form)
+                    }
+                }
             }
         } else if (loadError != null) {
             ErrorState(message = loadError ?: "") { load() }
@@ -440,74 +449,50 @@ fun StaysCheckOutSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: (
         onPrimary = { checkOut() },
         modifier = modifier,
     ) {
-        ModalSection(title = L("The stay")) {
-            // A day of daycare ends the day it started.
-            if (!stay.isDaycare) {
-                DayField(label = L("Leaving on"), day = checkOutDay, min = stay.checkInDay, max = if (today < stay.checkInDay) stay.checkInDay else today)
-            }
-            val shape = RoundedCornerShape(Theme.boxRadius)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .border(Theme.borderWidth, Theme.borderSoft, shape)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (pet in stay.petList) {
-                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${StaysWords.kind(stay.kind)} — ${pet.petName}", style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            if (noRate) "${StaysWords.units(stay.kind, nights)} · ${L("No rate set")}"
-                            else "${StaysWords.units(stay.kind, nights)} × ${Money.format(stay.rate, currency = stay.stayCurrency)}",
-                            style = Theme.text(14, if (noRate) FontWeight.SemiBold else FontWeight.Normal),
-                            color = if (noRate) Theme.goldText else Theme.inkSoft,
-                        )
-                    }
+        FormFlow {
+            FormBlock(question = FormQuestion.`when`, title = L("The stay")) {
+                // A day of daycare ends the day it started.
+                if (!stay.isDaycare) {
+                    DayField(label = L("Leaving on"), day = checkOutDay, min = stay.checkInDay, max = if (today < stay.checkInDay) stay.checkInDay else today, icon = "calendar-days")
                 }
-                if (noRate) {
-                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-                        Glyph("triangle-alert", 14.dp, tint = Theme.goldText, modifier = Modifier.padding(top = 1.dp))
-                        Text(
-                            if (createInvoice.value) L("No rate: the bill stays a draft until you put a price on it.") else L("No rate: nothing to charge for the nights."),
-                            style = Theme.text(12, FontWeight.SemiBold), color = Theme.goldText,
+                FormFacts(
+                    stay.petList.map { pet ->
+                        FormFact(
+                            "${StaysWords.kind(stay.kind)} — ${pet.petName}",
+                            value = if (noRate) "${StaysWords.units(stay.kind, nights)} · ${L("No rate set")}"
+                            else "${StaysWords.units(stay.kind, nights)} × ${Money.format(stay.rate, currency = stay.stayCurrency)}",
+                            icon = "paw-print",
                         )
-                    }
+                    },
+                )
+                if (noRate) {
+                    FormNotice(
+                        tone = FormNotice.Tone.warn,
+                        message = if (createInvoice.value) L("No rate: the bill stays a draft until you put a price on it.") else L("No rate: nothing to charge for the nights."),
+                    )
                 }
                 if (checkOutDay.value.isNotEmpty() && checkOutDay.value != stay.checkOutDay) {
-                    Text(
-                        if (checkOutDay.value > stay.checkOutDay) LF("Booked until %@; it stayed longer, so the extra nights are charged.", StaysDay.short(stay.checkOutDay))
+                    FormNotice(
+                        tone = FormNotice.Tone.warn,
+                        message = if (checkOutDay.value > stay.checkOutDay) LF("Booked until %@; it stayed longer, so the extra nights are charged.", StaysDay.short(stay.checkOutDay))
                         else LF("Booked until %@; charging for the nights actually stayed.", StaysDay.short(stay.checkOutDay)),
-                        style = Theme.text(12, FontWeight.SemiBold), color = Theme.goldText,
                     )
                 }
             }
-        }
-        StaysExtrasSection(extras = extras)
-        val stayBelongings = stay.belongings ?: emptyList()
-        if (stayBelongings.isNotEmpty()) {
-            ModalSection(title = L("Hand back")) {
-                val shape = RoundedCornerShape(Theme.boxRadius)
-                stayBelongings.forEachIndexed { index, item ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .border(Theme.borderWidth, Theme.borderSoft, shape)
-                            .plainButton { handedBack = if (index in handedBack) handedBack - index else handedBack + index }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Tick(on = index in handedBack)
-                        Glyph("package-check", 16.dp, tint = Theme.blue)
-                        Text(item, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
-                    }
+            StaysExtrasSection(extras = extras)
+            val stayBelongings = stay.belongings ?: emptyList()
+            if (stayBelongings.isNotEmpty()) {
+                FormBlock(question = FormQuestion.what, title = L("Hand back"), systemImage = "package-check") {
+                    val handed: MutableState<Set<Int>> = stateOf({ handedBack }, { handedBack = it })
+                    FormChoices(
+                        options = stayBelongings.mapIndexed { index, item -> OptionCard(index, title = item, icon = "package-check", hue = Hue.mint) },
+                        selection = handed,
+                        stacked = true,
+                    )
                 }
             }
+            StaysBillChoice(createInvoice = createInvoice, canInvoice = canInvoice, keepDraft = keepDraft, noBillReason = noBillReason, unpriced = noRate, form = form)
         }
-        StaysBillChoice(createInvoice = createInvoice, canInvoice = canInvoice, keepDraft = keepDraft, noBillReason = noBillReason, unpriced = noRate, form = form)
     }
 
     LaunchedEffect(Unit) {
@@ -533,19 +518,21 @@ fun StaysExtrasSection(
         extras.value = extras.value.map { if (it.id == id) transform(it) else it }
     }
 
-    ModalSection(title = L("Extras"), subtitle = hint, modifier = modifier) {
-        // Web: what and how much side by side, no labels (the placeholders say it), a bin.
+    FormBlock(question = FormQuestion.price, title = L("Extras"), hint = hint, systemImage = "plus", modifier = modifier) {
+        // Web: what and how much side by side, a bin.
         for (extra in extras.value) {
             key(extra.id) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StaysPlainField(
-                        prompt = prompt,
+                    PMTextField(
+                        L("What"),
                         text = stateOf({ extras.value.firstOrNull { it.id == extra.id }?.label ?: "" }, { value -> change(extra.id) { it.copy(label = value) } }),
+                        prompt = prompt,
                         modifier = Modifier.weight(1f),
                     )
-                    StaysPlainMoney(
+                    MoneyField(
+                        label = L("Price"),
                         cents = stateOf({ extras.value.firstOrNull { it.id == extra.id }?.cents }, { value -> change(extra.id) { it.copy(cents = value) } }),
-                        modifier = Modifier.width(112.dp),
+                        modifier = Modifier.width(148.dp),
                     )
                     IconCircleButton(
                         systemImage = removeIcon, label = L("Remove"), tint = Theme.inkSoft,
@@ -595,12 +582,13 @@ fun StaysBillChoice(
     form: FormState,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Disabled(!canInvoice) {
             ToggleRow(
                 title = L("Create the bill"),
                 subtitle = if (canInvoice) L("The nights or visits and the extras, on the family’s account.") else L("Ask someone who can create invoices."),
                 isOn = createInvoice,
+                icon = "receipt",
             )
         }
         if (createInvoice.value) {
@@ -613,12 +601,13 @@ fun StaysBillChoice(
                         else -> L("Off, it goes to the front desk to be charged.")
                     },
                     isOn = stateOf({ keepDraft.value || unpriced }, { keepDraft.value = it }),
+                    icon = "file-text",
                 )
             }
         } else {
             PMTextField(
                 L("Why no bill"), text = noBillReason, key = "noBillReason", form = form,
-                prompt = L("e.g. Paid in advance, a staff pet"), hint = L("The owner sees why on the day’s exceptions."), required = true,
+                prompt = L("e.g. Paid in advance, a staff pet"), hint = L("The owner sees why on the day’s exceptions."), required = true, icon = "notebook-pen",
             )
         }
     }

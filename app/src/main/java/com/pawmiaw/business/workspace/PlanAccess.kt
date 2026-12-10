@@ -19,7 +19,7 @@ import java.time.temporal.ChronoUnit
 @Serializable
 data class WorkspaceAccessInfo(
     val open: Boolean? = null,
-    /** trial | active | payment_retrying | cancel_pending | locked */
+    /** trial | active | payment_retrying | cancel_pending | free | locked (`free`: the Free plan, open with no end date) */
     val phase: String? = null,
     /** never_paid | trial_ended | payment_failed | plan_ended | refunded (locked only) */
     val reason: String? = null,
@@ -81,7 +81,7 @@ object PlanAccess {
         val status = w.billingStatus ?: return false
         if (w.billingProvider == null) return false
         return when (status) {
-            "active", "grace_period" -> true
+            "active", "grace_period", "free" -> true
             "canceled" -> (DateText.parse(w.currentPeriodEndsAt) ?: Instant.MIN) > Instant.now()
             "trialing" -> (DateText.parse(w.trialEndsAt) ?: Instant.MIN) > Instant.now()
             else -> false
@@ -125,8 +125,9 @@ object PlanAccess {
         return DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(appLocale).withZone(zone(w)).format(date)
     }
 
-    /** The plan's name as the plans page shows it: Starter, Business, Clínica. */
+    /** The plan's name as the plans page shows it: Free, Starter, Business, Clínica. */
     fun planName(plan: String?): String? = when (plan) {
+        "free" -> L("Free@plan")
         "basic" -> L("Starter@plan")
         "pro" -> L("Business@plan")
         "enterprise" -> L("Clinic@plan")
@@ -161,6 +162,15 @@ object PlanAccess {
             "refunded" -> LF("Choose a plan to open %@ again.", w.name)
             else -> null
         }
+    }
+
+    /**
+     * "Continue on Free" on the paused screen: the owner alone (the server refuses anyone else,
+     * `owner_only`), once a plan or a trial ended for any reason — never before a first plan.
+     */
+    fun offersFree(w: ProviderWorkspace): Boolean {
+        val r = of(w)
+        return r.locked && r.fromServer && r.reason != null && r.reason != "never_paid" && w.role == "owner"
     }
 
     /** The locked screen's button: pay what is owed, or choose a plan. */

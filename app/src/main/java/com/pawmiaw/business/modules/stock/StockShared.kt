@@ -407,48 +407,6 @@ fun StockMetaLine(parts: List<String?>, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * A day typed in those modals (web `DatePickerField`, 48 tall, the calendar at the right): empty
- * until chosen. The kit's DayField carries the sentence-case label; this one sits in a `FormField(caps: true)`.
- */
-@Composable
-fun StockDayControl(
-    day: MutableState<String>,
-    invalid: Boolean = false,
-    placeholder: String = L("Choose the date"),
-    modifier: Modifier = Modifier,
-    onChange: () -> Unit = {},
-) {
-    val utc = ZoneOffset.UTC
-    FieldChrome(invalid = invalid, modifier = modifier) {
-        if (day.value.isEmpty()) {
-            Row(
-                Modifier.weight(1f).plainButton {
-                    day.value = StockRules.today
-                    onChange()
-                },
-            ) {
-                Text(placeholder, style = Theme.text(14), color = Theme.inkSoft)
-            }
-        } else {
-            CompactDatePicker(
-                selection = stateOf(
-                    { runCatching { LocalDate.parse(day.value).atStartOfDay(utc).toInstant() }.getOrNull() ?: Instant.now() },
-                    { picked ->
-                        day.value = picked.atZone(utc).toLocalDate().toString()
-                        onChange()
-                    },
-                ),
-                components = setOf(DatePickerComponent.date),
-                zone = utc,
-            )
-            Spacer(Modifier.weight(1f))
-        }
-        Spacer(Modifier.width(12.dp))
-        Glyph("calendar-days", 16.dp, tint = Theme.inkSoft)
-    }
-}
-
 /** One line of a review box: what, then its value at the right (web `ReviewRow`). */
 @Composable
 fun StockReviewRow(label: String, modifier: Modifier = Modifier, value: @Composable () -> Unit) {

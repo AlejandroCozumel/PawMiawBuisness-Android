@@ -169,7 +169,7 @@ fun CountryPicker(selection: String, onPick: (String) -> Unit) {
 /** The search bar's grey (iOS `tertiarySystemFill`). */
 private val SearchFill = SchemeColor(Color(118, 118, 128).copy(alpha = 0.12f), Color(118, 118, 128).copy(alpha = 0.24f))
 
-/** The country as a form field: its name (or "Choose"), opening `CountryPicker`. */
+/** The country as a form field: its flag and name (or "Choose"), the tile's arrow, opening `CountryPicker`. */
 @Composable
 fun CountryField(
     label: String = L("Country"),
@@ -177,19 +177,27 @@ fun CountryField(
     key: String? = null,
     hint: String? = null,
     form: FormState? = null,
+    /** The tile's mark (a Lucide name). */
+    icon: String? = null,
     modifier: Modifier = Modifier,
     onPick: (String) -> Unit,
 ) {
     var picking by remember { mutableStateOf(false) }
-    FormField(label, key = key, hint = hint, form = form, modifier = modifier) {
+    FormField(label, key = key, hint = hint, form = form, icon = icon, picks = true, modifier = modifier) {
+        OpensOnTileTap { picking = true }
         FieldChrome(invalid = key?.let { form?.error(it) } != null, modifier = Modifier.plainButton { picking = true }) {
+            if (code.isNotEmpty()) {
+                Text(PhoneText.flag(code))
+                Spacer(Modifier.width(8.dp))
+            }
             Text(
                 CountryPicker.name(code) ?: L("Choose"),
                 color = if (code.isEmpty()) Theme.inkSoft else Theme.inkStrong,
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
-            Glyph("chevron.up.chevron.down", 14.dp, tint = Theme.inkSoft)
+            // Alone (no tile around it), the arrow is the box's own.
+            if (!LocalFormTileActive.current) Glyph("chevron.up.chevron.down", 14.dp, tint = Theme.inkSoft)
         }
     }
     if (picking) {

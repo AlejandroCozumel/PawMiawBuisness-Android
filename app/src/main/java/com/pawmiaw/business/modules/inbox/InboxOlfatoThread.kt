@@ -381,7 +381,7 @@ fun InboxOlfatoThread(
                         }
                     }
                 } else {
-                    InboxOlfatoLockedBar(gate = gate, canEditWorkspace = canEditWorkspace)
+                    InboxOlfatoLockedBar(gate = gate, canEditWorkspace = canEditWorkspace, freePlan = viewer.panel?.chat?.freePlan)
                 }
             }
             RowDivider(modifier = Modifier.align(Alignment.TopCenter))
@@ -461,7 +461,7 @@ private fun InboxRoundButton(systemImage: String, label: String, filled: Boolean
 
 /** In the box's place: earlier chats stay readable, nothing new is asked. */
 @Composable
-fun InboxOlfatoLockedBar(gate: InboxOlfatoGate, canEditWorkspace: Boolean, modifier: Modifier = Modifier) {
+fun InboxOlfatoLockedBar(gate: InboxOlfatoGate, canEditWorkspace: Boolean, modifier: Modifier = Modifier, freePlan: InboxOlfatoFreePlan? = null) {
     val nav = LocalNavigator.current
     val shape = RoundedCornerShape(Theme.cardRadius)
     Column(
@@ -480,6 +480,10 @@ fun InboxOlfatoLockedBar(gate: InboxOlfatoGate, canEditWorkspace: Boolean, modif
             PMButtonStyle(ButtonVariant.outline, ButtonSize.compact, onClick = { nav.push(ProviderRoute.section(ProviderSection.settings)) }) {
                 PMButtonContent(L("Turn it on in Settings"), variant = ButtonVariant.outline, size = ButtonSize.compact)
             }
+        }
+        // The Free plan: what it holds, and "See plans" (or whom to ask).
+        if (gate.isPlan) {
+            PlanLimitInline((freePlan ?: InboxOlfatoFreePlan()).limit(gate), compact = true)
         }
     }
 }
@@ -877,14 +881,13 @@ fun InboxOlfatoReply(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(whyLabel, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
-                        FlowLayout(spacing = 6.dp, modifier = Modifier.semantics { contentDescription = whyLabel }) {
-                            inboxReplyReasons.forEach { (value, title) ->
-                                FilterChip(title = L(title), isSelected = reason == value, solid = true) {
-                                    reason = value
-                                    reasonMissing = false
-                                }
-                            }
-                        }
+                        FormChoices(
+                            options = inboxReplyReasons.map { (value, title) -> OptionCard(value, title = L(title), icon = null, hue = Hue.grey) },
+                            selection = stateOf<String?>({ reason }, { reason = it; reasonMissing = false }),
+                            invalid = reasonMissing && reason == null,
+                            minimum = 160.dp,
+                            modifier = Modifier.semantics { contentDescription = whyLabel },
+                        )
                         if (reasonMissing && reason == null) {
                             Text(L("Choose what was wrong with the reply."), style = Theme.text(14, FontWeight.SemiBold), color = Theme.destructive)
                         }
