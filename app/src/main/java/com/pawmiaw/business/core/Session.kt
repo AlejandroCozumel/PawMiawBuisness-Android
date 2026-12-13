@@ -96,11 +96,10 @@ class SessionStore private constructor() {
     suspend fun signIn(with: SocialProvider, token: String, nonce: String? = null, name: String? = null) {
         val idToken = mutableMapOf<String, Any?>("token" to token)
         if (nonce != null) idToken["nonce"] = nonce
-        val (bytes, cookie) = openSession("/auth/sign-in/social", mapOf("provider" to with.name, "idToken" to idToken, "requestSignUp" to true))
-        // Read by hand: `API.decode` writes what it can't read to a debug build's log, and this answer has a token.
-        val opened = cookie
-            ?: runCatching { API.json.parseToJsonElement(bytes.toString(Charsets.UTF_8))["token"].string }.getOrNull().nonEmpty
-            ?: throw noSession()
+        val (_, cookie) = openSession("/auth/sign-in/social", mapOf("provider" to with.name, "idToken" to idToken, "requestSignUp" to true))
+        // Only the signed session cookie: the `token` in the answer is the bare session id, which
+        // the server no longer takes as a bearer (it needs the signature).
+        val opened = cookie ?: throw noSession()
         SessionToken.store(opened)
         try {
             val checked: ValidateBody = API.get("/auth/validate-session")
