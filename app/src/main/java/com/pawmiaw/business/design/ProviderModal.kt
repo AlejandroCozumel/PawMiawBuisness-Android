@@ -70,6 +70,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import android.os.Build
+import android.view.WindowManager
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -386,11 +392,9 @@ fun ProviderModal(
         )
     }
 
-    // The web's discard card: pink, the eraser, "Keep editing" beside "Discard".
+    // "Discard the changes?": a card in the middle over the dimmed screen, as on the web and iOS.
     if (confirmDiscard) {
-        AppSheet(onDismissRequest = { confirmDiscard = false }) {
-            DiscardChangesSheet(discard = { confirmDiscard = false; dismiss() })
-        }
+        DiscardChangesDialog(onKeep = { confirmDiscard = false }, onDiscard = { confirmDiscard = false; dismiss() })
     }
 }
 
@@ -409,6 +413,8 @@ private fun ModalHeader(
     pebbleImageURL: String?,
     asPage: Boolean,
     drawsHandle: Boolean,
+    /** In a card in the middle of the screen: no handle row at all. */
+    inDialog: Boolean = false,
 ) {
     val tone = accent.color
     val rule = Theme.mix(tone, 45.0, Theme.borderSoft)
@@ -425,7 +431,7 @@ private fun ModalHeader(
             .then(if (asPage) Modifier.windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top)) else Modifier),
     ) {
         // A sheet opened as a page can't be pulled away: no handle.
-        if (!asPage) {
+        if (!asPage && !inDialog) {
             Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(4.8.dp), contentAlignment = Alignment.Center) {
                 if (drawsHandle) Box(Modifier.size(41.6.dp, 4.8.dp).background(Theme.inkStrong.copy(alpha = 0.22f), CapsuleShape))
             }
@@ -748,22 +754,50 @@ private fun fitsWithoutBodyInset(fits: Boolean): Dp {
 }
 
 /**
- * "¿Descartar los cambios?" (web `ProviderConfirmModal` for discarding): a compact pink sheet
- * over the one being left; Keep editing closes it, Discard closes both.
+ * "¿Descartar los cambios?" (web `ProviderConfirmModal` for discarding): a card in the middle of the
+ * screen over everything, which goes dim and soft behind it (the owner, 15 Dec 2026: centred, so it
+ * has all the attention, on Android, iOS and the web). The pink header with the eraser, "Keep
+ * editing" beside the red "Discard". Keep editing, a tap outside or back closes the card; Discard
+ * closes the card and the sheet under it.
  */
 @Composable
-fun DiscardChangesSheet(discard: () -> Unit, modifier: Modifier = Modifier) {
-    ProviderModal(
-        title = L("Discard the changes?"),
-        subtitle = L("What you wrote here won't be saved."),
-        systemImage = "eraser",
-        accent = ModalAccent.pink,
-        primaryTitle = L("Discard"),
-        primaryVariant = ButtonVariant.destructive,
-        cancelTitle = L("Keep editing"),
-        onPrimary = discard,
-        modifier = modifier,
-    )
+fun DiscardChangesDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
+    Dialog(onDismissRequest = onKeep, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            window?.setDimAmount(0.32f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window?.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                window?.attributes = window?.attributes?.apply { blurBehindRadius = 24 }
+            }
+        }
+        val shape = RoundedCornerShape(Theme.cardRadius)
+        Column(
+            Modifier
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Theme.surface)
+                .border(Theme.borderWidth, Theme.mix(ModalAccent.pink.color, 55.0, Theme.borderSoft), shape),
+        ) {
+            ModalHeader(
+                title = L("Discard the changes?"),
+                subtitle = L("What you wrote here won't be saved."),
+                systemImage = "eraser",
+                accent = ModalAccent.pink,
+                steps = null,
+                pebbleImageURL = null,
+                asPage = false,
+                drawsHandle = false,
+                inDialog = true,
+            )
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PMButton(L("Keep editing"), variant = ButtonVariant.outline, size = ButtonSize.modal, fullWidth = true, modifier = Modifier.weight(1f), action = onKeep)
+                PMButton(L("Discard"), variant = ButtonVariant.destructive, size = ButtonSize.modal, fullWidth = true, modifier = Modifier.weight(1f), action = onDiscard)
+            }
+        }
+    }
 }
 
 /**
