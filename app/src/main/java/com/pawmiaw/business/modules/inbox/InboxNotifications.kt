@@ -645,127 +645,124 @@ private fun InboxNotificationsList() {
             },
             onPreferences = { nav.push(ProviderRoute.section(ProviderSection.notificationSettings)) },
         )
-        Card(padding = 0.dp, spacing = 0.dp) {
-            Column(Modifier.clip(RoundedCornerShape(Theme.cardRadius))) {
-                Column(
-                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SearchField(
-                        prompt = L("Client, pet or text"),
-                        text = query,
-                        modifier = Modifier.semantics { contentDescription = L("Search notifications") },
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val showTitle = when (show) {
-                            InboxShow.active -> L("Active@show")
-                            InboxShow.recent -> L("Last 30 days")
-                            InboxShow.all -> L("All, including dismissed")
-                        }
-                        AppMenu(label = { PillField(text = showTitle, height = 48.dp) }, accessibilityLabel = L("Show")) {
-                            picker(
-                                L("Show"),
-                                options = listOf(
-                                    InboxShow.active to L("Active@show"),
-                                    InboxShow.recent to L("Last 30 days"),
-                                    InboxShow.all to L("All, including dismissed"),
-                                ),
-                                selection = stateOf({ show }, { show = it }),
-                            )
-                        }
-                        val forTitle = when (forWhom) {
-                            InboxFor.all -> L("Everyone@for")
-                            InboxFor.mine -> L("Only me")
-                            InboxFor.workspaceQueue -> L("Team queue")
-                        }
-                        AppMenu(label = { PillField(text = forTitle, height = 48.dp) }, accessibilityLabel = L("For")) {
-                            picker(
-                                L("For"),
-                                options = listOf(
-                                    InboxFor.all to L("Everyone@for"),
-                                    InboxFor.mine to L("Only me"),
-                                    InboxFor.workspaceQueue to L("Team queue"),
-                                ),
-                                selection = stateOf({ forWhom }, { forWhom = it }),
-                            )
-                        }
-                    }
-                    InboxNotificationChips(
-                        summary = summary,
-                        area = area,
-                        unreadOnly = unreadOnly,
-                        onAll = {
-                            area = null
-                            unreadOnly = false
-                        },
-                        onUnread = { unreadOnly = !unreadOnly },
-                        onArea = { option -> area = if (area == option) null else option },
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SearchField(
+                prompt = L("Client, pet or text"),
+                text = query,
+                height = 44.dp,
+                modifier = Modifier.semantics { contentDescription = L("Search notifications") },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val showTitle = when (show) {
+                    InboxShow.active -> L("Active@show")
+                    InboxShow.recent -> L("Last 30 days")
+                    InboxShow.all -> L("All, including dismissed")
+                }
+                AppMenu(label = { PillField(text = showTitle, height = 40.dp) }, accessibilityLabel = L("Show")) {
+                    picker(
+                        L("Show"),
+                        options = listOf(
+                            InboxShow.active to L("Active@show"),
+                            InboxShow.recent to L("Last 30 days"),
+                            InboxShow.all to L("All, including dismissed"),
+                        ),
+                        selection = stateOf({ show }, { show = it }),
                     )
                 }
-                RowDivider()
-                // MARK: The list, by day
-                val error = pager.error
-                when {
-                    !pager.loadedOnce && pager.isLoading -> LoadingState()
-                    error != null && pager.items.isEmpty() -> ErrorState(message = L("Could not load notifications.") + " " + error, retry = { reload() })
-                    pager.items.isEmpty() -> InboxNotificationsEmpty(
-                        query = query.value,
-                        area = area,
-                        unreadOnly = unreadOnly,
-                        filtered = filtered,
-                        onClear = { clearFilters() },
+                val forTitle = when (forWhom) {
+                    InboxFor.all -> L("Everyone@for")
+                    InboxFor.mine -> L("Only me")
+                    InboxFor.workspaceQueue -> L("Team queue")
+                }
+                AppMenu(label = { PillField(text = forTitle, height = 40.dp) }, accessibilityLabel = L("For")) {
+                    picker(
+                        L("For"),
+                        options = listOf(
+                            InboxFor.all to L("Everyone@for"),
+                            InboxFor.mine to L("Only me"),
+                            InboxFor.workspaceQueue to L("Team queue"),
+                        ),
+                        selection = stateOf({ forWhom }, { forWhom = it }),
                     )
-                    else -> {
-                        val now = Instant.now()
-                        val groups = InboxNotificationText.TimeGroup.entries.mapNotNull { group ->
-                            val items = pager.items.filter { InboxNotificationText.timeGroup(DateText.parse(it.createdAt) ?: now, now) == group }
-                            if (items.isEmpty()) null else group to items
-                        }
-                        Column {
-                            groups.forEachIndexed { index, (group, items) ->
-                                if (index > 0) RowDivider()
-                                Box(Modifier.fillMaxWidth().background(Theme.surface)) {
-                                    Text(
-                                        group.label.uppercase(),
-                                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                        style = brandText(12, FontWeight.ExtraBold).tracking(1.2),
-                                        color = Theme.inkSoft,
-                                    )
-                                    RowDivider(modifier = Modifier.align(Alignment.BottomCenter))
-                                }
-                                items.forEachIndexed { position, notification ->
-                                    key(notification.id) {
-                                        if (position > 0) RowDivider()
-                                        InboxSwipeAway(
-                                            enabled = !notification.closed && busyId != notification.id,
-                                            onRemove = { remove(notification) },
-                                            modifier = Modifier.onScrolledIntoView { pager.loadMoreIfNeeded(notification) },
+                }
+            }
+            InboxNotificationChips(
+                summary = summary,
+                area = area,
+                unreadOnly = unreadOnly,
+                onAll = {
+                    area = null
+                    unreadOnly = false
+                },
+                onUnread = { unreadOnly = !unreadOnly },
+                onArea = { option -> area = if (area == option) null else option },
+            )
+        }
+        // MARK: The list, by day
+        val error = pager.error
+        when {
+            !pager.loadedOnce && pager.isLoading -> Card(padding = 0.dp, spacing = 0.dp) { LoadingState() }
+            error != null && pager.items.isEmpty() -> Card(padding = 0.dp, spacing = 0.dp) {
+                ErrorState(message = L("Could not load notifications.") + " " + error, retry = { reload() })
+            }
+            pager.items.isEmpty() -> InboxNotificationsEmpty(
+                query = query.value,
+                area = area,
+                unreadOnly = unreadOnly,
+                filtered = filtered,
+                onClear = { clearFilters() },
+            )
+            else -> Card(padding = 0.dp, spacing = 0.dp) {
+                Column(Modifier.clip(RoundedCornerShape(Theme.cardRadius))) {
+                    val now = Instant.now()
+                    val groups = InboxNotificationText.TimeGroup.entries.mapNotNull { group ->
+                        val items = pager.items.filter { InboxNotificationText.timeGroup(DateText.parse(it.createdAt) ?: now, now) == group }
+                        if (items.isEmpty()) null else group to items
+                    }
+                    Column {
+                        groups.forEachIndexed { index, (group, items) ->
+                            if (index > 0) RowDivider()
+                            Box(Modifier.fillMaxWidth().background(Theme.surface)) {
+                                Text(
+                                    group.label.uppercase(),
+                                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    style = brandText(12, FontWeight.ExtraBold).tracking(1.2),
+                                    color = Theme.inkSoft,
+                                )
+                                RowDivider(modifier = Modifier.align(Alignment.BottomCenter))
+                            }
+                            items.forEachIndexed { position, notification ->
+                                key(notification.id) {
+                                    if (position > 0) RowDivider()
+                                    InboxSwipeAway(
+                                        enabled = !notification.closed && busyId != notification.id,
+                                        onRemove = { remove(notification) },
+                                        modifier = Modifier.onScrolledIntoView { pager.loadMoreIfNeeded(notification) },
+                                    ) {
+                                        InboxNotificationRow(
+                                            notification = notification,
+                                            busy = busyId == notification.id,
+                                            now = now,
+                                            openChart = chartAction(notification),
+                                            onRemove = if (notification.closed) null else ({ remove(notification) }),
                                         ) {
-                                            InboxNotificationRow(
-                                                notification = notification,
-                                                busy = busyId == notification.id,
-                                                now = now,
-                                                openChart = chartAction(notification),
-                                                onRemove = if (notification.closed) null else ({ remove(notification) }),
-                                            ) {
-                                                open(notification)
-                                            }
+                                            open(notification)
                                         }
                                     }
                                 }
                             }
-                            PagerFooter(pager)
                         }
-                        val total = pager.total
-                        if (total != null && total > 0) {
-                            RowDivider()
-                            Text(
-                                LF("%d–%d of %d", 1, pager.items.size, total),
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                                style = Theme.text(14).monospacedDigit(),
-                                color = Theme.inkSoft,
-                            )
-                        }
+                        PagerFooter(pager)
+                    }
+                    val total = pager.total
+                    if (total != null && total > 0) {
+                        RowDivider()
+                        Text(
+                            LF("%d–%d of %d", 1, pager.items.size, total),
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = Theme.text(14).monospacedDigit(),
+                            color = Theme.inkSoft,
+                        )
                     }
                 }
             }
@@ -806,6 +803,9 @@ private fun InboxNotificationsHeader(
         title = L("Notifications"),
         subtitle = L("Everything your workspace needs to know, newest first: what needs you, what changed, and what is coming up."),
         accent = Theme.aqua,
+        tool = {
+            IconCircleButton(systemImage = "settings", label = L("Notification preferences"), tint = Theme.inkStrong, action = onPreferences)
+        },
         stats = listOf(
             ModuleStat(
                 "unread", label = L("Unread@stat"), value = summary?.unreadCount?.toString() ?: "—",
@@ -820,20 +820,12 @@ private fun InboxNotificationsHeader(
             ),
         ),
         storageKey = "notifications",
-    ) {
-        if (unread > 0) {
-            PMButton(if (markingAll) L("Marking…") else L("Mark all as read"), systemImage = "check-check", isWorking = markingAll, action = onMarkAll)
-        }
-        val preferences = L("Notification preferences")
-        PMButtonStyle(
-            ButtonVariant.outline,
-            ButtonSize.header,
-            modifier = Modifier.semantics { contentDescription = preferences },
-            onClick = onPreferences,
-        ) {
-            Glyph("settings", 16.dp)
-        }
-    }
+        actions = if (unread > 0) {
+            {
+                PMButton(if (markingAll) L("Marking…") else L("Mark all as read"), systemImage = "check-check", isWorking = markingAll, action = onMarkAll)
+            }
+        } else null,
+    )
 }
 
 /** All · Unread · one chip per area that has something (web `NotificationFilterChips`). */
@@ -884,19 +876,15 @@ private fun InboxNotificationsEmpty(
     else if (area != null) L("Nothing here needs you right now.")
     else if (unreadOnly) L("Everything here has been read.")
     else L("New reminders and updates will show up here.")
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        EmptyState(systemImage = "check-check", title = title, message = body, accent = Theme.aqua)
-        if (filtered) {
-            // iOS `.padding(.top, -12).padding(.bottom, 28)`: drawn 12 higher, 28 under it.
-            PMButton(
-                L("Show everything"),
-                variant = ButtonVariant.outline,
-                size = ButtonSize.compact,
-                modifier = Modifier.offset(y = (-12).dp).padding(bottom = 16.dp),
-                action = onClear,
-            )
-        }
-    }
+    EmptyState(
+        systemImage = "check-check",
+        title = title,
+        message = body,
+        actionTitle = if (filtered) L("Show everything") else null,
+        action = if (filtered) onClear else null,
+        accent = Theme.aqua,
+        panel = true,
+    )
 }
 
 // MARK: - Pieces

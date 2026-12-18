@@ -579,7 +579,9 @@ private fun TeamSettingsSectionPage(section: TeamSettingsSection, model: TeamSet
     providerPage(section.title, modifier = modifier) {
         CompositionLocalProvider(LocalTeamUnsaved provides unsavedKey) {
             PageScroll(refresh = { model.load(workspace) }) {
-                TeamSettingsHeader(model, open = section)
+                if (LocalSizeClass.current == SizeClass.regular) {
+                    TeamSettingsHeader(model, open = section)
+                }
                 if (!workspace.can(Permission.workspaceEdit)) TeamReadOnlyBanner()
                 TeamSettingsSectionBody(section = section, model = model) { openedArea = it }
             }

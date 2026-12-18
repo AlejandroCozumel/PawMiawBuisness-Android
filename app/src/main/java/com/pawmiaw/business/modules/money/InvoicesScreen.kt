@@ -613,7 +613,8 @@ fun InvoicesScreen(opensOnCharging: Boolean = false, chargingLocationId: String?
                 InvoicesHeader(model, canSell = canSell, canCreate = canCreate, toggle = { toggle(it) }, sell = { nav.push(ProviderRoute.section(ProviderSection.store)) }, create = { creating = true })
                 if (!model.charging) {
                     SearchField(prompt = L("Folio, client or pet"), text = model.search)
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 1.dp)) {
+                    val kindScroll = rememberScrollState()
+                    Row(Modifier.fillMaxWidth().horizontalOverflowFade(kindScroll).horizontalScroll(kindScroll).padding(vertical = 1.dp)) {
                         val options = buildList {
                             add(Segmented.Option("all", L("All@kind")))
                             for (kind in CashBillRules.kinds) {
@@ -729,8 +730,8 @@ private fun InvoicesHeader(
         stats = stats,
         storageKey = "invoices",
     ) {
-        if (canSell) PMButton(L("Sell at the counter"), systemImage = "shopping-cart", variant = ButtonVariant.outline, action = sell)
         if (canCreate) PMButton(L("New bill"), systemImage = "plus", action = create)
+        if (canSell) PMButton(L("Sell at the counter"), systemImage = "shopping-cart", variant = ButtonVariant.outline, action = sell)
     }
 }
 
@@ -746,8 +747,9 @@ private fun InvoiceFilters(model: CashInvoicesModel, toggle: (CashInvoiceFilter)
     )
     val chargingLate = (model.queue?.earlierDays?.count ?: 0) > 0
     val filtered = model.filter != null || model.kind != null || model.search.value.nonEmpty != null || model.period != null || model.charging
+    val filterScroll = rememberScrollState()
     Row(
-        Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
+        Modifier.fillMaxWidth().horizontalOverflowFade(filterScroll).horizontalScroll(filterScroll).padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -851,10 +853,24 @@ private fun ColumnScope.BillsCard(
 ) {
     val pager = model.pager
     // (iOS CashPagerObserver redraws this part as its pager loads; Compose reads the pager's state itself.)
-    ListCard {
-        if (model.outsideDays) {
-            EmptyState(systemImage = "triangle-alert", title = L("Only the last 7 days: older days are for business finances."), actionTitle = L("Clear filters"), action = clear, accent = Theme.pink)
-        } else {
+    if (model.outsideDays) {
+        EmptyState(systemImage = "triangle-alert", title = L("Only the last 7 days: older days are for business finances."), actionTitle = L("Clear filters"), action = clear, accent = Theme.pink, panel = true)
+    } else if (pager.loadedOnce && pager.items.isEmpty() && pager.error == null) {
+        val needle = model.search.value.nonEmpty
+        val empty = if (needle == null) model.filter?.empty else null
+        val listFiltered = model.filter != null || model.kind != null || needle != null || model.period != null
+        EmptyState(
+            systemImage = "receipt",
+            title = needle?.let { LF("Nothing matches “%@”", it) } ?: empty?.first ?: (if (listFiltered) L("No bills match these filters") else L("No bills yet")),
+            message = if (needle != null) L("Try another folio, client or pet, or clear the filters.") else empty?.second
+                ?: (if (listFiltered) L("Try another search, or clear the filters.") else L("Visit bills, store sales and deposits land here. Start one by hand, or finish a visit and send it to the desk.")),
+            actionTitle = if (listFiltered) L("Show every bill") else if (canCreate) L("New bill") else null,
+            action = if (listFiltered) clear else if (canCreate) create else null,
+            accent = Theme.lime,
+            panel = true,
+        )
+    } else {
+        ListCard {
             CashBillRowsView(pager = pager, today = model.today, byDebt = model.filter?.byDebt ?: false, sendingId = sendingId, onAction = onAction) {
                 val needle = model.search.value.nonEmpty
                 val empty = if (needle == null) model.filter?.empty else null

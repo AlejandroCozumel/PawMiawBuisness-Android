@@ -425,6 +425,7 @@ fun SchedAgendaGrid(
                     columns.forEachIndexed { index, col ->
                         SchedColumnBody(
                             col = col,
+                            showNowDot = index == 0,
                             width = widths[index],
                             blocks = blocks,
                             range = range,
@@ -474,6 +475,7 @@ private fun SchedGutter(range: SchedGrid.Range) {
 @Composable
 private fun SchedColumnBody(
     col: SchedColumn,
+    showNowDot: Boolean,
     width: Dp,
     blocks: List<SchedBlock>,
     range: SchedGrid.Range,
@@ -542,7 +544,7 @@ private fun SchedColumnBody(
                         .width(width)
                         .height(8.dp)
                 ) {
-                    drawCircle(red, radius = 4.dp.toPx(), center = Offset(0f, size.height / 2))
+                    if (showNowDot) drawCircle(red, radius = 4.dp.toPx(), center = Offset(0f, size.height / 2))
                     drawRect(red, topLeft = Offset(0f, size.height / 2 - 0.5.dp.toPx()), size = Size(size.width, 1.dp.toPx()))
                 }
             }

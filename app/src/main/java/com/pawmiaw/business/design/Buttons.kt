@@ -40,6 +40,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -114,6 +116,62 @@ fun Modifier.plainButton(
 }
 
 /**
+ * A single-line row where one child (`Modifier.layoutId("flex")`) takes whatever bounded room is
+ * left after fixed siblings (icons, badges), OR its full natural width inside an unbounded
+ * `horizontalScroll` — avoiding Compose `Row`'s `weight(1f, fill = false)` zero-width collapse
+ * under `Constraints.Infinity`.
+ */
+@Composable
+fun SingleLineLabelRow(
+    spacing: Dp,
+    centered: Boolean = false,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val gap = spacing.roundToPx()
+        val totalGap = if (measurables.size > 1) gap * (measurables.size - 1) else 0
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = arrayOfNulls<androidx.compose.ui.layout.Placeable>(measurables.size)
+        var fixedWidth = 0
+        var flexIndex = -1
+        measurables.forEachIndexed { i, measurable ->
+            if (measurable.layoutId == "flex" && flexIndex == -1) {
+                flexIndex = i
+            } else {
+                val p = measurable.measure(loose)
+                placeables[i] = p
+                fixedWidth += p.width
+            }
+        }
+        if (flexIndex != -1) {
+            val flexMax = if (constraints.hasBoundedWidth) {
+                (constraints.maxWidth - fixedWidth - totalGap).coerceAtLeast(0)
+            } else {
+                androidx.compose.ui.unit.Constraints.Infinity
+            }
+            placeables[flexIndex] = measurables[flexIndex].measure(loose.copy(maxWidth = flexMax))
+        }
+        val contentWidth = placeables.sumOf { it?.width ?: 0 } + totalGap
+        val height = (placeables.maxOfOrNull { it?.height ?: 0 } ?: 0).coerceIn(constraints.minHeight, constraints.maxHeight)
+        val width = if (centered && constraints.hasBoundedWidth) {
+            maxOf(contentWidth, constraints.minWidth).coerceAtMost(constraints.maxWidth)
+        } else {
+            contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        }
+        layout(width, height) {
+            var x = if (centered) ((width - contentWidth) / 2).coerceAtLeast(0) else 0
+            placeables.forEach { p ->
+                if (p != null) {
+                    p.placeRelative(x, (height - p.height) / 2)
+                    x += p.width + gap
+                }
+            }
+        }
+    }
+}
+
+/**
  * A line of text that shrinks (down to `minimumScaleFactor`) before it would cut, then ends in
  * "…" (SwiftUI `.lineLimit(1).minimumScaleFactor(x)`). Style and colour as `Text`'s.
  */
@@ -129,11 +187,11 @@ fun FittedText(
     val base = style.fontSize
     val scales = minimumScaleFactor < 1f && !base.isUnspecified
     var scale by remember(text, base, minimumScaleFactor) { mutableFloatStateOf(1f) }
-    var fitted by remember(text, base, minimumScaleFactor) { mutableStateOf(!scales) }
+    var settledRoom by remember(text, base, minimumScaleFactor) { mutableFloatStateOf(-1f) }
     val ink = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
     Text(
         text = text,
-        modifier = modifier.drawWithContent { if (fitted) drawContent() },
+        modifier = modifier,
         color = ink,
         style = if (scales) style.copy(fontSize = base * scale) else style,
         maxLines = 1,
@@ -142,17 +200,13 @@ fun FittedText(
         textAlign = textAlign,
         onTextLayout = { result ->
             if (scales) {
-                // The words' width at full size, against the room offered: full size when they
-                // fit, else just small enough (never under the minimum). Settles in a pass or two.
                 val constraints = result.layoutInput.constraints
                 val room = if (constraints.hasBoundedWidth) constraints.maxWidth.toFloat() else Float.MAX_VALUE
-                val natural = result.multiParagraph.maxIntrinsicWidth / scale
-                val target = if (natural <= room + 0.5f) 1f else (room / natural * 0.98f).coerceIn(minimumScaleFactor, 1f)
-                if (abs(target - scale) > 0.01f) {
-                    scale = target
-                    fitted = false
-                } else {
-                    fitted = true
+                if (abs(room - settledRoom) > 1f) {
+                    val natural = result.multiParagraph.maxIntrinsicWidth / scale
+                    val target = if (natural <= room + 0.5f) 1f else (room / natural * 0.96f).coerceIn(minimumScaleFactor, 1f)
+                    settledRoom = room
+                    if (abs(target - scale) > 0.01f) scale = target
                 }
             }
         },
@@ -185,6 +239,7 @@ fun PMButtonStyle(
     variant: ButtonVariant = ButtonVariant.primary,
     size: ButtonSize = ButtonSize.regular,
     fullWidth: Boolean = false,
+    tint: Color? = null,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
@@ -218,9 +273,10 @@ fun PMButtonStyle(
     val inHeader = LocalHeaderButtons.current
     val foreground = when (variant) {
         ButtonVariant.primary -> if (inHeader) Theme.navy else Theme.onBlue
-        ButtonVariant.outline, ButtonVariant.link -> Theme.blue
+        ButtonVariant.outline -> tint ?: Theme.blue
+        ButtonVariant.link -> tint ?: Theme.blue
         ButtonVariant.destructive -> Theme.coral
-        ButtonVariant.ghost -> Theme.inkStrong
+        ButtonVariant.ghost -> tint ?: Theme.inkStrong
     }
     val background = when (variant) {
         ButtonVariant.primary -> if (inHeader) Color(0xFFFFB000) else Theme.blue
@@ -231,7 +287,7 @@ fun PMButtonStyle(
     // On the blue hero every filled button has the hero's own edge, as its card and chips (the owner, 15 Dec 2026).
     val edge = when (variant) {
         ButtonVariant.primary -> if (inHeader) Theme.blue else null
-        ButtonVariant.outline -> Theme.blue
+        ButtonVariant.outline -> if (inHeader) Theme.blue else (tint ?: Theme.blue)
         ButtonVariant.destructive -> if (inHeader) Theme.blue else Theme.coral
         else -> null
     }
@@ -279,7 +335,7 @@ fun PMButton(
 ) {
     val inHeader = LocalHeaderButtons.current
     val frame = if (inHeader && variant != ButtonVariant.link && variant != ButtonVariant.ghost) ButtonSize.header else size
-    PMButtonStyle(variant, frame, fullWidth, modifier, onClick = action, enabled = enabled && !isWorking) {
+    PMButtonStyle(variant, frame, fullWidth, tint = tint, modifier = modifier, onClick = action, enabled = enabled && !isWorking) {
         PMButtonContent(title, icon = systemImage, trailingIcon = trailingIcon, isWorking = isWorking, variant = variant, size = size, tint = tint)
     }
 }
@@ -307,14 +363,15 @@ fun PMButtonContent(
     }
     val glyph = if (size == ButtonSize.small) 14.dp else 16.dp
     val inside = @Composable {
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        SingleLineLabelRow(spacing = 6.dp, modifier = modifier) {
             if (isWorking) {
                 CircularProgressIndicator(color = spinnerTint, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
             } else if (icon != null) {
                 Glyph(icon, glyph)
             }
-            // A long label in a half-width footer button shrinks a little before it would cut.
-            FittedText(title, Modifier.weight(1f, fill = false), minimumScaleFactor = 0.8f)
+            // A long label in a half-width footer button shrinks a little before it would cut,
+            // while inside a horizontalScroll it keeps its full natural width.
+            FittedText(title, Modifier.layoutId("flex"), minimumScaleFactor = 0.8f)
             if (trailingIcon != null) Glyph(trailingIcon, glyph)
         }
     }

@@ -1,5 +1,6 @@
 package com.pawmiaw.business
 
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.LaunchedEffect
@@ -152,14 +153,14 @@ private fun <Value> SegmentLabel(
     /** 14 in a view switch, 16 in page tabs, 10 when the options share a phone's width. */
     val gutter = if (stretches) 10.dp else if (solid) 14.dp else 16.dp
     val countFill = if (chosen) (if (tone != null) Color.White.copy(alpha = 0.2f) else Theme.wash(Theme.blue, 14.0)) else Theme.inkSoft.copy(alpha = 0.12f)
-    Row(
-        modifier
+    SingleLineLabelRow(
+        spacing = 6.dp,
+        centered = stretches,
+        modifier = modifier
             .height(32.dp)
             .softShadow(Capsule, ChosenShadow.copy(alpha = ChosenShadow.alpha * shown), radius = 1.5.dp, y = 1.dp)
             .background(fill.copy(alpha = fill.alpha * shown), Capsule)
             .padding(start = if (tone != null && option.icon != null && wide) 8.dp else gutter, end = gutter),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, if (stretches) Alignment.CenterHorizontally else Alignment.Start),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(LocalContentColor provides inkShown, LocalTextStyle provides Theme.text(14, FontWeight.Bold)) {
             val icon = option.icon
@@ -168,7 +169,7 @@ private fun <Value> SegmentLabel(
                 else if (!stretches) Glyph(icon, 16.dp)
             }
             if (option.title.isNotEmpty()) {
-                FittedText(option.title, Modifier.weight(1f, fill = false), minimumScaleFactor = if (stretches) 0.8f else 1f)
+                FittedText(option.title, Modifier.layoutId("flex"), minimumScaleFactor = if (stretches) 0.8f else 1f)
             }
             val count = option.count
             if (wide && count != null) {
@@ -240,6 +241,7 @@ fun <Value> ToneTabs(
     }
     Box(
         modifier
+            .horizontalOverflowFade(bar)
             .horizontalScroll(bar)
             .semantics {
                 isTraversalGroup = true

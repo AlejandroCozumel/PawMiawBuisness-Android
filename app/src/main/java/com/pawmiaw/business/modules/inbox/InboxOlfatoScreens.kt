@@ -791,9 +791,15 @@ fun InboxOlfatoGatePage(
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
     PageScroll(modifier = modifier) {
+        val shape = RoundedCornerShape(Theme.cardRadius)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = 576.dp).fillMaxWidth().padding(vertical = 32.dp),
+                Modifier
+                    .widthIn(max = 576.dp)
+                    .fillMaxWidth()
+                    .background(Theme.surface, shape)
+                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.cardRadius, 6.dp, 5.dp)
+                    .padding(horizontal = 24.dp, vertical = 36.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

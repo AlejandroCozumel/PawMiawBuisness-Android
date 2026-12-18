@@ -693,7 +693,7 @@ fun BusinessMarkView(name: String, logoURL: String? = null, size: Dp = 40.dp, mo
  */
 @Composable
 fun LocationMenu(modifier: Modifier = Modifier) {
-    if (Workspace.shared.multiLocation) PlacesSwitcherMenu(modifier = modifier)
+    if (LocalSizeClass.current == SizeClass.regular && Workspace.shared.multiLocation) PlacesSwitcherMenu(modifier = modifier)
 }
 
 // MARK: - Tablet

@@ -82,7 +82,7 @@ fun IconBadge(
 ) {
     val inkColor = when (ink) {
         IconBadge.Ink.onAccent -> Theme.onBlue
-        IconBadge.Ink.strong -> Theme.inkOnBright
+        IconBadge.Ink.strong -> if (washPercent != null) Theme.inkStrong else Theme.inkOnBright
         IconBadge.Ink.accent -> accent
     }
     Box(
@@ -286,9 +286,10 @@ private class HeaderParts(
                 if (titleAccessory != null) MovesWithDay { FlowLayout(spacing = 6.dp) { titleAccessory.invoke() } }
                 if (wide) drawer?.invoke() else PhoneDrawer()
                 if (stats.isNotEmpty() && (showDetails || stats.any { it.action != null })) {
+                    val statScroll = rememberScrollState()
                     MovesWithDay(Modifier.bleed(16.dp)) {
                         Row(
-                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                            Modifier.horizontalOverflowFade(statScroll).horizontalScroll(statScroll).padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) { stats.forEach { StatChip(it) } }
                     }
@@ -321,10 +322,11 @@ private class HeaderParts(
     @Composable
     fun ActionRow(scrolls: Boolean, modifier: Modifier = Modifier) {
         val content = actions ?: return
+        val actionScroll = rememberScrollState()
         CompositionLocalProvider(LocalHeaderButtons provides true) {
             MovesWithDay(modifier) {
                 Row(
-                    if (scrolls) Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp) else Modifier,
+                    if (scrolls) Modifier.horizontalOverflowFade(actionScroll).horizontalScroll(actionScroll).padding(horizontal = 16.dp) else Modifier,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     content = content,
@@ -381,7 +383,7 @@ private fun StatChip(stat: ModuleStat) {
             .alpha(if (stat.muted) 0.6f else 1f)
             .height(32.dp)
             .background(if (stat.active) Theme.surface else Theme.surface.copy(alpha = 0.64f), CapsuleShape)
-            .border(Theme.borderWidth, if (stat.active) Theme.blue else Theme.cardBorder, CapsuleShape)
+            .border(Theme.borderWidth, if (stat.active) Theme.blue else Theme.blue.copy(alpha = 0.55f), CapsuleShape)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

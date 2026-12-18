@@ -212,22 +212,19 @@ private fun HospBoardView(board: HospBoard, zone: ZoneId, canManage: Boolean, ca
         }
 
         if (admitted.isEmpty() && rooms.isEmpty()) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                EmptyState(
-                    systemImage = "bed-double", title = L("No patients in the hospital"),
-                    message = L("Admit one from a visit or with “Admit a patient”. Add wards and cages in Settings → Rooms."),
-                    actionTitle = if (canManage) L("Admit a patient") else null, action = if (canManage) onAdmit else null,
-                    accent = Theme.pink, panel = true,
-                )
-                if (canSetUpRooms) {
-                    PMButtonStyle(variant = ButtonVariant.outline, size = ButtonSize.compact, onClick = { nav.push(ProviderRoute.section(ProviderSection.rooms)) }) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Glyph("settings-2", 16.dp)
-                            Text(L("Add wards and cages"))
+            EmptyState(
+                systemImage = "bed-double", title = L("No patients in the hospital"),
+                message = L("Admit one from a visit or with “Admit a patient”. Add wards and cages in Settings → Rooms."),
+                actionTitle = if (canManage) L("Admit a patient") else null, action = if (canManage) onAdmit else null,
+                accent = Theme.pink, panel = true,
+                extraActions = if (canSetUpRooms) {
+                    {
+                        PMButton(L("Add wards and cages"), systemImage = "settings-2", variant = ButtonVariant.outline, size = ButtonSize.header) {
+                            nav.push(ProviderRoute.section(ProviderSection.rooms))
                         }
                     }
-                }
-            }
+                } else null,
+            )
         } else {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 HospGroupTitle(title = L("In the hospital"), systemImage = "bed-double", count = admitted.size, tone = Theme.pink)

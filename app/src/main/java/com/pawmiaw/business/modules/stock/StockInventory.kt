@@ -410,14 +410,15 @@ fun StockInventoryPage(
     fun Footer() {
         if (whole != null && listed.isNotEmpty()) {
             val shownRows = min(shownCount, listed.size)
+            RowDivider()
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp).pullUp(10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 Text(
                     if (shownRows < listed.size) LF("Showing %d of %d", shownRows, listed.size) else (if (listed.size == 1) L("1 product") else LF("%d products", listed.size)),
-                    style = Theme.text(14),
-                    color = Theme.inkSoft,
+                    style = Theme.text(14, FontWeight.SemiBold),
+                    color = Theme.inkStrong,
                     modifier = Modifier.weight(1f).alignByBaseline(),
                 )
                 Spacer(Modifier.width(16.dp))
@@ -452,8 +453,10 @@ fun StockInventoryPage(
                         BarcodeSearchField(prompt = L("Product, SKU or barcode"), text = query, onScan = { scan -> scope.launch { searchScanned(scan) } })
                         Filters()
                     }
-                    ListCard(style = ListCardStyle.panel, modifier = Modifier.padding(top = 16.dp)) { Content() }
-                    Footer()
+                    ListCard(style = ListCardStyle.panel, modifier = Modifier.padding(top = 16.dp)) {
+                        Content()
+                        Footer()
+                    }
                 }
             }
         }
@@ -520,16 +523,17 @@ fun StockIconButton(
     modifier: Modifier = Modifier,
     action: () -> Unit,
 ) {
-    val tint = if (destructive) Theme.destructive else Theme.blue
+    val iconTint = if (destructive) Theme.destructive else Theme.inkStrong
+    val ring = if (destructive) Theme.destructive.copy(alpha = 0.55f) else Theme.borderSoft
     Box(
         modifier
             .size(size)
             .plainButton(label = label, onClick = action)
             .background(Theme.surface, CircleShape)
-            .border(Theme.borderWidth, tint, CircleShape),
+            .border(Theme.borderWidth, ring, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Glyph(icon, 16.dp, tint = tint)
+        Glyph(icon, 16.dp, tint = iconTint)
     }
 }
 
@@ -568,25 +572,30 @@ private fun StockLineRow(
     }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .plainButton(label = LF("Open %@: lots and history", row.name), onClick = onOpen),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            StockProductThumb(photoUrl = row.photoUrl, productKind = row.productKind)
-            Column(Modifier.weight(1f)) {
-                Text(row.name, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(StockText.detail(row).nonEmpty ?: L("No SKU"), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (row.lots.isNotEmpty()) {
-                    FlowLayout(spacing = 6.dp, modifier = Modifier.padding(top = 4.dp)) {
-                        row.lots.take(3).forEach { lot ->
-                            stockLotChip(code = lot.lotCode, quantity = lot.quantityOnHand, expiresOn = lot.expiresOn, today = today)
-                        }
-                        if (row.lots.size > 3) {
-                            Text(LF("+%d more", row.lots.size - 3), style = brandText(11.2, FontWeight.Bold), color = Theme.inkSoft)
-                        }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StockProductThumb(photoUrl = row.photoUrl, productKind = row.productKind)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(row.name, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(StockText.detail(row).nonEmpty ?: L("No SKU"), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (row.lots.isNotEmpty()) {
+                FlowLayout(spacing = 6.dp) {
+                    row.lots.take(3).forEach { lot ->
+                        stockLotChip(code = lot.lotCode, quantity = lot.quantityOnHand, expiresOn = lot.expiresOn, today = today)
+                    }
+                    if (row.lots.size > 3) {
+                        Text(LF("+%d more", row.lots.size - 3), style = brandText(11.2, FontWeight.Bold), color = Theme.inkSoft)
                     }
                 }
             }
@@ -631,7 +640,7 @@ private fun StockLineRow(
                     val size = if (wide) 40.dp else 44.dp
                     if (onReceive != null) StockIconButton(icon = "package-plus", label = LF("Receive %@", row.name), size = size, action = onReceive)
                     if (onCount != null) StockIconButton(icon = "clipboard-list", label = LF("Count %@", row.name), size = size, action = onCount)
-                    if (onWaste != null) StockIconButton(icon = "trash-2", label = LF("Write off %@", row.name), size = size, action = onWaste)
+                    if (onWaste != null) StockIconButton(icon = "trash-2", label = LF("Write off %@", row.name), size = size, destructive = true, action = onWaste)
                     if (onSettings != null) StockIconButton(icon = "sliders-horizontal", label = LF("Stock settings of %@", row.name), size = size, action = onSettings)
                 }
             }

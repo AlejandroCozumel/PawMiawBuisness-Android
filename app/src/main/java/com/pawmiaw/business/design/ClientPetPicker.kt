@@ -298,7 +298,7 @@ fun ClientPetPicker(
                 }
             } else {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                    FormField(label = label, key = key, form = form, required = true) {
+                    FormField(label = label, key = key, form = form, required = false) {
                         SearchField(prompt = L("Search by name, email, phone, or pet"), text = search, shape = SearchField.Shape.field)
                     }
                     // The chosen client first, then what the search found; hidden rows left out.

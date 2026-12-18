@@ -166,7 +166,7 @@ fun AuthScaffold(screen: Any, back: (() -> Unit)?, modifier: Modifier = Modifier
                         .navigationBarsPadding(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp)) { form() }
+                    Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 28.dp)) { form() }
                 }
             }
             // The same header over the status bar: what scrolls up never shows under the clock.
@@ -273,7 +273,7 @@ fun AuthShapes(modifier: Modifier = Modifier) {
             fun pebble(color: Color, diameter: Dp, x: Float, y: Float) =
                 drawCircle(color, radius = diameter.toPx() / 2, center = Offset(size.width * x, size.height * y))
             // White over the blue: a warm colour see-through on it turns grey. The warm ones are solid, and small.
-            pebble(Color.White.copy(alpha = 0.08f), 230.dp, 0.03f, 0.12f)
+            pebble(Color.White.copy(alpha = 0.08f), 230.dp, 0.03f, 0.34f)
             pebble(Color.White.copy(alpha = 0.07f), 150.dp, 0.99f, 0.7f)
             pebble(Theme.lime, 12.dp, 0.8f, 0.42f)
             pebble(Theme.mango, 8.dp, 0.86f, 0.52f)

@@ -540,35 +540,14 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
                 ModuleStat("late", label = L("Home visit · Late"), value = if (day == null) "—" else "$late", icon = "triangle-alert", accent = Theme.pink, attention = late > 0),
             ),
             storageKey = "home-visits",
-            // Phones keep the header to the three numbers: "New visit" is in the page's overflow there.
-            actions = if (model.canBook && regular) ({ PMButton(L("New visit"), systemImage = "plus") { model.push(model.newVisit()) } }) else null,
+            actions = if (model.canBook) ({ PMButton(L("New visit"), systemImage = "plus") { model.push(model.newVisit()) } }) else null,
         )
     }
 
-    /** The tabs, and on a phone the page's overflow with "New visit" (the header keeps to its three numbers there). */
+    /** The tabs for Today / Team / Settings. */
     @Composable
     fun TabRow() {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                ToneTabs(tabs = tabs, selection = model.tab, look = ToneTabs.Look.solid, height = 44.dp, label = L("Home visits"))
-            }
-            if (model.canBook && !regular) {
-                AppMenu(
-                    label = {
-                        Box(
-                            Modifier
-                                .size(48.dp)
-                                .background(Theme.surface, CircleShape)
-                                .border(Theme.borderWidth, Theme.borderSoft, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { Glyph("ellipsis", 20.dp, tint = Theme.inkStrong) }
-                    },
-                    accessibilityLabel = L("More options"),
-                ) {
-                    item(L("New visit"), icon = "plus") { model.push(model.newVisit()) }
-                }
-            }
-        }
+        ToneTabs(tabs = tabs, selection = model.tab, look = ToneTabs.Look.solid, height = 44.dp, label = L("Home visits"))
     }
 
     /** Whose visits (web `PersonChip`s): everyone, only mine, then each person with how far they are. */

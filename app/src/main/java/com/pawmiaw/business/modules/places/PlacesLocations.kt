@@ -578,7 +578,7 @@ private fun PlacesLocationCard(
             .then(if (here) Modifier.border(Theme.borderWidth, Theme.blue, cardShape) else Modifier)
             .alpha(if (location.isArchived || location.isPaused) 0.85f else 1f),
     ) {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val photoLabel = LF("Photo of %@", location.name)
             PlacesLocationThumb(
                 photoUrl = location.photoUrl,
@@ -596,10 +596,10 @@ private fun PlacesLocationCard(
                         if (location.isPaused) Chip(text = L("Paused"), tone = Chip.Tone.warn)
                     }
                 }
-                // A long address wraps, three lines at most; the whole of it is in the sheet.
-                Text(location.address.nonEmpty ?: L("No address yet"), style = Theme.text(14), color = Theme.inkSoft, maxLines = 3)
             }
         }
+        // A long address wraps, three lines at most; starts at the card's left edge (photo-column rule).
+        Text(location.address.nonEmpty ?: L("No address yet"), style = Theme.text(14), color = Theme.inkSoft, maxLines = 3)
 
         FlowLayout(spacing = 16.dp, lineSpacing = 4.dp) {
             LocationFact("earth", PlacesTimeZones.cityName(location.zone) + (if (open) " · " + LF("%@ now", PlacesLocationRules.clock(location.zone)) else ""))
@@ -665,19 +665,22 @@ private fun PlacesLocationCard(
         Spacer(Modifier.height(0.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             RowDivider()
-            FlowLayout(spacing = 8.dp) {
-                PMButton(L("Edit"), systemImage = "pencil", variant = ButtonVariant.outline, size = ButtonSize.compact, action = onEdit)
-                if (open) {
-                    PMButton(L("Opening hours"), systemImage = "clock-3", variant = ButtonVariant.outline, size = ButtonSize.compact) { onGo(PlacesDestination.hours) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowLayout(spacing = 8.dp, modifier = Modifier.weight(1f)) {
+                    PMButton(L("Edit"), systemImage = "pencil", variant = ButtonVariant.outline, size = ButtonSize.compact, action = onEdit)
+                    if (open) {
+                        PMButton(L("Opening hours"), systemImage = "clock-3", variant = ButtonVariant.outline, size = ButtonSize.compact) { onGo(PlacesDestination.hours) }
+                    }
+                    if (onReactivate != null && !open) {
+                        PMButton(L("Make active again"), systemImage = "rotate-ccw", variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = busy, action = onReactivate)
+                    }
                 }
-                if (onMakePrimary != null) {
-                    PMButton(L("Make main"), systemImage = "star", variant = ButtonVariant.outline, size = ButtonSize.compact, action = onMakePrimary)
-                }
-                if (onArchive != null) {
-                    PMButton(L("Archive"), systemImage = "archive", variant = ButtonVariant.outline, size = ButtonSize.compact, action = onArchive)
-                }
-                if (onReactivate != null) {
-                    PMButton(L("Make active again"), systemImage = "rotate-ccw", variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = busy, action = onReactivate)
+                if (onMakePrimary != null || onArchive != null || (onReactivate != null && open)) {
+                    AppMenu(label = { IconCircleLabel() }, accessibilityLabel = L("More")) {
+                        if (onMakePrimary != null) item(L("Make main"), icon = "star", onClick = onMakePrimary)
+                        if (onReactivate != null && open) item(L("Make active again"), icon = "rotate-ccw", onClick = onReactivate)
+                        if (onArchive != null) item(L("Archive"), icon = "archive", destructive = true, onClick = onArchive)
+                    }
                 }
             }
         }
@@ -695,9 +698,16 @@ private fun LocationFact(icon: String, text: String) {
 /** A number of something a location has, that opens it (or just says it, when the place takes nothing new). */
 @Composable
 private fun CountLink(icon: String, text: String, enabled: Boolean, onGo: () -> Unit) {
-    FilterChip(title = text, isSelected = false, tone = Theme.inkSoft, icon = icon, modifier = Modifier.placesNoHitTesting(!enabled)) {
-        if (enabled) onGo()
-    }
+    Chip(
+        text = text,
+        tone = Chip.Tone.muted,
+        icon = icon,
+        ink = Theme.inkStrong,
+        iconInk = Theme.inkSoft,
+        outlined = true,
+        size = Chip.Size.large,
+        modifier = if (enabled) Modifier.plainButton(onClick = onGo) else Modifier.placesNoHitTesting(true),
+    )
 }
 
 private fun holdText(blocker: PlacesLocationBlocker, count: Int): String = when (blocker) {

@@ -197,11 +197,13 @@ fun RecordsScreen(initialView: RecordsListView? = null, modifier: Modifier = Mod
     /** One line of filters, one height (36): what state, when, which type, whose. */
     @Composable
     fun Filters() {
+        val scroll = rememberScrollState()
         Row(
             Modifier
-                .padding(vertical = 10.dp)
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+                .bleed(16.dp)
+                .horizontalOverflowFade(scroll)
+                .horizontalScroll(scroll)
                 .padding(horizontal = 16.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -464,37 +466,30 @@ fun RecordsScreen(initialView: RecordsListView? = null, modifier: Modifier = Mod
                 add(Segmented.Option(RecordsListView.followUps, L("Follow-ups"), icon = "bell-ring", badge = model.overdue, attention = true))
             }
         }
-        Card(padding = 0.dp, spacing = 0.dp) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.cardRadius))) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (viewOptions.size > 1) {
-                        Segmented(
-                            options = viewOptions,
-                            selection = stateOf({ model.view }, { model.switchView(it) }),
-                            look = Segmented.Look.raised,
-                            label = L("View"),
-                            fill = true,
-                        )
-                    }
-                    if (model.view != RecordsListView.toComplete) {
-                        SearchField(
-                            prompt = if (model.view == RecordsListView.records) L("Pet, client or record") else L("Pet, client or task"),
-                            text = query,
-                            height = 40.dp,
-                        )
-                    }
-                }
-                RowDivider()
-
-                if (model.view == RecordsListView.records && workspace.multiLocation) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) { LocationMenu() }
-                    RowDivider()
-                }
-                if (model.view != RecordsListView.toComplete) {
-                    Filters()
-                    RowDivider()
-                }
-
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (viewOptions.size > 1) {
+                Segmented(
+                    options = viewOptions,
+                    selection = stateOf({ model.view }, { model.switchView(it) }),
+                    look = Segmented.Look.raised,
+                    label = L("View"),
+                    fill = true,
+                )
+            }
+            if (model.view != RecordsListView.toComplete) {
+                SearchField(
+                    prompt = if (model.view == RecordsListView.records) L("Pet, client or record") else L("Pet, client or task"),
+                    text = query,
+                    height = 44.dp,
+                )
+            }
+            if (model.view == RecordsListView.records && workspace.multiLocation) {
+                LocationMenu()
+            }
+            if (model.view != RecordsListView.toComplete) {
+                Filters()
+            }
+            Card(padding = 0.dp, spacing = 0.dp) {
                 when (model.view) {
                     RecordsListView.toComplete -> ToComplete()
                     RecordsListView.records -> RecordsList()

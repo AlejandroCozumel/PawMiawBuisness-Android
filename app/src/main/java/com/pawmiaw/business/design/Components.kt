@@ -51,14 +51,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -121,6 +126,35 @@ fun Modifier.dashedBorder(width: Dp, color: Color, cornerRadius: Dp? = null, on:
             style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(on.toPx(), off.toPx()))),
         )
     }
+
+/**
+ * Fades overflowing edges of a horizontal scroll strip so pills never hard-clip mid-letter.
+ * Fades leading only when scrolled past start, trailing only when more content remains.
+ */
+fun Modifier.horizontalOverflowFade(scrollState: ScrollState, fadeWidth: Dp = 22.dp): Modifier =
+    this
+        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
+            val w = size.width
+            if (w <= 0f) return@drawWithContent
+            val fw = fadeWidth.toPx().coerceAtMost(w / 4f)
+            if (scrollState.value > 0) {
+                drawRect(
+                    brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = fw),
+                    size = Size(fw, size.height),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+            if (scrollState.maxValue > 0 && scrollState.value < scrollState.maxValue) {
+                drawRect(
+                    brush = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = w - fw, endX = w),
+                    topLeft = Offset(w - fw, 0f),
+                    size = Size(fw, size.height),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        }
 
 /**
  * SwiftUI `.padding(.horizontal, -x)`: the view runs `x` past both sides of its parent (a
@@ -462,8 +496,10 @@ fun Chip(
         is Chip.Tone.custom -> if ((percent ?: 24.0) >= 100) Theme.inkOnBright else Theme.inkStrong
         else -> Theme.inkStrong
     }
+    val inHeader = LocalHeaderButtons.current
     val edge = when {
         pending -> Modifier.dashedBorder(Theme.borderWidth, ProviderState.waiting.color, null, 4.dp, 3.dp)
+        size == Chip.Size.header && inHeader -> Modifier.border(Theme.borderWidth, Theme.blue, CapsuleShape)
         outlined -> Modifier.border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
         ring -> Modifier.border(Theme.borderWidth, color, CapsuleShape)
         border != null -> Modifier.border(
@@ -969,8 +1005,10 @@ fun EmptyState(
     accent: Color = Theme.aqua,
     panel: Boolean = false,
     modifier: Modifier = Modifier,
+    extraActions: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(Theme.cardRadius)
+    val cleanTitle = if (title.endsWith(".") && !title.endsWith("..")) title.dropLast(1) else title
     Column(
         modifier
             .fillMaxWidth()
@@ -982,13 +1020,18 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         IconBadge(icon = systemImage, accent = accent, size = 56.dp, iconSize = 28.dp, ink = IconBadge.Ink.strong, washPercent = 22.0)
-        Text(title, Modifier.padding(top = 12.dp), style = Theme.heading(20), color = Theme.inkStrong, textAlign = TextAlign.Center)
+        Text(cleanTitle, Modifier.padding(top = 12.dp), style = Theme.heading(20), color = Theme.inkStrong, textAlign = TextAlign.Center)
         val shown = message.nonEmpty
         if (shown != null) {
             Text(shown, Modifier.widthIn(max = 512.dp).padding(top = 4.dp), style = brandText(14), color = Theme.inkSoft, textAlign = TextAlign.Center)
         }
-        if (actionTitle != null && action != null) {
-            PMButton(actionTitle, size = ButtonSize.header, modifier = Modifier.padding(top = 16.dp), action = action)
+        if ((actionTitle != null && action != null) || extraActions != null) {
+            FlowLayout(spacing = 10.dp, centered = true, modifier = Modifier.padding(top = 16.dp)) {
+                if (actionTitle != null && action != null) {
+                    PMButton(actionTitle, size = ButtonSize.header, action = action)
+                }
+                extraActions?.invoke()
+            }
         }
     }
 }

@@ -712,6 +712,10 @@ private fun CatalogHeader(m: CashCatalogModel) {
         ),
         storageKey = "catalog",
     ) {
+        if (m.canCreate) {
+            // The editor's first step asks what it is: a service or a product.
+            PMButton(L("New item"), systemImage = "plus") { m.creating = "ask" }
+        }
         if (m.canViewInventory) {
             PMButton(L("Inventory"), systemImage = "warehouse", variant = ButtonVariant.outline) { nav.push(ProviderRoute.section(ProviderSection.inventory)) }
         }
@@ -735,10 +739,6 @@ private fun CatalogHeader(m: CashCatalogModel) {
                     item(L("Import from a CSV file"), icon = "file-up") { m.importing = true }
                 }
             }
-        }
-        if (m.canCreate) {
-            // The editor's first step asks what it is: a service or a product.
-            PMButton(L("New item"), systemImage = "plus") { m.creating = "ask" }
         }
     }
 }
@@ -766,39 +766,49 @@ private fun ReadOnlyNote() {
 private fun CatalogListCard(m: CashCatalogModel) {
     val nav = LocalNavigator.current
     val rows = m.listed
-    ListCard {
-        CardToolbar {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (m.wide) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                KindSwitch(m)
+                SearchField(
+                    prompt = L("Name, SKU, barcode or category"), text = m.search, height = 44.dp,
+                    modifier = Modifier.weight(1f).semantics { contentDescription = L("Search the catalog") },
+                )
+            }
+        } else {
             KindSwitch(m)
             SearchField(
-                prompt = L("Name, SKU, barcode or category"), text = m.search,
+                prompt = L("Name, SKU, barcode or category"), text = m.search, height = 44.dp,
                 modifier = Modifier.semantics { contentDescription = L("Search the catalog") },
             )
         }
         FilterRow(m)
-        if (m.focusItem != null) {
-            Band(fill = Theme.wash(Theme.butter, 22.0)) {
-                Text(L("Showing the item you opened."), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
-                LinkButton(L("Show the whole catalog")) { m.focusId = null }
-            }
-        }
-        if (m.selected.isNotEmpty()) BulkBar(m)
-        if (m.lowOnly && rows.isNotEmpty()) {
-            Band(fill = Theme.wash(Theme.mango, 12.0)) {
-                Text(L("Products at or below their reorder point"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
-                if (m.canViewInventory) LinkButton(L("See them in Inventory")) { nav.push(ProviderRoute.section(ProviderSection.inventory)) }
-            }
-        }
-        if (m.total > m.items.size) {
-            Band(fill = Theme.wash(Theme.lime, 14.0)) {
-                Text(LF("Showing the first %d of %d items.", m.items.size, m.total), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
-            }
-        }
         if (m.loading && m.items.isEmpty()) {
-            LoadingState()
+            ListCard { LoadingState() }
         } else if (rows.isEmpty()) {
             CatalogEmptyState(m)
         } else {
-            RowsList(m, rows)
+            ListCard {
+                if (m.focusItem != null) {
+                    Band(fill = Theme.wash(Theme.butter, 22.0)) {
+                        Text(L("Showing the item you opened."), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
+                        LinkButton(L("Show the whole catalog")) { m.focusId = null }
+                    }
+                }
+                if (m.selected.isNotEmpty()) BulkBar(m)
+                if (m.lowOnly && rows.isNotEmpty()) {
+                    Band(fill = Theme.wash(Theme.mango, 12.0)) {
+                        Text(L("Products at or below their reorder point"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
+                        if (m.canViewInventory) LinkButton(L("See them in Inventory")) { nav.push(ProviderRoute.section(ProviderSection.inventory)) }
+                    }
+                }
+                if (m.total > m.items.size) {
+                    Band(fill = Theme.wash(Theme.lime, 14.0)) {
+                        Text(LF("Showing the first %d of %d items.", m.items.size, m.total), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
+                    }
+                }
+                RowsList(m, rows)
+            }
         }
     }
 }
@@ -822,17 +832,17 @@ private fun KindSwitch(m: CashCatalogModel) {
 @Composable
 private fun FilterRow(m: CashCatalogModel) {
     val s = m.summary
-    Column(Modifier.fillMaxWidth()) {
+    val scroll = rememberScrollState()
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.weight(1f).horizontalOverflowFade(scroll).horizontalScroll(scroll).padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
                 AppMenu(
                     label = { ToneMenuLabel(title = if (m.category == null) L("Category") else m.categoryLabel, icon = "tags", tone = ChipTone.page, isOn = m.category != null) },
                     accessibilityLabel = if (m.category == null) L("Category") else "${L("Category")}: ${m.categoryLabel}",
@@ -865,8 +875,6 @@ private fun FilterRow(m: CashCatalogModel) {
                 TextLink(L("Clear filters")) { m.clearFilters() }
             }
         }
-        RowDivider()
-    }
 }
 
 @Composable
@@ -1045,48 +1053,40 @@ private fun HeadButton(title: String, active: Boolean, down: Boolean = false, st
 private fun CatalogEmptyState(m: CashCatalogModel) {
     val error = m.error
     if (error != null) {
-        EmptyState(systemImage = "triangle-alert", title = L("The catalog did not load"), message = error, actionTitle = L("Try again"), action = { m.reload() }, accent = Theme.destructive)
+        EmptyState(systemImage = "triangle-alert", title = L("The catalog did not load"), message = error, actionTitle = L("Try again"), action = { m.reload() }, accent = Theme.destructive, panel = true)
     } else if (m.items.isEmpty()) {
-        Column(Modifier.fillMaxWidth()) {
-            EmptyState(
-                systemImage = "package", title = L("Your catalog is empty"),
-                message = L("Add what you charge for — consults, grooms, nights — and what you sell, so visits, invoices and the store start from the same prices."),
-                accent = Theme.mango,
-            )
-            if (m.canCreate) {
-                FlowLayout(
-                    spacing = 8.dp,
-                    centered = true,
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 28.dp)
-                        .liftedBy(12.dp),
-                ) {
+        EmptyState(
+            systemImage = "package", title = L("Your catalog is empty"),
+            message = L("Add what you charge for — consults, grooms, nights — and what you sell, so visits, invoices and the store start from the same prices."),
+            accent = Theme.mango,
+            panel = true,
+            extraActions = if (m.canCreate) {
+                {
                     PMButton(L("New service"), systemImage = "briefcase-medical", size = ButtonSize.header) { m.creating = "service" }
                     PMButton(L("New product"), systemImage = "package", variant = ButtonVariant.outline, size = ButtonSize.header) { m.creating = "product" }
                     PMButton(L("Import from a CSV file"), systemImage = "file-up", variant = ButtonVariant.outline, size = ButtonSize.header) { m.importing = true }
                 }
-            }
-        }
+            } else null,
+        )
     } else if (m.needle.isNotEmpty()) {
         EmptyState(
             systemImage = "search", title = LF("Nothing matches “%@”", m.search.value.trim()), message = L("Try a name, SKU or barcode, or clear the filters."),
-            actionTitle = L("Clear filters"), action = { m.clearFilters() }, accent = Theme.mango,
+            actionTitle = L("Clear filters"), action = { m.clearFilters() }, accent = Theme.mango, panel = true,
         )
     } else if (m.lowOnly) {
         EmptyState(
             systemImage = "package-check", title = L("Nothing needs restocking"), message = L("Every tracked product is above its reorder point."),
-            actionTitle = L("Show all products"), action = { m.toggleRestock() }, accent = Theme.lime,
+            actionTitle = L("Show all products"), action = { m.toggleRestock() }, accent = Theme.lime, panel = true,
         )
     } else if (m.noPrice) {
         EmptyState(
             systemImage = "tag", title = L("Everything has a price"), message = L("No item on sale is waiting for one."),
-            actionTitle = L("Show every item"), action = { m.toggleNoPrice() }, accent = Theme.lime,
+            actionTitle = L("Show every item"), action = { m.toggleNoPrice() }, accent = Theme.lime, panel = true,
         )
     } else if (m.archived) {
         EmptyState(
             systemImage = "archive", title = L("Nothing archived"), message = L("Archived items stay on past invoices but are not offered for new ones."),
-            actionTitle = L("Show active items"), action = { m.toggleArchived() }, accent = Theme.mango,
+            actionTitle = L("Show active items"), action = { m.toggleArchived() }, accent = Theme.mango, panel = true,
         )
     } else if (m.category == null && m.view == "services") {
         EmptyState(

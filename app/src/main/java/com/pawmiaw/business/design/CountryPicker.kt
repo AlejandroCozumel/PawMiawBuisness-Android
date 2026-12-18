@@ -84,53 +84,37 @@ fun CountryPicker(selection: String, onPick: (String) -> Unit) {
     }
     // Not searching, the ones PawMiaw knows come first.
     val sections = if (needle.isEmpty()) shown.partition { it.first in CountryPicker.known }.toList() else listOf(shown)
-    Column(Modifier.fillMaxWidth().sheetPresentation(setOf(PresentationDetent.large)).background(Theme.canvas)) {
-        // The navigation bar: Cancel, the title inline.
-        Box(Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 44.dp).padding(horizontal = 16.dp)) {
-            Text(
-                L("Cancel"),
-                style = Theme.text(17),
-                color = Theme.blue,
-                modifier = Modifier.align(Alignment.CenterStart).plainButton { dismiss() },
-            )
-            Text(
-                L("Country"),
-                style = Theme.text(17, FontWeight.SemiBold),
-                color = Theme.inkStrong,
-                modifier = Modifier.align(Alignment.Center).semantics { heading() },
-            )
-        }
-        // `.searchable`: the search bar under the title.
+    Column(Modifier.fillMaxWidth().sheetPresentation(setOf(PresentationDetent.large)).background(Theme.surface)) {
+        // ProviderModal-matched tinted header.
         Row(
             Modifier
-                .padding(horizontal = 16.dp, vertical = 8.dp)
                 .fillMaxWidth()
-                .height(36.dp)
-                .background(SearchFill.resolve(), RoundedCornerShape(10.dp))
-                .padding(horizontal = 8.dp),
+                .background(Theme.wash(ModalAccent.aqua.color, 26.0))
+                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Glyph("search", 16.dp, tint = Theme.inkSoft)
-            Spacer(Modifier.width(6.dp))
-            PlainTextField(
-                query,
-                L("Search"),
-                Modifier.weight(1f),
-                capitalization = KeyboardCapitalization.None,
-                autocorrect = false,
-                style = Theme.text(16).copy(color = Theme.inkStrong),
-                imeAction = ImeAction.Search,
+            IconBadge(icon = "globe", accent = ModalAccent.aqua.color, size = 40.dp, iconSize = 18.dp, ink = IconBadge.Ink.strong)
+            Text(
+                L("Country"),
+                style = Theme.heading(20),
+                color = Theme.inkStrong,
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
-            if (query.value.isNotEmpty()) {
-                Glyph("circle-x", 16.dp, tint = Theme.inkSoft, modifier = Modifier.plainButton(label = L("Clear")) { query.value = "" })
-            }
         }
+        StitchedDivider()
+        SearchField(
+            prompt = L("Search"),
+            text = query,
+            shape = SearchField.Shape.field,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+        )
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
         ) {
             sections.forEachIndexed { section, countries ->
-            if (section > 0) item { Spacer(Modifier.height(20.dp)) }
+            if (section > 0) item { Spacer(Modifier.height(16.dp)) }
             itemsIndexed(countries, key = { _, country -> country.first }) { index, (code, name) ->
                 val radius = Theme.boxRadius
                 val shape = RoundedCornerShape(
@@ -139,19 +123,21 @@ fun CountryPicker(selection: String, onPick: (String) -> Unit) {
                     bottomStart = if (index == countries.lastIndex) radius else 0.dp,
                     bottomEnd = if (index == countries.lastIndex) radius else 0.dp,
                 )
-                Column(Modifier.fillMaxWidth().background(Theme.surface, shape)) {
+                Column(Modifier.fillMaxWidth().background(Theme.surfaceMuted, shape)) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 48.dp)
                             .semantics { if (code == selection) selected = true }
                             .plainButton {
                                 onPick(code)
                                 dismiss()
                             }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Text(PhoneText.flag(code), style = Theme.text(16))
                         Text(name, style = Theme.text(16), color = Theme.inkStrong, modifier = Modifier.weight(1f))
                         if (code == selection) Glyph("check", 17.dp, tint = Theme.blue)
                     }
@@ -162,7 +148,10 @@ fun CountryPicker(selection: String, onPick: (String) -> Unit) {
             }
             }
         }
-        Spacer(Modifier.navigationBarsPadding())
+        StitchedDivider()
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp).navigationBarsPadding()) {
+            PMButton(L("Cancel"), variant = ButtonVariant.outline, size = ButtonSize.modal, fullWidth = true) { dismiss() }
+        }
     }
 }
 

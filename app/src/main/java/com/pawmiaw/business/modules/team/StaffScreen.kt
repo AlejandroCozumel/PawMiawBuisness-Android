@@ -737,33 +737,30 @@ fun TeamMemberRow(member: TeamMember, locations: List<ProviderLocation>, modifie
             }
             Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowLayout(spacing = 6.dp, lineSpacing = 6.dp) {
             teamRoleChip(member.role)
+            if (place != null) {
+                Chip(text = place, tone = Chip.Tone.muted, icon = "map-pin", size = Chip.Size.medium)
+            }
             Text(
                 if (suspended) L("No access while suspended") else TeamPermissions.accessLine(member),
                 style = Theme.text(12, if (member.hasCustomAccess) FontWeight.SemiBold else FontWeight.Normal),
                 color = if (member.hasCustomAccess) Theme.inkStrong else Theme.inkSoft,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val strong = member.takesVisits && !suspended
-            Text(
-                if (suspended) L("Not booked while suspended") else (if (member.takesVisits) (if (member.atOnce > 1) LF("%d pets at once", member.atOnce) else L("One pet at a time")) else L("Doesn’t take visits")),
-                style = Theme.text(14, if (strong) FontWeight.SemiBold else FontWeight.Normal),
-                color = if (strong) Theme.inkStrong else Theme.inkSoft,
-            )
-            if (place != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph("map-pin", 12.dp, tint = Theme.inkSoft)
-                    Text(place, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+        val strong = member.takesVisits && !suspended
+        val visitText = if (suspended) L("Not booked while suspended") else (if (member.takesVisits) (if (member.atOnce > 1) LF("%d pets at once", member.atOnce) else L("One pet at a time")) else L("Doesn’t take visits"))
+        val activeText = if (member.isMe) L("Now") else TeamText.lastActive(member.lastActiveAt)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(visitText, style = Theme.text(12.5, if (strong) FontWeight.SemiBold else FontWeight.Normal), color = if (strong) Theme.inkStrong else Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("·", style = Theme.text(12.5), color = Theme.inkSoft)
+                Text(activeText, style = Theme.text(12.5), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
-        Column {
-            Text(if (member.isMe) L("Now") else TeamText.lastActive(member.lastActiveAt), style = Theme.text(14), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(LF("Joined %@", TeamText.shortDate(member.createdAt)), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(LF("Joined %@", TeamText.shortDate(member.createdAt)), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1)
         }
     }
 }

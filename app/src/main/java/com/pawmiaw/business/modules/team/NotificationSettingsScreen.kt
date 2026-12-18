@@ -351,15 +351,15 @@ fun TeamNotificationsSection(modifier: Modifier = Modifier) {
 private fun CountPill(text: String, icon: String, accent: Color) {
     Row(
         Modifier
-            .height(32.dp)
-            .background(accent, CapsuleShape)
-            .border(Theme.borderWidth, Theme.blue, CapsuleShape)
-            .padding(horizontal = 12.dp),
+            .height(28.dp)
+            .background(Theme.wash(accent, 22.0), CapsuleShape)
+            .border(1.5.dp, Theme.mix(accent, 45.0, Theme.borderSoft), CapsuleShape)
+            .padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Glyph(icon, 14.dp, tint = Theme.inkOnBright)
-        Text(text, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkOnBright)
+        Glyph(icon, 13.dp, tint = Theme.inkStrong)
+        Text(text, style = Theme.text(12.5, FontWeight.SemiBold), color = Theme.inkStrong)
     }
 }
 

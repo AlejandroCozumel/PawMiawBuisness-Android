@@ -145,7 +145,7 @@ object Theme {
 
     // MARK: Shape (styles/radius.css; --organic is 0, so every corner is even)
     val borderWidth = 2.dp
-    val cardBorder: Color @Composable @ReadOnlyComposable get() = blue.copy(alpha = 0.68f)
+    val cardBorder: Color @Composable @ReadOnlyComposable get() = borderSoft
     val heroFill: Color @Composable @ReadOnlyComposable get() = mix(blue, 45.0, surface)
     val cardRadius: Dp = 28.dp      // --radius-card: cards, panels, modals, the module header
     val boxRadius: Dp = 16.dp       // --radius-box: a bordered box or row inside a card, a menu

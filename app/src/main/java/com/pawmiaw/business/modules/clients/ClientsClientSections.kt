@@ -142,7 +142,12 @@ fun ClientsLinkCard(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            val linkedToUnlink = if (client.isLinked && canManage && onUnlink != null) {
+                client.allPets.filter { it.isActive && it.isLinked }
+            } else {
+                emptyList()
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (client.isLinked) L("Family linked") else L("Invitation pending"), style = Theme.heading(18), color = Theme.inkStrong)
                     if (client.isLinked) {
@@ -153,8 +158,14 @@ fun ClientsLinkCard(
                         Text("$sent · ${LF("Expires %@", ClientsText.dayTime(pending.expiresAt))}", style = Theme.text(14), color = Theme.inkSoft)
                     }
                 }
-                Spacer(Modifier.width(8.dp))
                 PMButton(L("Invitation history"), variant = ButtonVariant.outline, size = ButtonSize.compact, action = onOpenInvitations)
+                if (linkedToUnlink.isNotEmpty() && onUnlink != null) {
+                    AppMenu(label = { IconCircleLabel() }, accessibilityLabel = L("More")) {
+                        linkedToUnlink.forEach { pet ->
+                            item(LF("Unlink %@", pet.petName), icon = "link-2-off", destructive = true) { onUnlink(pet) }
+                        }
+                    }
+                }
             }
             // "Puede reservar en línea": a family that connected by itself books only once you allow it (docs/online-booking.md §1).
             if (client.isLinked && !client.isArchived) {
@@ -169,16 +180,6 @@ fun ClientsLinkCard(
                     }
                     if (!canManage) {
                         Text(L("Only someone who edits clients changes this."), style = Theme.text(12), color = Theme.inkSoft)
-                    }
-                }
-            }
-            if (client.isLinked && canManage && onUnlink != null) {
-                val linked = client.allPets.filter { it.isActive && it.isLinked }
-                if (linked.isNotEmpty()) {
-                    FlowLayout(spacing = 8.dp) {
-                        linked.forEach { pet ->
-                            PMButton(LF("Unlink %@", pet.petName), systemImage = "link-2-off", variant = ButtonVariant.outline, size = ButtonSize.compact) { onUnlink(pet) }
-                        }
                     }
                 }
             }

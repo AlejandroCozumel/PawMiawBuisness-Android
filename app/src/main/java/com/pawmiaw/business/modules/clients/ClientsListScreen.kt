@@ -327,11 +327,11 @@ private fun ClientsDirectoryHeader(m: ClientsDirectoryModel) {
         stats = clientsHeaderStats(m),
         storageKey = "clients",
     ) {
-        if (m.canEditClients && !m.noClientsYet) {
-            PMButton(L("Invite to PawMiaw"), systemImage = "mail-plus", variant = ButtonVariant.outline) { m.bulkInviting = true }
-        }
         if (m.canCreate) {
             PMButton(L("Add client and pet"), systemImage = "users-round") { m.creating = true }
+        }
+        if (m.canEditClients && !m.noClientsYet) {
+            PMButton(L("Invite to PawMiaw"), systemImage = "mail-plus", variant = ButtonVariant.outline) { m.bulkInviting = true }
         }
     }
 }
@@ -381,16 +381,15 @@ private fun clientsHeaderStats(m: ClientsDirectoryModel): List<ModuleStat> {
 
 @Composable
 private fun ClientsDirectoryCard(m: ClientsDirectoryModel) {
-    Card(padding = 0.dp, spacing = 0.dp) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ClientsToolbarRow(m)
-        RowDivider()
         ClientsFilterRow(m)
-        RowDivider()
         if (m.filter == ClientsQuickFilter.due && m.view == ClientsDirectoryView.clients) {
-            ClientsDueStrip()
-            RowDivider()
+            Card(padding = 0.dp, spacing = 0.dp, flat = true) { ClientsDueStrip() }
         }
-        ClientsDirectoryList(m)
+        Card(padding = 0.dp, spacing = 0.dp) {
+            ClientsDirectoryList(m)
+        }
     }
 }
 
@@ -410,17 +409,16 @@ private fun ClientsToolbarRow(m: ClientsDirectoryModel) {
         )
     }
     val prompt = if (m.view == ClientsDirectoryView.clients) L("Client, pet, email or phone") else L("Pet, owner, phone or microchip")
-    val padded = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
     if (wide) {
-        Row(padded, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             tabs()
-            SearchField(prompt = prompt, text = m.query, height = 40.dp, modifier = Modifier.weight(1f))
+            SearchField(prompt = prompt, text = m.query, height = 44.dp, modifier = Modifier.weight(1f))
             ClientsSortMenu(m)
         }
     } else {
-        Column(padded, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             tabs()
-            SearchField(prompt = prompt, text = m.query, height = 40.dp)
+            SearchField(prompt = prompt, text = m.query, height = 44.dp)
             ClientsSortMenu(m)
         }
     }
@@ -453,11 +451,13 @@ private fun ClientsSortMenu(m: ClientsDirectoryModel) {
  */
 @Composable
 private fun ClientsFilterRow(m: ClientsDirectoryModel) {
+    val scroll = rememberScrollState()
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp)
-            .horizontalScroll(rememberScrollState())
+            .bleed(16.dp)
+            .horizontalOverflowFade(scroll)
+            .horizontalScroll(scroll)
             .padding(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
