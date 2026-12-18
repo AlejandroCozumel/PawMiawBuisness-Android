@@ -397,7 +397,7 @@ fun SvcMoveDaySheet(
     ) {
         FormBlock(question = FormQuestion.staff, title = svcCapitalized(SvcTime.dayLong(date))) {
             FormGrid {
-                MenuField(label = L("From"), options = fromOptions, selection = from, key = "from", form = form, icon = "user-round-x")
+                MenuField(label = L("From"), options = fromOptions, selection = from, key = "from", required = true, form = form, icon = "user-round-x")
                 MenuField(label = L("To"), options = toOptions, selection = to, icon = "user-round-check")
             }
         }

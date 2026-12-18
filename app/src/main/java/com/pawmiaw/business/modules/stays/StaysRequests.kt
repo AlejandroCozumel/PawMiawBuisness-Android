@@ -797,7 +797,7 @@ private fun StaysRequestSheet(request: StaysRequest, onOpenStay: (String) -> Uni
                                 }),
                                 stacked = true,
                             )
-                            PMTextField(L("Why (the family reads this)"), text = reason, key = "reason", form = form, multiline = true, icon = "notebook-pen")
+                            PMTextField(L("Why (the family reads this)"), text = reason, key = "reason", required = true, form = form, multiline = true, icon = "notebook-pen")
                         }
                     }
                 }

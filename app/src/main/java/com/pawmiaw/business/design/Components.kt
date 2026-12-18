@@ -295,16 +295,13 @@ fun ListRow(
 }
 
 /**
- * A dashed divider: the provider modal's "stitched" rule (2 pt), or a 1 pt `border-dashed`
- * hairline (a tinted head's foot) with `lineWidth = 1.dp`.
+ * The rule between a sheet's parts and inside a card (a choice's footer, a tinted head's foot): a
+ * solid hairline. It was dashed, as on the web; dots inside a card read as a broken second edge
+ * (the owner, 15 Dec 2026; as iOS), so dashes are kept only for empty places to fill.
  */
 @Composable
-fun StitchedDivider(lineWidth: Dp = 2.dp, color: Color = Theme.borderSoft, modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxWidth().height(lineWidth)) {
-        val dash = if (lineWidth < 2.dp) floatArrayOf(4.dp.toPx(), 3.dp.toPx()) else floatArrayOf(6.dp.toPx(), 5.dp.toPx())
-        val y = size.height / 2
-        drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = lineWidth.toPx(), pathEffect = PathEffect.dashPathEffect(dash))
-    }
+fun StitchedDivider(lineWidth: Dp = 1.dp, color: Color = Theme.borderSoft, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(minOf(lineWidth, 1.dp)).background(color))
 }
 
 /** "Label: value" in a fact list. */

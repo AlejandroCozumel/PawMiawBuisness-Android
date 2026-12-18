@@ -276,7 +276,7 @@ fun ConsentSignSheet(
                 PMTextField(
                     L("Full name of who signs"),
                     text = signer,
-                    key = "signer",
+                    key = "signer", required = true,
                     form = form,
                     prompt = L("First and last name"),
                     capitalization = KeyboardCapitalization.Words,

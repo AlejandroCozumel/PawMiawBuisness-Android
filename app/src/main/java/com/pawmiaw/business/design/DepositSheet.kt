@@ -164,7 +164,7 @@ fun DepositSheet(
             }
         } else {
             Text(said, style = Theme.smallFont, color = Theme.inkSoft)
-            MoneyField(label = L("Amount"), cents = amount, key = "amount", form = form)
+            MoneyField(label = L("Amount"), cents = amount, key = "amount", required = true, form = form)
             ModalSection(title = L("How they paid")) {
                 FilterBar(options = CashText.methods.map { Triple(it, CashText.method(it), null) }, selection = method)
                 if (method.value != "cash") {

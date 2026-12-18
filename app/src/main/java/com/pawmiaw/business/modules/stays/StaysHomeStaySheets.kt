@@ -154,7 +154,7 @@ fun StaysHomeReassignSheet(stay: StaysStay, home: StaysHomeDetail, modifier: Mod
                         conflict = false
                         overlapOk.value = false
                     }),
-                    key = "member", form = form, icon = "user-round",
+                    key = "member", required = true, form = form, icon = "user-round",
                 )
                 PMTextField(L("Why (the family reads it)"), text = reason, prompt = L("e.g. Laura is sick"), icon = "notebook-pen")
             }
@@ -384,7 +384,7 @@ fun StaysHomeKeysSheet(stay: StaysStay, home: StaysHomeDetail, modifier: Modifie
                         label = if (action == "received") L("Who has them") else L("Passed on to"),
                         options = listOf("" to L("Choose someone")) +
                             members.filter { action != "transferred" || it.id != home.keys?.holder?.memberId }.map { it.id to it.label },
-                        selection = holder, key = "holder", form = form, icon = "user-round",
+                        selection = holder, key = "holder", required = needsHolder, form = form, icon = "user-round",
                     )
                 }
                 PMTextField(L("Which keys"), text = label, prompt = L("e.g. Front door + gate, blue tag"), icon = "key-round")

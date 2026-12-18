@@ -392,14 +392,15 @@ fun AuthField(
     var shown by remember { mutableStateOf(false) }
     val isPassword = kind == AuthFieldKind.password
     val requester = remember { FocusRequester() }
-    FormField(label = label, key = key, hint = hint, form = form) {
+    // Every sign-in and sign-up field is needed: the name above the box carries the red *.
+    FormField(label = label, key = key, hint = hint, form = form, required = true) {
         FieldChrome(
             invalid = form.error(key) != null,
             modifier = Modifier.pointerInput(Unit) { detectTapGestures { runCatching { requester.requestFocus() } } },
         ) {
             Glyph(icon, 18.dp, tint = Theme.inkSoft)
             Spacer(Modifier.width(10.dp))
-            Box(Modifier.weight(1f).heightIn(min = 52.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.weight(1f).heightIn(min = 36.dp), contentAlignment = Alignment.CenterStart) {
                 PlainTextField(
                     text,
                     prompt,
@@ -423,7 +424,7 @@ fun AuthField(
                 Box(
                     Modifier
                         .offset(x = 12.dp)
-                        .size(44.dp)
+                        .size(width = 44.dp, height = 36.dp)
                         .plainButton(label = if (shown) L("Hide password") else L("Show password")) { shown = !shown },
                     contentAlignment = Alignment.Center,
                 ) {

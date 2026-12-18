@@ -375,7 +375,7 @@ fun HomeProgramRequestSheet(request: StaysRequest, modifier: Modifier = Modifier
                                 selection = stateOf<String?>({ if (quick.contains(reason.value)) reason.value else null }, { picked -> if (picked != null) { reason.value = picked; form.clear("reason") } }),
                                 stacked = true,
                             )
-                            PMTextField(L("Why (the family reads this)"), text = reason, key = "reason", form = form, multiline = true, icon = "notebook-pen")
+                            PMTextField(L("Why (the family reads this)"), text = reason, key = "reason", required = true, form = form, multiline = true, icon = "notebook-pen")
                         }
                     }
                 }

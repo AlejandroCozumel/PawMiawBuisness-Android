@@ -892,7 +892,7 @@ private fun SchedBookingServiceStep(model: SchedBookingModel) {
                 FormNotice(message = L("Loading services…"), icon = "loader-circle")
             } else if (choosingCategory) {
                 // The web's option cards: each kind of service with its icon and colour.
-                FormField(label = "", key = "category", form = form) {
+                FormField(label = "", key = "category", required = true, form = form) {
                     FormChoices(
                         options = categories.map { OptionCard(it.id, title = it.label, description = it.description, icon = Hue.categoryIcon(it.id), hue = Hue.category(it.id)) },
                         selection = stateOf<String?>({ model.category.nonEmpty }, { value -> if (value != null) model.pickCategory(value) }),
@@ -901,7 +901,7 @@ private fun SchedBookingServiceStep(model: SchedBookingModel) {
                 }
             } else {
                 val options = model.services.filter { it.category == category }
-                FormField(label = "", key = "service", form = form) {
+                FormField(label = "", key = "service", required = !model.serviceOptional, form = form) {
                     if (options.isEmpty()) {
                         FormNotice(
                             tone = FormNotice.Tone.info,

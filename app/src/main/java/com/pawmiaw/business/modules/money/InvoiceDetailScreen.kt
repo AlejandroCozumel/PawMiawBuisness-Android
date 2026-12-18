@@ -1011,7 +1011,7 @@ fun CashInvoicePaySheet(bill: CashInvoice, modifier: Modifier = Modifier, onSave
             )
             if (earlier.value) {
                 FormBlock(question = FormQuestion.price, title = L("How much")) {
-                    key(seed) { MoneyField(label = L("Amount"), cents = amount, key = "amount", form = form) }
+                    key(seed) { MoneyField(label = L("Amount"), cents = amount, key = "amount", required = true, form = form) }
                 }
                 FormBlock(question = FormQuestion.price, title = L("How they paid"), systemImage = "wallet") {
                     FormField(label = L("Method"), icon = "wallet", below = true) {
@@ -1135,7 +1135,7 @@ fun CashRefundSheet(bill: CashInvoice, modifier: Modifier = Modifier, onDone: ()
                         seed += 1
                     }),
                 )
-                key(seed) { MoneyField(label = L("Amount"), cents = amount, key = "amount", form = form) }
+                key(seed) { MoneyField(label = L("Amount"), cents = amount, key = "amount", required = true, form = form) }
                 if (moneyBack) {
                     val methodLabel = L("Method")
                     FormField(label = methodLabel, icon = "wallet", below = true) {

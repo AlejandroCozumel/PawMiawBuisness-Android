@@ -904,7 +904,7 @@ fun ConsentRequestSheet(
                 if (active.isEmpty()) {
                     NoticeCard(tone = NoticeCard.Tone.info, title = L("There are no active consents yet."), message = L("Set them up in Settings"))
                 } else {
-                    FormField(label = "", key = "template", form = form) {
+                    FormField(label = "", key = "template", required = true, form = form) {
                         ChoiceCards(
                             options = active.map { template ->
                                 Triple(
@@ -929,12 +929,12 @@ fun ConsentRequestSheet(
         }
         if (chosen?.needsAmount == true) {
             ModalSection(title = L("Amount"), subtitle = L("It fills {amount} in the text, e.g. the estimate or the deposit.")) {
-                MoneyField(L("Amount"), cents = amount, key = "amount", form = form)
+                MoneyField(L("Amount"), cents = amount, key = "amount", required = true, form = form)
             }
         }
         if (needsPet) {
             ModalSection(title = L("For which pet")) {
-                FormField(label = "", key = "pet", form = form) {
+                FormField(label = "", key = "pet", required = needsPet, form = form) {
                     FlowLayout(spacing = 8.dp) {
                         for (pet in context.pets) {
                             FilterChip(title = pet.name, isSelected = petId == pet.id) { petId = pet.id; form.clear("pet") }
@@ -1016,7 +1016,7 @@ fun ConsentAmountSheet(
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
         onPrimary = { submit() },
     ) {
-        MoneyField(L("Amount"), cents = amount, key = "amount", form = form)
+        MoneyField(L("Amount"), cents = amount, key = "amount", required = true, form = form)
         if (familyOnApp) {
             ChoiceCards(
                 options = listOf(

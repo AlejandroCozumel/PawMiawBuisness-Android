@@ -724,7 +724,7 @@ private fun Editor(
         PMTextField(
             L("Title"),
             text = stateOf({ draft.title }, { setDraft(draft.copy(title = it)); form.clear("title") }),
-            key = "title",
+            key = "title", required = true,
             form = form,
             prompt = L("e.g. Consent for surgery and anesthesia"),
             icon = "file-text",
@@ -749,7 +749,7 @@ private fun Editor(
         val count = NumberFormat.getIntegerInstance(appLocale)
         FormField(
             label = L("Text"),
-            key = "body",
+            key = "body", required = true,
             hint = LF("%1\$@ of %2\$@ characters", count.format(draft.body.length), count.format(TeamConsentRules.bodyMax)),
             form = form,
         ) {

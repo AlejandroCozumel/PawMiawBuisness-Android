@@ -290,7 +290,7 @@ fun StaysReportCardSheet(
             }
             FormBlock(question = FormQuestion.notes, title = L("A line for the family")) {
                 PMTextField(
-                    L("Report card"), text = message, key = "message", form = form,
+                    L("Report card"), text = message, key = "message", required = true, form = form,
                     prompt = LF("e.g. %@ played ball all afternoon and ate everything", if (petName.isEmpty()) L("Luna") else petName),
                     multiline = true, icon = "message-square-heart",
                 )

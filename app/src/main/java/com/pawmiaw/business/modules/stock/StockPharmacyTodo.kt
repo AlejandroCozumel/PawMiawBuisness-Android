@@ -828,7 +828,7 @@ fun StockLogRefillSheet(
             ContextPills(client = current.clientName.nonEmpty, pets = listOfNotNull(current.petName.nonEmpty))
             FormFlow {
                 FormBlock(question = FormQuestion.health, title = L("Which medicine?"), systemImage = "pill") {
-                    FormField(label = "", key = "item", form = form) {
+                    FormField(label = "", key = "item", required = true, form = form) {
                         FormChoices(
                             options = current.items.map { item ->
                                 OptionCard(

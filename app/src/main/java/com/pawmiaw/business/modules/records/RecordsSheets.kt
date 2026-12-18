@@ -237,7 +237,7 @@ fun RecordsWaiveSheet(followUp: RecordsFollowUp, modifier: Modifier = Modifier) 
                     }
                 }
                 if (reason.value == "other") {
-                    PMTextField(L("What happened"), text = note, key = "note", form = form, prompt = L("What happened"), multiline = true, icon = "notebook-pen")
+                    PMTextField(L("What happened"), text = note, key = "note", required = reason.value == "other", form = form, prompt = L("What happened"), multiline = true, icon = "notebook-pen")
                 }
             }
         }

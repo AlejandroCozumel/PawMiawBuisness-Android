@@ -593,7 +593,7 @@ fun CashCategoryManagerSheet(
         val inIt = count(category)
         val detail = listOfNotNull(if (inIt == 0) L("No items") else LP(inIt, "%d item", "%d items"), if (category.active) null else L("Not offered for new items")).joinToString(" · ")
         if (renaming?.id == category.id) {
-            FormField(label = LF("New name for %@", category.name), key = "rename", form = form, icon = "pencil", below = true) {
+            FormField(label = LF("New name for %@", category.name), key = "rename", required = true, form = form, icon = "pencil", below = true) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     FieldChrome(invalid = form.error("rename") != null, modifier = Modifier.weight(1f)) {
                         PlainTextField(
@@ -671,7 +671,7 @@ fun CashCategoryManagerSheet(
             if (canCreate) {
                 FormField(
                     label = if (type == "product") L("New product category") else L("New service category"),
-                    key = "name",
+                    key = "name", required = true,
                     form = form,
                     icon = "tags",
                     below = true,

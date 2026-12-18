@@ -248,7 +248,7 @@ fun CashQuickEditSheet(
                                 quantity.value = typed.filter { it.isDigit() }
                                 form.clear("quantity")
                             },
-                            key = "quantity", form = form,
+                            key = "quantity", required = owes >= 0, form = form,
                             hint = if (owes < 0) LF("%d short: type what is really there to set it right.", -owes) else L("A change is recorded as a stock correction."),
                             keyboard = KeyboardType.Number,
                             icon = "package",

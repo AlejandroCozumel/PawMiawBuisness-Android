@@ -306,9 +306,11 @@ fun Modifier.outerRing(color: Color, shown: Float, radius: Dp): Modifier = drawB
 /**
  * A field (web `FormField`, form-kit.css `.form-tile`). Around ONE input (anything drawn with
  * `fieldChrome`/`FieldChrome`: a text box, a menu, a date) it is a tile: a 2 pt grey border, 16
- * corners, at least 64 tall; the name inside it (12 semibold, grey) above the value (15 bold); an
- * optional mark in a hue chip at the left (`icon`, `hue`); a `suffix` after the value ("MXN", "kg");
- * the arrow of a field that opens a list (`picks`). A tap anywhere in it types in the box. Focused:
+ * corners. With a mark in a hue chip at the left (`icon`, `hue`) the name is inside it (12 semibold,
+ * grey) above the value (15 bold), at least 64 tall. Without a mark it is the plain field: the name
+ * above the box (`FieldLabel`: a red * when required, "(optional)"), the value alone in it, at least
+ * 52 tall (the owner, 15 Dec 2026: a name squeezed in a box without a mark looked unfinished; as iOS).
+ * A `suffix` after the value ("MXN", "kg"); the arrow of a field that opens a list (`picks`). A tap anywhere in it types in the box. Focused:
  * a mango edge and ring; invalid: coral. Around anything else (chips, cards, several boxes) the
  * name stays above it, as before; `below = true` puts those inside the tile too, under the name.
  * The error and the hint both show under it. `caps`: the uppercase name of the Store/Inventory/
@@ -343,10 +345,12 @@ fun FormField(
     // One input inside: it is the tile's value.
     val tiled = !below && tile.controls == 1
     val framed = tiled || below
+    val mark = if (framed) icon.nonEmpty else null
+    // The name inside the tile: beside its mark, or over several controls (`below`). Otherwise above it.
+    val labelInside = below || (tiled && mark != null)
     val invalid = error != null || tile.invalid
     val multiline = tile.multiline
     val shownHue = hue ?: LocalFormHue.current ?: Hue.sky
-    val mark = if (framed) icon.nonEmpty else null
     val shape = RoundedCornerShape(Theme.boxRadius)
     val motion = tween<Color>(160, easing = EaseOut)
     val edge by animateColorAsState(if (invalid) Theme.coral else if (tile.focused) Theme.mango else Theme.borderSoft, motion, label = "edge")
@@ -354,7 +358,7 @@ fun FormField(
     val ring = if (invalid) Theme.coral.copy(alpha = 0.2f) else Theme.mango.copy(alpha = 0.5f)
 
     Column(modifier.formScrollTarget(key ?: label, form), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (!framed && label.isNotEmpty()) {
+        if (!labelInside && label.isNotEmpty()) {
             FieldLabel(label, caps = caps, required = required, optional = optional, modifier = Modifier.padding(bottom = if (caps) 0.dp else 2.dp))
         }
         Row(
@@ -362,7 +366,7 @@ fun FormField(
                 .fillMaxWidth()
                 .then(
                     if (framed) Modifier
-                        .heightIn(min = if (tiled) (if (multiline) 112.dp else 64.dp) else 0.dp)
+                        .heightIn(min = if (tiled) (if (multiline) 112.dp else if (labelInside) 64.dp else 52.dp) else 0.dp)
                         .outerRing(ring, ringShown, Theme.boxRadius)
                         .background(Theme.inputFill, shape)
                         .border(Theme.borderWidth, edge, shape)
@@ -381,7 +385,7 @@ fun FormField(
         ) {
             if (mark != null && tiled) FormMark(mark, hue = shownHue)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (below) 12.dp else 3.dp)) {
-                if (framed) {
+                if (labelInside) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (mark != null && below) FormMark(mark, hue = shownHue)
                         TileLabel(label, caps = caps, required = required, optional = optional, modifier = Modifier.weight(1f))
@@ -390,8 +394,9 @@ fun FormField(
                 CompositionLocalProvider(LocalFormTile provides tile, LocalFormTileActive provides tiled) { control() }
             }
             if (tiled) {
-                suffix.nonEmpty?.let { Text(it, style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft, modifier = Modifier.padding(top = 14.dp)) }
-                if (picks) Glyph("chevron-down", 16.dp, tint = Theme.inkSoft, modifier = Modifier.padding(top = 14.dp))
+                val nudge = if (labelInside) 14.dp else 0.dp
+                suffix.nonEmpty?.let { Text(it, style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft, modifier = Modifier.padding(top = nudge)) }
+                if (picks) Glyph("chevron-down", 16.dp, tint = Theme.inkSoft, modifier = Modifier.padding(top = nudge))
             }
         }
         if (error != null) {

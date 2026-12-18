@@ -337,7 +337,7 @@ fun WeekButton(open: Boolean, away: Boolean, modifier: Modifier = Modifier, togg
             .plainButton(label = if (open) L("Hide the week") else L("Choose another day"), onClick = toggle)
             .size(36.dp)
             .background(if (on) Theme.wash(Theme.blue, 10.0) else Theme.surface, CircleShape)
-            .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, CircleShape),
+            .border(Theme.borderWidth, if (on || LocalHeaderButtons.current) Theme.blue else Theme.borderSoft, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Glyph("calendar-days", 16.dp, tint = if (on) Theme.blue else Theme.inkSoft)

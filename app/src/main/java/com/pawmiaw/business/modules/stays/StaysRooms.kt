@@ -480,7 +480,7 @@ private fun StaysRoomSheet(
     ) {
         FormFlow {
             FormBlock(question = FormQuestion.where, title = L("Room"), systemImage = "bed-double") {
-                PMTextField(L("Name"), text = name, key = "name", form = form, prompt = L("e.g. Suite 1, Kennel A"), icon = "bed-double")
+                PMTextField(L("Name"), text = name, key = "name", required = true, form = form, prompt = L("e.g. Suite 1, Kennel A"), icon = "bed-double")
                 FormGrid {
                     MenuField(label = L("Type"), options = StaysWords.unitKinds.map { it to StaysWords.unitKind(it) }, selection = kind, icon = "blocks")
                     MenuField(label = L("For"), options = StaysWords.speciesKeys.map { it to StaysWords.species(it) }, selection = species, icon = "paw-print")

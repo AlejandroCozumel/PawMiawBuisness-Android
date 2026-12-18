@@ -170,7 +170,7 @@ private fun TeamAccountProfileCard() {
                 Disabled(saving) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         PhotoField(label = L("Photo"), hint = L("JPG, PNG or WebP, up to 3 MB."), currentURL = profile?.image, draft = photo, shape = PhotoField.Shape.circle, allowsRemove = false)
-                        PMTextField(L("Name"), text = name, key = "name", form = form, prompt = L("Your name"), capitalization = KeyboardCapitalization.Words)
+                        PMTextField(L("Name"), text = name, key = "name", required = true, form = form, prompt = L("Your name"), capitalization = KeyboardCapitalization.Words)
                         PhoneField(L("Phone"), phone = phone, key = "phone", form = form, optional = true)
                         FormField(L("Email"), hint = L("The address you sign in with.")) {
                             FieldChrome {
@@ -543,10 +543,10 @@ private fun TeamPasswordCard() {
                             }
                         }
                     } else {
-                        PMTextField(L("Current password"), text = current, key = "current", form = form, secure = true)
+                        PMTextField(L("Current password"), text = current, key = "current", required = !usingCode, form = form, secure = true)
                         Text(L("I don’t remember it: email me a code"), Modifier.plainButton { useCode = true }, style = Theme.text(14, FontWeight.Bold), color = Theme.blue)
                     }
-                    PMTextField(L("New password"), text = next, key = "next", form = form, prompt = L("At least 8 characters"), secure = true)
+                    PMTextField(L("New password"), text = next, key = "next", required = true, form = form, prompt = L("At least 8 characters"), secure = true)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PMButton(if (hasPassword) L("Change password") else L("Create a password"), systemImage = "key-round", fullWidth = true, isWorking = saving) { save() }
                         PMButton(L("Cancel"), variant = ButtonVariant.outline, fullWidth = true) { reset() }

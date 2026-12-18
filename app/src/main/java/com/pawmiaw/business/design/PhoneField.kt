@@ -178,8 +178,9 @@ object PhoneText {
 }
 
 /**
- * A phone number with its country as one tile (web `PhoneInput` in a `FormField`): the flag and
- * "+52" on the tinted left part, the name and the number beside it. `phone` is E.164 or "".
+ * A phone number with its country (web `PhoneInput` in a `FormField`): the name above, as every
+ * field without a mark; the flag and "+52" on the box's tinted left part, the number beside it.
+ * `phone` is E.164 or "".
  * `defaultCountry`: the country to start on when there is no number yet (the business's otherwise).
  */
 @Composable
@@ -263,6 +264,7 @@ fun PhoneField(
     val ring = if (error != null) Theme.coral.copy(alpha = 0.2f) else Theme.mango.copy(alpha = 0.5f)
 
     Column(modifier.formScrollTarget(key ?: label, form), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FieldLabel(label, required = required, optional = optional, modifier = Modifier.padding(bottom = 2.dp))
         Column(
             Modifier
                 .fillMaxWidth()
@@ -271,7 +273,7 @@ fun PhoneField(
                 .clip(shape)
                 .border(Theme.borderWidth, edge, shape),
         ) {
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 64.dp)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 52.dp)) {
                 val countryWords = "${CountryPicker.name(shownCountry) ?: shownCountry} +${PhoneText.code(shownCountry)}"
                 Row(
                     Modifier
@@ -294,21 +296,8 @@ fun PhoneField(
                         .fillMaxHeight()
                         .pointerInput(Unit) { detectTapGestures { runCatching { requester.requestFocus() } } }
                         .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    val soft = Theme.inkSoft
-                    val coral = Theme.coral
-                    val optionalWord = L("optional")
-                    Text(
-                        buildAnnotatedString {
-                            withStyle(Theme.text(12, FontWeight.SemiBold).toSpanStyle().copy(color = soft)) { append(label) }
-                            if (required) withStyle(Theme.text(12, FontWeight.Bold).toSpanStyle().copy(color = coral)) { append(" *") }
-                            if (optional) withStyle(Theme.text(12).toSpanStyle().copy(color = soft)) { append(" · $optionalWord") }
-                        },
-                        style = Theme.text(12),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                     PlainTextField(
                         numberText,
                         prompt ?: "",

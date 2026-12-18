@@ -228,9 +228,11 @@ fun PMButtonStyle(
         ButtonVariant.destructive -> Theme.coral.copy(alpha = 0.1f)
         ButtonVariant.ghost, ButtonVariant.link -> Color.Transparent
     }
+    // On the blue hero every filled button has the hero's own edge, as its card and chips (the owner, 15 Dec 2026).
     val edge = when (variant) {
+        ButtonVariant.primary -> if (inHeader) Theme.blue else null
         ButtonVariant.outline -> Theme.blue
-        ButtonVariant.destructive -> Theme.coral
+        ButtonVariant.destructive -> if (inHeader) Theme.blue else Theme.coral
         else -> null
     }
     val shape = RoundedCornerShape(Theme.buttonRadius)
@@ -333,10 +335,12 @@ fun IconCircleLabel(
     bordered: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    // On the blue hero the ring is the hero's edge, as its buttons.
+    val ring = if (LocalHeaderButtons.current) Theme.blue else Theme.borderSoft
     Box(
         modifier
             .size(size)
-            .then(if (bordered) Modifier.background(Theme.surface, CircleShape).border(Theme.borderWidth, Theme.borderSoft, CircleShape) else Modifier),
+            .then(if (bordered) Modifier.background(Theme.surface, CircleShape).border(Theme.borderWidth, ring, CircleShape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Glyph(systemImage, 16.dp, tint = tint)

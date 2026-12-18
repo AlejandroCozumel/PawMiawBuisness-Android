@@ -750,7 +750,7 @@ fun InboxRenameChatSheet(title: String, modifier: Modifier = Modifier, save: sus
     ) {
         FormFlow {
             FormBlock(question = FormQuestion.what, title = L("Name of the chat"), systemImage = "pencil") {
-                PMTextField(L("Name of the chat"), text = value, key = "title", form = form, icon = "pencil")
+                PMTextField(L("Name of the chat"), text = value, key = "title", required = true, form = form, icon = "pencil")
             }
         }
     }

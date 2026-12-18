@@ -335,9 +335,12 @@ private class HeaderParts(
 
     @Composable
     fun Buttons() {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            tool?.invoke()
-            if (canFold) ToggleButton()
+        // The round controls (the week, the fold) are on the hero too: its blue edge.
+        CompositionLocalProvider(LocalHeaderButtons provides true) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                tool?.invoke()
+                if (canFold) ToggleButton()
+            }
         }
     }
 
@@ -357,7 +360,8 @@ private class HeaderParts(
                 .semantics { contentDescription = label }
                 .size(36.dp)
                 .background(Theme.surface, CircleShape)
-                .border(Theme.borderWidth, Theme.borderSoft, CircleShape),
+                // On the hero: its blue edge, as the hero's buttons.
+                .border(Theme.borderWidth, Theme.blue, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Glyph("chevron-up", 16.dp, tint = Theme.inkSoft, modifier = Modifier.rotate(turn))

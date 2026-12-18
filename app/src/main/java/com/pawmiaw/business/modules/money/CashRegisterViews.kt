@@ -421,7 +421,7 @@ fun CashOpenShiftSheet(register: CashRegister, modifier: Modifier = Modifier, on
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
         MoneyField(
-            label = L("Starting cash"), cents = amount, key = "amount", form = form,
+            label = L("Starting cash"), cents = amount, key = "amount", required = true, form = form,
             hint = suggested?.let { LF("The last close left %@ in the drawer. Count it and change it if it isn’t there.", cashMoney(it)) } ?: L("Count what is in the drawer now; the close is checked against it."),
         )
         val typed = amount.value
@@ -489,7 +489,7 @@ fun CashMoveSheet(session: CashSession, kind: String, modifier: Modifier = Modif
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
         FormGrid {
-            MoneyField(label = L("Amount"), cents = amount, key = "amount", form = form)
+            MoneyField(label = L("Amount"), cents = amount, key = "amount", required = true, form = form)
             PMTextField(L("Why (required)"), text = reason, key = "reason", form = form, prompt = if (out) L("Paid the water delivery") else L("Change from the bank"), icon = "notebook-pen")
         }
         // What the drawer should hold once this is recorded.
@@ -646,7 +646,7 @@ fun CashCloseShiftSheet(session: CashSession, modifier: Modifier = Modifier, onC
                         icon = "wallet",
                     )
                     AnimatedVisibility(visible = !keepAll, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(200))) {
-                        MoneyField(label = L("Left in the drawer"), cents = left, key = "left", form = form)
+                        MoneyField(label = L("Left in the drawer"), cents = left, key = "left", required = !keepAll, form = form)
                     }
                     if (difference != 0) {
                         CashReasonField(kind = CashReasonKind.cashDifference, text = note, key = "note", form = form, hint = LF("The count is off by %@: the owner sees why.", cashMoney(abs(difference))))
@@ -661,7 +661,7 @@ fun CashCloseShiftSheet(session: CashSession, modifier: Modifier = Modifier, onC
         } else {
           Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (helper != null) {
-                FormField(label = L("Cash counted"), key = "counted", hint = L("From the bills and coins below."), form = form, icon = "banknote") {
+                FormField(label = L("Cash counted"), key = "counted", required = true, hint = L("From the bills and coins below."), form = form, icon = "banknote") {
                     Text(cashMoney(helper.total), style = Theme.text(20, FontWeight.Bold).monospacedDigit(), color = Theme.inkStrong, modifier = Modifier.fillMaxWidth().fieldChrome())
                 }
             } else {

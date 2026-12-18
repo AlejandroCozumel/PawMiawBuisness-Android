@@ -698,7 +698,7 @@ fun ConfirmSheet(
         modifier = modifier.confirmDetents(hasBody),
     ) {
         if (askReason) {
-            PMTextField(reasonLabel, text = reason, key = "reason", form = form, optional = !reasonRequired, multiline = true)
+            PMTextField(reasonLabel, text = reason, key = "reason", required = reasonRequired, form = form, optional = !reasonRequired, multiline = true)
         }
         if (confirmWord != null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

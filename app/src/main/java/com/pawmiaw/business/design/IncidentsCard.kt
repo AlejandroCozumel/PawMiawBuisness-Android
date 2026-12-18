@@ -643,7 +643,7 @@ fun IncidentRecordSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             ModalSection(title = L("What kind")) {
-                FormField(label = "", key = "type", form = form) {
+                FormField(label = "", key = "type", required = true, form = form) {
                     IncidentGrid(IncidentWords.types, minimum = 150.dp, spacing = 8.dp) { _, value ->
                         val chosen = type == value
                         val tile = RoundedCornerShape(14.dp)

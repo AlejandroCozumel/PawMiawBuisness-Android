@@ -198,7 +198,7 @@ fun FormMark(
 /** Inside a `FormFlow`, which rules its blocks apart itself (iOS `\.inFormFlow`): a `ModalSection` in it leaves out its own. */
 val LocalInFormFlow = compositionLocalOf { false }
 
-/** The body of a sheet (web `FormFlow`): its blocks 24 apart with a 2 pt dashed rule between them. */
+/** The body of a sheet (web `FormFlow`): its blocks 24 apart with a hairline between them (no dashes: the owner, 15 Dec 2026). */
 @Composable
 fun FormFlow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val rules = remember { mutableStateOf(FloatArray(0)) }
@@ -209,9 +209,8 @@ fun FormFlow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         modifier
             .fillMaxWidth()
             .drawBehind {
-                val w = 2.dp.toPx()
-                val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
-                for (y in rules.value) drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = w, pathEffect = dash)
+                val w = 1.dp.toPx()
+                for (y in rules.value) drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = w)
             },
     ) { measurables, constraints ->
         val gap = 24.dp.roundToPx()
@@ -380,7 +379,7 @@ fun ChoiceTick(on: Boolean, invalid: Boolean = false, modifier: Modifier = Modif
 /**
  * One of several as a card (web `FormChoice`): its mark, a Fredoka title, a line under it and the
  * tick; chosen = a PAW Blue edge on its hue at 12%. A card that can't be chosen is dashed on the
- * muted ground, its mark grey, and says why in its footer (under a dashed rule: a price, whether
+ * muted ground, its mark grey, and says why in its footer (under a hairline: a price, whether
  * it is free, why it can't be chosen).
  */
 @Composable

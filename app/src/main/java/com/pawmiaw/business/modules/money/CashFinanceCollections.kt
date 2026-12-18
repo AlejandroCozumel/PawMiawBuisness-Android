@@ -1013,7 +1013,7 @@ fun CashNoteSheet(account: CashAccount, onDone: () -> Unit = {}, modifier: Modif
     ) {
         FormFlow {
             FormBlock(question = FormQuestion.notes, title = L("Follow up"), hint = L("What you talked about, and when they said they would pay.")) {
-                PMTextField(L("Note"), text = body, key = "body", form = form, prompt = L("Called, will pay on Friday…"), optional = promising.value, multiline = true, icon = "notebook-pen")
+                PMTextField(L("Note"), text = body, key = "body", required = !promising.value, form = form, prompt = L("Called, will pay on Friday…"), optional = promising.value, multiline = true, icon = "notebook-pen")
                 ToggleRow(title = L("They promised to pay"), isOn = promising, icon = "handshake")
                 if (promising.value) {
                     FormGrid {

@@ -1418,7 +1418,7 @@ fun CashLinePriceSheet(line: CashCartLine, modifier: Modifier = Modifier, onSave
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium)),
     ) {
         MoneyField(
-            label = L("Change the price for this sale"), cents = price, key = "price", form = form,
+            label = L("Change the price for this sale"), cents = price, key = "price", required = true, form = form,
             hint = if (line.product.unitAmount > 0) LF("Catalog price %@", cashMoney(line.product.unitAmount)) else null,
         )
     }

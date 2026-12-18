@@ -348,7 +348,7 @@ fun CashStoreSettingsTab(settings: CashStoreSettings, onSaved: (CashStoreSetting
                 MoneyField(
                     label = LF("Fee (%@)", currency.value.nonEmpty ?: settings.currency),
                     cents = bindOptional({ it.noShowFeeAmount }) { s, v -> s.copy(noShowFeeAmount = v) },
-                    key = "fee", form = form,
+                    key = "fee", required = feeOn.value, form = form,
                 )
                 // The family sees the business's terms (docs/family-money.md §5): before booking and on each visit.
                 Text(L("Families see this fee, and until when they can cancel without it, when they book and on every visit."), style = Theme.text(12), color = Theme.inkSoft)
@@ -389,7 +389,7 @@ fun CashStoreSettingsTab(settings: CashStoreSettings, onSaved: (CashStoreSetting
                     MoneyField(
                         label = LF("Deposit (%@)", settings.currency),
                         cents = bindOptional({ it.emergencyDepositAmount }) { s, v -> s.copy(emergencyDepositAmount = v) },
-                        key = "emergency", form = form,
+                        key = "emergency", required = isClinic && emergencyOn.value, form = form,
                     )
                 }
                 val chosen = surchargeId.value
