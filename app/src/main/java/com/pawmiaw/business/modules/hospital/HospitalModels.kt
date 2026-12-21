@@ -350,6 +350,7 @@ data class HospBill(
     val pricesIncludeTax: Boolean? = null,
     val earlierBills: List<HospEarlierBill>? = null,
     val depositsPaid: Int? = null,
+    val balanceDueAmount: Int? = null,
     val currency: String? = null,
     val dailyFee: HospDailyFee? = null,
 )

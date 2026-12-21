@@ -419,6 +419,7 @@ data class HomeFollowUp(
 /** "Por cobrar" (hooks/use-charging-queue.ts): the front desk's queue, or what this person prices. */
 @Serializable
 data class HomeChargingSummary(
+    val byState: Map<String, Int>? = null,
     val scope: String? = null,
     val count: Int? = null,
     val amount: Int? = null,

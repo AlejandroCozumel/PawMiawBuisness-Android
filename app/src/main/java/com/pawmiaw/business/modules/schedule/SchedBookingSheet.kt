@@ -1077,7 +1077,7 @@ private fun SchedBookingDetailsStep(model: SchedBookingModel) {
 @Composable
 private fun SchedBookingTimeSection(model: SchedBookingModel) {
     val form = model.form
-    FormBlock(question = FormQuestion.`when`, title = L("When"), hint = L("The day, how long and the time.")) {
+    FormBlock(question = FormQuestion.`when`, title = L("When"), hint = L("The day, how long and the time.") + " · " + SchedDay.zone.id) {
         FormGrid {
             DateTimeField(
                 label = L("Date"),

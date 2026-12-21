@@ -1,4 +1,10 @@
 {
+ "This visit was shorter than planned. Explain why before finishing.": "La visita fue más corta de lo previsto. Explica el motivo antes de terminar.",
+ "Why did this visit end early?": "¿Por qué terminó antes esta visita?",
+ "Notify": "Avisar",
+ "Ready · WhatsApp prepared %@": "Listo · WhatsApp preparado %@",
+ "WhatsApp message prepared. Send it in WhatsApp.": "Mensaje preparado. Envíalo en WhatsApp.",
+ "This pet cannot receive pickup alerts. Check the pet’s PawMiaw link or use WhatsApp.": "Esta mascota no puede recibir avisos de recogida. Revisa su vínculo con PawMiaw o usa WhatsApp.",
  "% of its booked time": "% de su tiempo agendado",
  "%@ didn’t come": "%@ no llegó",
  "%@ gets a notice in PawMiaw.": "%@ recibe un aviso en PawMiaw.",

@@ -1,4 +1,7 @@
 {
+ "Unpaid visits": "Visitas pendientes de cobro",
+ "Excludes partially paid bills": "No incluye cuentas con pagos parciales",
+ "Checkout tasks": "Tareas de cobro",
  "%@ at the desk, not charged": "%@ en caja sin cobrar",
  "%@ collected today": "%@ cobrado hoy",
  "%@ h": "%@ h",

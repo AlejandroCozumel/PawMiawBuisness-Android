@@ -1387,7 +1387,7 @@ fun SchedGroomStageBar(
                 val link = result.link
                 if (channel == "whatsapp" && link != null) {
                     openURL(link)
-                    Toast.show(L("WhatsApp is open with the message."))
+                    Toast.show(L("WhatsApp message prepared. Send it in WhatsApp."))
                 } else {
                     Toast.show(L("The family was told in PawMiaw."))
                 }
@@ -1436,7 +1436,7 @@ fun SchedGroomStageBar(
                     val channel = sent?.second ?: appointment.groomReadyChannel
                     Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
                         Chip(
-                            text = if (channel == "whatsapp") LF("WhatsApp opened %@", DateText.time(at)) else LF("Notified %@ · %@", DateText.time(at), "PawMiaw"),
+                            text = if (channel == "whatsapp") LF("WhatsApp prepared %@", DateText.time(at)) else LF("Notified %@ · %@", DateText.time(at), "PawMiaw"),
                             tone = Chip.Tone.good, icon = "check-check",
                         )
                     }

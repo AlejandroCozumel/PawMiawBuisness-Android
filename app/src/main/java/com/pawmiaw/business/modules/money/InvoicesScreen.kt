@@ -898,6 +898,7 @@ private fun ListFooterTotals(model: CashInvoicesModel, total: Int) {
         Text(LP(total, "%d bill", "%d bills"), style = Theme.text(14), color = Theme.inkSoft)
         val totals = model.totals
         if (Workspace.shared.moneyLevel >= MoneyLevel.finances && totals != null && totals.standingCount > 0) {
+            Text(L("Document totals include deposits. See Finance for collections."), style = Theme.text(13), color = Theme.inkSoft)
             FlowLayout(spacing = 12.dp, lineSpacing = 4.dp) {
                 FooterFigure(L("Billed"), totals.billedAmount)
                 FooterFigure(L("Paid@amount"), totals.paidAmount)

@@ -332,6 +332,9 @@ object InboxNotificationText {
         val knownFallback = setOf("provider_appointment", "visit_dispute", "provider_follow_up", "provider_record", "records_documentation", "provider_invoice", "invoice", "billing", "client_message")
         val source = n.sourceType ?: ""
         val url = n.actionUrl
+        if (source == "provider_invoice" && (url == null || url in generic || url == "/provider/invoices" || url.startsWith("/provider/invoices?invoice="))) {
+            n.sourceId.nonEmpty?.let { return ProviderRoute.invoice(it) }
+        }
         if (source.startsWith("hospital") && url != null && !url.startsWith("/provider")) {
             InboxRoutes.route(url)?.let { return it }
             if (source == "hospital_missed_treatment") return ProviderRoute.section(ProviderSection.hospital)

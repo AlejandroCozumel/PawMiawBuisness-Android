@@ -251,7 +251,7 @@ fun HospBillTab(detail: HospDetail, canManage: Boolean, modifier: Modifier = Mod
         val currency = bill.currency ?: detail.money
         val total = bill.totalAmount ?: 0
         val deposits = bill.depositsPaid ?: 0
-        val balance = maxOf(0, total - deposits)
+        val balance = bill.balanceDueAmount ?: maxOf(0, total - (if (detail.isAdmitted || detail.isPending) deposits else 0))
         val taxOnTop = bill.pricesIncludeTax == false
         val againstEstimate = if (taxOnTop) total - (bill.taxAmount ?: 0) else total
         val open = detail.isAdmitted || detail.isPending
@@ -323,7 +323,8 @@ fun HospBillTab(detail: HospDetail, canManage: Boolean, modifier: Modifier = Mod
             } else {
                 Card(spacing = 12.dp) {
                     HospAmountRow(L("Total so far"), Money.format(total, currency), strong = true)
-                    HospAmountRow(L("Deposits paid"), "− ${Money.format(deposits, currency)}")
+                    HospAmountRow(L("Deposits paid"), Money.format(deposits, currency))
+                    if (deposits > 0) Text(if (open) L("Reserved for this stay. Apply the credit at checkout after discharge.") else L("Deposits are listed for reference. Check available credit before collecting payment."), style = Theme.text(12), color = Theme.inkSoft)
                     HospAmountRow(L("Still to pay"), Money.format(balance, currency), strong = true)
                     val estimate = detail.estimateAmount
                     if (estimate != null && estimate > 0) {
@@ -378,7 +379,7 @@ fun HospBillTab(detail: HospDetail, canManage: Boolean, modifier: Modifier = Mod
                             }
                         }
                     }
-                    if (!open && bill.invoiceId != null) Text(L("The bill stays a draft for the desk to check and send."), style = Theme.text(12), color = Theme.inkSoft)
+                    if (!open && bill.status == "draft" && bill.invoiceId != null) Text(L("The bill stays a draft for the desk to check and send."), style = Theme.text(12), color = Theme.inkSoft)
                 }
             }
         }

@@ -157,7 +157,7 @@ private fun SvcGroomingPage() {
         }
     }
 
-    /** "Ready" told to the family once per Ready (the server keeps the stamp): in PawMiaw, or WhatsApp opened with the message. */
+    /** "Ready" told to the family once per Ready (the server keeps the stamp): in PawMiaw, or WhatsApp prepared with the message. */
     suspend fun tell(item: SvcGroomItem, channel: String) {
         busyId = item.id
         try {
@@ -168,7 +168,7 @@ private fun SvcGroomingPage() {
             val link = result.link
             if (channel == "whatsapp" && link != null) {
                 svcOpen(link)
-                Toast.show(L("WhatsApp is open with the message: send it from there."))
+                Toast.show(L("WhatsApp message prepared. Send it in WhatsApp."))
             } else {
                 Toast.show(LF("%@ was told in PawMiaw that %@ is ready.", item.client.shortName, item.pet.name))
             }
@@ -630,7 +630,7 @@ private fun SvcGroomCard(
                     // Already told: so nobody messages the same family twice. The app delivers its notice;
                     // WhatsApp only opens with the message written — sending it is the person's.
                     Chip(
-                        text = if (item.readyChannel == "app") LF("Ready · told %@ · %@", stamp(told), "PawMiaw") else LF("Ready · WhatsApp opened %@", stamp(told)),
+                        text = if (item.readyChannel == "app") LF("Ready · told %@ · %@", stamp(told), "PawMiaw") else LF("Ready · WhatsApp prepared %@", stamp(told)),
                         tone = Chip.Tone.custom(ProviderState.done.color),
                         icon = "check-check",
                         percent = 16.0,

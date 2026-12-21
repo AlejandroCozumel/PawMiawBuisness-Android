@@ -1160,7 +1160,7 @@ fun CashRefundSheet(bill: CashInvoice, modifier: Modifier = Modifier, onDone: ()
 // MARK: - Email the receipt
 
 @Serializable
-private data class CashReceiptSent(val sentTo: String)
+internal data class CashReceiptSent(val sentTo: String, val deliveryStatus: String? = null)
 
 @Composable
 fun CashSendReceiptSheet(bill: CashInvoice, clientEmail: String?, modifier: Modifier = Modifier) {
@@ -1178,7 +1178,7 @@ fun CashSendReceiptSheet(bill: CashInvoice, clientEmail: String?, modifier: Modi
         scope.launch {
             try {
                 val sent: CashReceiptSent = API.post("/provider-invoices/${bill.id}/send-receipt", mapOf("email" to to, "save" to (clientEmail.nonEmpty == null && !CashBillRules.isWalkIn(bill))))
-                Toast.show(LF("Receipt sent to %@.", sent.sentTo))
+                Toast.show(if (sent.deliveryStatus == "queued") LF("Email queued for %@.", sent.sentTo) else LF("Email accepted for delivery to %@.", sent.sentTo))
                 dismiss()
             } catch (cancel: CancellationException) {
                 throw cancel

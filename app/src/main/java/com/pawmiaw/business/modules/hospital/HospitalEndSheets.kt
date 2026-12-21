@@ -67,7 +67,7 @@ private class HospDischargeDone(
     val prescription: HospPrescriptionResult?,
     val records: Int,
     val cabinetItems: Int,
-    val billAtDesk: Boolean,
+    val billStatus: String?,
 )
 
 @Composable
@@ -148,7 +148,7 @@ fun HospDischargeSheet(
                 Toast.show(if (onApp) LF("%@ is discharged. The family has been told.", detail.petName) else LF("%@ is discharged.", detail.petName))
                 done = HospDischargeDone(
                     prescription = answer.discharge?.prescription, records = answer.discharge?.records ?: 0,
-                    cabinetItems = answer.discharge?.cabinetItems ?: 0, billAtDesk = answer.bill?.status == "ready_for_payment",
+                    cabinetItems = answer.discharge?.cabinetItems ?: 0, billStatus = answer.bill?.let { it.status ?: "none" },
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -256,7 +256,9 @@ fun HospDischargeSheet(
                     }
                 }
                 // Only whoever sees the bill (money level 1) chooses where it goes; a $0 line keeps it a draft.
-                if (detail.bill != null) {
+                if (detail.bill?.let { it.lines.isNullOrEmpty() && it.dailyFee == null } == true) {
+                    Text(L("No current charges. Any remaining deposit becomes client credit after discharge."), style = Theme.text(14))
+                } else if (detail.bill != null) {
                     FormBlock(question = FormQuestion.price, title = L("The bill")) {
                         Disabled(unpriced) {
                             ToggleRow(
@@ -281,7 +283,7 @@ private fun HospDischargeResult(done: HospDischargeDone, onApp: Boolean) {
             message = listOfNotNull(
                 if (done.records == 0) null else if (done.records == 1) L("1 medicine is on the chart.") else LF("%d medicines are on the chart.", done.records),
                 if (done.cabinetItems == 0) null else if (done.cabinetItems == 1) L("1 is in the family’s cabinet.") else LF("%d are in the family’s cabinet.", done.cabinetItems),
-                if (done.billAtDesk) L("Active orders stopped, and the bill is at the front desk to be charged.") else L("Active orders stopped, and the bill stays a draft for the desk."),
+                if (done.billStatus == "none") L("Active orders stopped. No new bill was created. Check available credit in Finance to keep or refund it.") else if (done.billStatus == "ready_for_payment") L("Active orders stopped, and the bill is at the front desk to be charged.") else if (done.billStatus == "draft") L("Active orders stopped, and the bill stays a draft for the desk.") else L("Active orders stopped. Ask reception to check billing."),
             ).joinToString(" "),
         )
         if (!onApp) FormNotice(message = L("The family isn’t on PawMiaw: print the summary or send them the PDF."))

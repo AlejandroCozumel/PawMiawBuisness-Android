@@ -126,6 +126,7 @@ private fun CashStorePage(initialTab: CashStoreTab? = null) {
     var salesView by remember { mutableIntStateOf(0) }
 
     val canSell = workspace.can(Permission.salesSell)
+    val counter = remember(workspace.current?.clinicId, workspace.locationId, canSell) { CashCounterModel() }
     val level = workspace.moneyLevel
     val canSeeSales = canSell || level >= MoneyLevel.frontDesk
     val tabs = buildList {
@@ -180,7 +181,7 @@ private fun CashStorePage(initialTab: CashStoreTab? = null) {
                 val error = settingsError
                 if (loaded != null) {
                     when (current) {
-                        CashStoreTab.sell -> CashCounter(settings = loaded, device = device, openRegister = { tab = CashStoreTab.register })
+                        CashStoreTab.sell -> CashCounter(m = counter, settings = loaded, device = device, openRegister = { tab = CashStoreTab.register })
                         CashStoreTab.sales -> key(salesView) { CashSalesTab(owingOnly = owingOnly) }
                         CashStoreTab.register -> CashRegisterTab(device = device)
                         CashStoreTab.settings -> CashStoreSettingsTab(settings = loaded, onSaved = { settings = it })

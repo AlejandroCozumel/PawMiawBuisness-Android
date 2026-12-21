@@ -447,7 +447,7 @@ class HomeActions(private val scope: CoroutineScope) {
         }
     }
 
-    /** "Ready" told to the family once per Ready: in PawMiaw, or WhatsApp opened with the message. */
+    /** "Ready" told to the family once per Ready: in PawMiaw, or WhatsApp prepared with the message. */
     fun tellReady(id: String, petName: String, clientName: String?, channel: String) {
         quickAction = QuickConfirmation(L("Notify"), listOfNotNull(petName, clientName, if (channel == "whatsapp") "WhatsApp" else "PawMiaw").joinToString(" · "), "smartphone") { tellReadyConfirmed(id, petName, clientName, channel) }
     }
@@ -463,7 +463,7 @@ class HomeActions(private val scope: CoroutineScope) {
                 val link = result.link
                 if (channel == "whatsapp" && link != null) {
                     svcOpen(link)
-                    Toast.show(L("WhatsApp is open with the message: send it from there."))
+                    Toast.show(L("WhatsApp message prepared. Send it in WhatsApp."))
                 } else {
                     Toast.show(LF("%@ was told in PawMiaw that %@ is ready.", NameText.firstName(clientName), petName))
                 }

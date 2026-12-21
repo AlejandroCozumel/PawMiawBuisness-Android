@@ -415,6 +415,9 @@ fun HomeChargingBlock(
         val currency = (charging.items ?: emptyList()).firstNotNullOfOrNull { it.currency }
         val oldest = charging.earlierDays?.oldestDay?.let { DateText.parse(it) }?.let { DateText.date(it) }
         listOfNotNull(
+            charging.byState?.get("needs_price")?.takeIf { it > 0 }?.let { "${HomeText.billStageLabel("needs_price")} · $it" },
+            charging.byState?.get("ready")?.takeIf { it > 0 }?.let { "${HomeText.billStageLabel("ready")} · $it" },
+            if (desk) L("Excludes partially paid bills") else null,
             if (desk && charging.amount != null && currency != null) LF("%@ in all", Money.format(charging.amount, currency)) else null,
             if (late && oldest != null) LF("%d from earlier days, since %@", charging.earlierDays?.count ?: 0, oldest) else null,
             if (desk) null else L("Price them so the desk can charge them."),
@@ -427,7 +430,7 @@ fun HomeChargingBlock(
     val items = charging.items ?: emptyList()
     val more = (charging.count ?: 0) - items.size
     NeedsCard(
-        title = if (desk) L("To charge") else L("Yours to bill"), icon = "receipt", count = charging.count, hint = hint.nonEmpty,
+        title = if (desk) L("Checkout tasks") else L("Yours to bill"), icon = "receipt", count = charging.count, hint = hint.nonEmpty,
         tone = if (late) Theme.destructive else Theme.mango, attention = if (late) NeedsCard.Attention.red else NeedsCard.Attention.amber,
         more = if (desk) 0 else maxOf(0, more), modifier = modifier,
     ) {

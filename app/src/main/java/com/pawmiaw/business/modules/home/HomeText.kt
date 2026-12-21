@@ -38,7 +38,7 @@ object HomeText {
         HomeLane.waiting -> L("Waiting@home")
         HomeLane.inService ->
             if (categories.isEmpty() || categories.contains("vet") || categories.contains("emergency")) L("In the visit") else L("In service")
-        HomeLane.toPay -> L("To pay")
+        HomeLane.toPay -> L("Unpaid visits")
         HomeLane.done -> L("Done@home")
         HomeLane.missed -> L("Missed@home")
     }

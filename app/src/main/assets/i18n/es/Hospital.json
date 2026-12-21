@@ -1,4 +1,9 @@
 {
+ "No current charges. Any remaining deposit becomes client credit after discharge.": "Sin cargos por ahora. Al dar el alta, el anticipo restante pasa a saldo a favor.",
+ "Deposits are listed for reference. Check available credit before collecting payment.": "Los anticipos son informativos. Revisa el saldo a favor disponible antes de cobrar.",
+ "Reserved for this stay. Apply the credit at checkout after discharge.": "Reservado para esta estancia. Aplica el saldo a favor al cobrar después del alta.",
+ "Active orders stopped. Ask reception to check billing.": "Se suspendieron las indicaciones. Pide a recepción que revise la cuenta.",
+ "Active orders stopped. No new bill was created. Check available credit in Finance to keep or refund it.": "Se suspendieron las indicaciones. No se creó otra cuenta. Revisa el saldo a favor en Finanzas para conservarlo o devolverlo.",
  "%@ (you)": "%1$@ (tú)",
  "%@ is admitted again and the paused routines resume. Cancelled reminders and visits stay cancelled.": "%1$@ vuelve al hospital y sus rutinas pausadas se reanudan. Los recordatorios y visitas cancelados siguen cancelados.",
  "%@ is discharged.": "%1$@ ya está de alta.",

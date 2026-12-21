@@ -113,6 +113,8 @@ fun SvcFinishSheet(
     val workspace = Workspace.shared
     val dismiss = LocalDismiss.current
     val scope = rememberCoroutineScope()
+    val shortReason = remember { mutableStateOf("") }
+    val asksShortReason = remember { mutableStateOf(false) }
     val mode = remember { mutableStateOf(SchedChargeMode.desk) }
     val reason = remember { mutableStateOf("") }
     val sign = remember { mutableStateOf(true) }
@@ -179,6 +181,7 @@ fun SvcFinishSheet(
     fun submit() {
         if (!form.check(listOf("noChargeReason" to SchedChargeChoice.missingReason(mode.value, reason.value)))) return
         val body = mode.value.body(reason.value).toMutableMap()
+        body["shortVisitReason"] = shortReason.value
         if (willSign) body["sign"] = true
         if (asksReturn) {
             comeBack.value.input(category = target.serviceCategory, availability = availability, closures = closures, familyOnApp = target.familyOnApp)?.let {
@@ -204,6 +207,10 @@ fun SvcFinishSheet(
                 throw e
             } catch (e: Throwable) {
                 when (svcCode(e)) {
+                    "short_visit_reason" -> {
+                        asksShortReason.value = true
+                        Toast.error(L("This visit was shorter than planned. Explain why before finishing."))
+                    }
                     "reason_required" -> form.check(listOf("noChargeReason" to L("Write why it is finished without charging.")))
                     "no_charge_paid" -> form.check(listOf("noChargeReason" to L("A payment is already on this visit’s bill: give it back before finishing without charging.")))
                     "no_charge_forbidden" -> form.check(listOf("noChargeReason" to L("You can’t finish a visit without charging. Send it to the desk instead.")))
@@ -274,7 +281,7 @@ fun SvcFinishSheet(
         subtitle = "${target.petName} · ${target.serviceLabel}",
         systemImage = "badge-check",
         accent = ModalAccent.lime,
-        isDirty = reason.value.isNotEmpty() || comeBack.value.touched,
+        isDirty = shortReason.value.isNotEmpty() || reason.value.isNotEmpty() || comeBack.value.touched,
         form = form,
         primaryTitle = mode.value.actionTitle(record = false, signs = willSign),
         isWorking = working,
@@ -288,6 +295,9 @@ fun SvcFinishSheet(
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
         FormFlow {
+            if (asksShortReason.value) {
+                PMTextField(L("Why did this visit end early?"), text = shortReason, key = "shortVisitReason", form = form, icon = "notebook-pen")
+            }
             SchedChargeChoice(modes = modes, mode = mode, reason = reason, invoice = invoice, form = form)
             if (drafts > 0) {
                 FormBlock(question = FormQuestion.save, title = L("Signature"), systemImage = "pen-line") { Signature() }

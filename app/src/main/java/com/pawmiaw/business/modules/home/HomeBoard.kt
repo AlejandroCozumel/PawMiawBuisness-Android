@@ -273,7 +273,7 @@ fun HomeBoard(
                 active = filter == HomeLane.inService, action = { pickFilter(if (filter == HomeLane.inService) null else HomeLane.inService) },
             ),
             ModuleStat(
-                "pay", label = L("To pay"), value = "${counts?.toPay ?: 0}",
+                "pay", label = L("Unpaid visits"), value = "${counts?.toPay ?: 0}",
                 hint = today.collectedToday?.let { LF("%@ collected today", Money.format(it, today.currency)) },
                 icon = "hand-coins", accent = Theme.pink, active = filter == HomeLane.toPay,
                 action = { pickFilter(if (filter == HomeLane.toPay) null else HomeLane.toPay) },
@@ -308,7 +308,7 @@ fun HomeBoard(
 
     val currentFilter = filter
     val boardTitle = if (currentFilter != null) {
-        if (currentFilter == HomeLane.inService) HomeText.inServiceTitle(categories) else (if (currentFilter == HomeLane.waiting) L("Waiting@home") else L("To pay"))
+        if (currentFilter == HomeLane.inService) HomeText.inServiceTitle(categories) else (if (currentFilter == HomeLane.waiting) L("Waiting@home") else L("Unpaid visits"))
     } else {
         if (activity == HomeActivity.all || activity == HomeActivity.appointments) L("Schedule@home") else activity.label
     }
@@ -340,7 +340,7 @@ fun HomeBoard(
         }
         val definitions: List<HomeBoardGroupDefinition> = listOf(
             HomeBoardGroupDefinition("now", L("Now@home"), Theme.blue, listOf(HomeLane.inService, HomeLane.waiting)),
-            HomeBoardGroupDefinition("to_pay", L("To pay"), Theme.pink, listOf(HomeLane.toPay)),
+            HomeBoardGroupDefinition("to_pay", L("Unpaid visits"), Theme.pink, listOf(HomeLane.toPay)),
             HomeBoardGroupDefinition("upcoming", L("Upcoming@home"), Theme.aqua, listOf(HomeLane.upcoming)),
         )
         return definitions.mapNotNull { definition ->
@@ -518,7 +518,7 @@ fun HomeBoard(
                         Triple(HomeLaneFilter.all, L("Everything"), filterTabCount(null)),
                         Triple(HomeLaneFilter.waiting, L("Waiting@home"), filterTabCount(HomeLane.waiting)),
                         Triple(HomeLaneFilter.inService, HomeText.inServiceTitle(categories), filterTabCount(HomeLane.inService)),
-                        Triple(HomeLaneFilter.toPay, L("To pay"), filterTabCount(HomeLane.toPay)),
+                        Triple(HomeLaneFilter.toPay, L("Unpaid visits"), filterTabCount(HomeLane.toPay)),
                     ),
                     selection = stateOf({ HomeLaneFilter.from(filter) }, { filter = it.lane }),
                     tones = mapOf(HomeLaneFilter.waiting to Theme.mango, HomeLaneFilter.inService to Theme.blue, HomeLaneFilter.toPay to Theme.pink),

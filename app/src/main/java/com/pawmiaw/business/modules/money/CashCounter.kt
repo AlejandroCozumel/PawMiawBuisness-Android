@@ -192,7 +192,7 @@ object CashCounter {
 }
 
 /** The counter's `@State`, as one holder the parts below read and change. */
-private class CashCounterModel {
+internal class CashCounterModel {
     val query = mutableStateOf("")
     var type by mutableStateOf("product")
     var products by mutableStateOf(listOf<CashProduct>())
@@ -620,7 +620,7 @@ fun CashCartDock(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun CashCounter(
+internal fun CashCounter(
     settings: CashStoreSettings,
     device: CashDeviceRegister,
     openRegister: () -> Unit,
@@ -629,8 +629,17 @@ fun CashCounter(
     /** After a prefilled sale is charged and its receipt closed. */
     onCharged: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    m: CashCounterModel = remember { CashCounterModel() },
 ) {
-    val m = remember { CashCounterModel() }
+    var openingShift by remember { mutableStateOf(false) }
+    val openShift: () -> Unit = {
+        if (device.register != null) openingShift = true else openRegister()
+    }
+    if (openingShift) {
+        AppSheet(onDismissRequest = { openingShift = false }) {
+            device.register?.let { CashOpenShiftSheet(register = it) }
+        }
+    }
     m.settings = settings
     m.device = device
     m.prefill = prefill
@@ -654,7 +663,7 @@ fun CashCounter(
         if (regular) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Box(Modifier.weight(1f)) { ProductsColumn(m) }
-                Box(Modifier.width(400.dp)) { SaleColumn(m, openRegister, saleRequester) }
+                Box(Modifier.width(400.dp)) { SaleColumn(m, openShift, saleRequester) }
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -723,7 +732,7 @@ fun CashCounter(
                 title = L("Sale"), systemImage = "shopping-cart", accent = ModalAccent.blue,
                 cancelTitle = L("Back"),
             ) {
-                SaleColumn(m, { m.reviewing = false; openRegister() }, saleRequester)
+                SaleColumn(m, { m.reviewing = false; openShift() }, saleRequester)
             }
         }
     }
@@ -1614,12 +1623,14 @@ fun CashReceiptReady(
         sending = true
         scope.launch {
             try {
+                var queued = false
                 for (document in documents) {
-                    API.send("POST", "/provider-invoices/${document.id}/send-receipt", mapOf("email" to to, "save" to (clientEmail.nonEmpty == null)))
+                    val result: CashReceiptSent = API.post("/provider-invoices/${document.id}/send-receipt", mapOf("email" to to, "save" to (clientEmail.nonEmpty == null)))
+                    if (result.deliveryStatus == "queued") queued = true
                 }
                 sentTo = to
                 composing = false
-                Toast.show(LF("Receipt sent to %@.", to))
+                Toast.show(if (queued) LF("Email queued for %@.", to) else LF("Email accepted for delivery to %@.", to))
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
@@ -1647,7 +1658,7 @@ fun CashReceiptReady(
                 Text(L("Receipt ready"), style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong)
                 val sent = sentTo
                 Text(
-                    sent?.let { LF("Emailed to %@.", it) } ?: (if (clientEmail.nonEmpty != null) L("Not emailed.") else L("The client has no email.")),
+                    sent?.let { LF("Email requested for %@.", it) } ?: (if (clientEmail.nonEmpty != null) L("Not emailed.") else L("The client has no email.")),
                     style = Theme.text(12, if (sent != null) FontWeight.SemiBold else FontWeight.Normal),
                     color = if (sent != null) Theme.blue else Theme.inkSoft,
                 )

@@ -1,4 +1,7 @@
 {
+ "Unpaid visits": "Unpaid visits",
+ "Excludes partially paid bills": "Excludes partially paid bills",
+ "Checkout tasks": "Checkout tasks",
  "%d due@dose": "%d due",
  "%d late@dose": "%d late",
  "%d late@stays": "%d late",

@@ -85,7 +85,7 @@ object SvcRefusals {
     )
     val grooming: Map<String, String> = mapOf(
         "no_phone" to "This client has no phone. Add one to write on WhatsApp, or tell them in PawMiaw.",
-        "not_on_app" to "This family isn’t on PawMiaw yet. Tell them by WhatsApp, or invite them.",
+        "not_on_app" to "This pet cannot receive pickup alerts. Check the pet’s PawMiaw link or use WhatsApp.",
         "not_a_groom" to "This visit isn’t a groom.",
         "visit_not_open" to "This visit isn’t open: check the pet in first, or it was already finished.",
     )
