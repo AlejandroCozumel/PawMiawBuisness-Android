@@ -44,11 +44,10 @@ class PlanLimitTest {
 
         val sales = PlanLimit.from(
             refusal(403, "location_limit_reached", """{"code":"location_limit_reached","limit":10,"talkToSales":true}""", message = "server words"),
-            currentPlan = "enterprise",
+            currentPlan = "clinic",
             detail = "page words",
         )!!
         assertEquals(PlanLimit.Kind.locations, sales.kind)
-        assertEquals(true, sales.talkToSales)
         assertEquals("page words", sales.words().bodyText)
     }
 

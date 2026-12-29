@@ -466,15 +466,12 @@ data class PlacesLocation(
 @Serializable
 data class PlacesLocationPlan(
     val allowsMultiple: Boolean? = null,
-    val requiredPlan: String? = null,
     val plan: String? = null,
     val limit: Int? = null,
     val used: Int? = null,
     val paused: Int? = null,
     val canAdd: Boolean? = null,
     val reason: String? = null,
-    val addonAvailable: Boolean? = null,
-    val talkToSales: Boolean? = null,
 )
 
 /** What a location has and still holds (`withStats=true`). */
@@ -500,7 +497,8 @@ data class PlacesLocationsAnswer(
     val plan: PlacesLocationPlan? = null,
 )
 
-enum class PlacesAddPath { add, buyAddon, upgrade, talkToSales }
+/** `full`: no plan in the app has room for more locations than the business has. */
+enum class PlacesAddPath { add, upgrade, full }
 
 /** What still holds a location open, in the order it is said. */
 enum class PlacesLocationBlocker(val rawValue: String) {
@@ -557,9 +555,18 @@ object PlacesLocationRules {
 
     fun addPath(locations: List<PlacesLocation>, plan: PlacesLocationPlan?): PlacesAddPath {
         if (canAdd(locations, plan)) return PlacesAddPath.add
-        if (plan?.addonAvailable == true) return PlacesAddPath.buyAddon
-        if (plan?.talkToSales == true) return PlacesAddPath.talkToSales
-        return PlacesAddPath.upgrade
+        return bigger(plan?.plan, plan?.limit)
+    }
+
+    fun bigger(plan: String?, limit: Int?): PlacesAddPath =
+        if (PlanCatalog.bigger(plan, locations = true, over = limit).isEmpty()) PlacesAddPath.full else PlacesAddPath.upgrade
+
+    /** A location past the plan, in the app's words. */
+    fun fullWords(plan: String?, limit: Int?): String = when {
+        plan == "free" -> L("The Free plan has one location. Move to Business to add another.")
+        plan == "basic" -> L("Another location needs the Business plan.")
+        bigger(plan, limit) == PlacesAddPath.full -> LF("Your plan holds %d active locations, the most it has room for.", limit ?: 1)
+        else -> LF("Your plan holds %d active locations. Move to a bigger plan to add another.", limit ?: 1)
     }
 
     fun nameTaken(name: String, locations: List<PlacesLocation>, except: String?): Boolean {
@@ -623,15 +630,10 @@ object PlacesLocationRules {
     }
 
     /** The server's refusals (plan, name, time zone, archiving) in words. */
-    fun errorText(error: Throwable, name: String? = null, limit: Int? = null, talkToSales: Boolean = false, requiredPlan: String? = null): String {
+    fun errorText(error: Throwable, name: String? = null, limit: Int? = null): String {
         if (error is APIError) {
             when (error.code) {
-                "location_plan_required" ->
-                    return if (Workspace.shared.current?.plan == "free") L("The Free plan has one location. Move to Business to add another.")
-                    else if (requiredPlan == "pro") L("Another location needs the Business plan.") else L("Add an extra location to your plan in Subscription.")
-                "location_limit_reached" ->
-                    return if (talkToSales) LF("Your plan holds %d active locations. For more, talk to us about Enterprise.", limit ?: 1)
-                    else LF("Your plan holds %d active locations. Add an extra location in Subscription.", limit ?: 1)
+                "location_plan_required", "location_limit_reached" -> return fullWords(Workspace.shared.current?.plan, limit)
                 "location_paused" ->
                     return name?.let { LF("%@ is paused: the plan no longer includes it.", it) } ?: L("That location is paused: the plan no longer includes it.")
                 "location_archived" -> return L("That location is archived.")

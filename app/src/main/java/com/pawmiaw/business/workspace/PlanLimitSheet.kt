@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
@@ -55,8 +54,6 @@ data class PlanLimit(
     val used: Long? = null,
     /** When this month's questions start again (ISO). */
     val resetsAt: String? = null,
-    /** Locations: past the self-serve maximum, Enterprise is a quote ("Talk to us"). */
-    val talkToSales: Boolean = false,
     /** The server's sentence, for a refusal whose numbers didn't come. */
     val message: String? = null,
     /** Locations: the page's own words for that path (PlacesLocationRules.errorText). */
@@ -101,7 +98,7 @@ data class PlanLimit(
             "The Free plan is for one person. Choose a plan to bring your team in: Starter has room for 3, Business for 10.",
         )
         // Someone on the team may not know the number.
-        Kind.seatsPaid -> if (limit != null && limit > 1) {
+        Kind.seatsPaid -> if (limit != null && limit > 1 && PlanCatalog.bigger(plan, over = limit.toInt()).isNotEmpty()) {
             Words("Your plan is full", "Your plan includes %d users. Move to a bigger plan to add someone.", listOf(limit))
         } else {
             Words("Your plan is full", "Every place on the plan is taken.")
@@ -159,7 +156,6 @@ data class PlanLimit(
                 current = long("current"),
                 used = long("used"),
                 resetsAt = body["resetsAt"].string,
-                talkToSales = body["talkToSales"].bool ?: false,
                 message = api.message.takeIf { it.isNotEmpty() },
                 detail = detail,
             )
@@ -247,10 +243,6 @@ fun PlanLimitHost() {
     }
 }
 
-/** A quote, or anything the plans don't answer: our team's email. */
-internal fun writeToUs(openURL: (String) -> Unit) =
-    openURL("mailto:contact@pawmiaw.com?subject=${Uri.encode(L("A bigger plan for my business"))}")
-
 /**
  * The sheet itself (iOS PlanLimitSheet.swift): what ran out, the plans that fix it with one picked,
  * and the way on. Someone who still has their free days starts them right here; anyone else buys the
@@ -263,7 +255,6 @@ fun PlanLimitSheet(limit: PlanLimit, modifier: Modifier = Modifier) {
     val manages = !limit.foreign && (workspace?.let { PlanAccess.managesPlan(it) } ?: false)
     val owner = if (limit.foreign) limit.askName.nonEmpty else rememberPlanOwnerName(workspace, enabled = !manages)
     val askWho = owner?.let { LF("Ask %@ to choose a plan.", it) } ?: L("Ask the owner to choose a plan.")
-    val openURL = rememberOpenURL()
     val activity = LocalContext.current.findActivity()
     val dismiss = LocalDismiss.current
     val scope = rememberCoroutineScope()
@@ -309,17 +300,17 @@ fun PlanLimitSheet(limit: PlanLimit, modifier: Modifier = Modifier) {
     val forLocations = limit.kind == PlanLimit.Kind.locations
     val forOlfato = limit.kind == PlanLimit.Kind.olfatoPlan || limit.kind == PlanLimit.Kind.olfatoQuota
     // The plans with room for it (two at most: the next one and the one after).
-    val picks = PlanCatalog.bigger(limit.plan ?: workspace?.plan, locations = forLocations).take(2)
+    val picks = PlanCatalog.bigger(limit.plan ?: workspace?.plan, locations = forLocations, over = if (forLocations) limit.limit?.toInt() else null).take(2)
     val plan = picks.firstOrNull { it.key == chosen } ?: picks.firstOrNull { it.key == PlanCatalog.featuredKey } ?: picks.firstOrNull()
-    // Past the self-serve maximum: a quote from our team, whoever asks.
-    val sales = (limit.talkToSales && forLocations) || (manages && picks.isEmpty())
+    // No plan here has more room: said, with nothing to choose.
+    val full = picks.isEmpty()
     val trial = offer?.freeDays
     val closed = offer != null && trial == null && offer?.payments?.playStore == null
     fun price(entry: PlanCatalogEntry) = offer?.product(entry.plan, PlanCycle.monthly)?.let { prices[it.playId] } ?: PlanCatalog.usd(entry.monthly)
 
     val words = limit.words(appLocale) { iso -> DateText.parse(iso)?.let { PlanAccess.day(it) } ?: "—" }
     val said = words.bodyText ?: words.body?.let { key -> if (words.arguments.isEmpty()) L(key) else LF(key, *words.arguments.toTypedArray()) }
-    val asks = manages && !sales
+    val asks = manages && !full
     val title = if (!asks) L(words.title) else when (limit.kind) {
         PlanLimit.Kind.seatsFree -> L("Bring your team in")
         PlanLimit.Kind.seatsPaid -> L("Your team is growing")
@@ -338,8 +329,7 @@ fun PlanLimitSheet(limit: PlanLimit, modifier: Modifier = Modifier) {
     fun go() {
         val known = offer
         when {
-            sales -> { writeToUs(openURL); dismiss() }
-            !manages -> dismiss()
+            !manages || full -> dismiss()
             known == null || plan == null || (forOlfato && trial == null) -> showsPlans = true
             !working -> {
                 working = true
@@ -372,8 +362,7 @@ fun PlanLimitSheet(limit: PlanLimit, modifier: Modifier = Modifier) {
         hue = if (forOlfato) Hue.sky else if (forLocations) Hue.mint else Hue.lavender,
         title = title, message = message, modifier = modifier,
         primaryTitle = when {
-            sales -> L("Write to us")
-            !manages -> L("OK@plan")
+            !manages || full -> L("OK@plan")
             trial != null -> if (forOlfato) LF("Try it %d days free", trial.days) else LF("Start %d days free", trial.days)
             forOlfato -> L("See the plans")
             else -> LF("Choose %@", plan?.name.orEmpty())
@@ -386,7 +375,7 @@ fun PlanLimitSheet(limit: PlanLimit, modifier: Modifier = Modifier) {
             forOlfato || plan == null -> null
             else -> LF("%@. It renews on its own until you cancel it in Google Play.", LF("%@ a month", price(plan)))
         },
-        linkTitle = if (manages || sales) L("Not now") else null,
+        linkTitle = if (asks) L("Not now") else null,
         onLink = { dismiss() },
         onPrimary = { go() },
     ) {
@@ -407,7 +396,7 @@ fun PlanLimitSheet(limit: PlanLimit, modifier: Modifier = Modifier) {
                 }
             }
         }
-        if (!manages && !sales) Text(askWho, style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong)
+        if (!manages && !full) Text(askWho, style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong)
     }
 }
 

@@ -267,13 +267,12 @@ private fun HomeContent() {
                 // paused business) shows the day; what would change it is refused by the server.
                 val paused = PlanAccess.of(current).locked && !workspace.inReadOnly
                 if (paused) {
-                    HomeWebNotice(
+                    EmptyState(
                         systemImage = "lock",
                         title = PlanAccess.lockedTitle(current) ?: HomeAccess.lockedTitle(current),
                         message = PlanAccess.lockedText(current) ?: L("Provider tools are paused until a plan is chosen."),
-                        actionTitle = L("Open the plan on the web"),
-                        path = "/provider/billing",
-                        tone = NoticeCard.Tone.warning,
+                        accent = Theme.mango,
+                        panel = true,
                     )
                 } else if (current.setupCompletedAt == null) {
                     HomeWebNotice(

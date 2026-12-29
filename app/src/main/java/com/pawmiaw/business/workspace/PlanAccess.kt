@@ -152,7 +152,7 @@ object PlanAccess {
         "free" -> L("Free@plan")
         "basic" -> L("Starter@plan")
         "pro" -> L("Business@plan")
-        "enterprise" -> L("Clinic@plan")
+        "clinic" -> L("Clinic@plan")
         else -> null
     }
 
@@ -212,16 +212,17 @@ object PlanAccess {
     // MARK: Paying
 
     /**
-     * "Pagar ahora": Stripe's page for the bill that is owed, else the plans on the web, else
-     * (nothing owed) the workspace read again.
+     * "Pagar ahora": Stripe's page for the bill that is owed, else (nothing owed) the workspace
+     * read again. False when no plan is left to pay, so one has to be chosen.
      */
-    suspend fun payNow(openURL: (String) -> Unit) {
+    suspend fun payNow(openURL: (String) -> Unit): Boolean {
         val answer: PlanPayNowAnswer = API.post("/provider-subscriptions/stripe/pay-now")
         when (answer.kind) {
             "invoice" -> openURL(answer.url?.nonEmpty ?: billingURL())
-            "checkout" -> openURL(billingURL())
+            "checkout" -> { Workspace.shared.refresh(); return false }
             else -> Workspace.shared.refresh()
         }
+        return true
     }
 
     /**

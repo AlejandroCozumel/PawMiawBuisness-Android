@@ -128,8 +128,8 @@ fun OnboardPlansScreen(
         return
     }
 
-    fun price(entry: PlanCatalogEntry): String? = offer?.product(entry.plan, cycle.value)?.let { prices[it.playId] }
-    fun per(text: String) = if (cycle.value == PlanCycle.annual) LF("%@ a year", text) else LF("%@ a month", text)
+    fun price(entry: PlanCatalogEntry): String? = offer?.product(entry.plan, entry.sold(cycle.value))?.let { prices[it.playId] }
+    fun per(text: String, cycle: PlanCycle) = if (cycle == PlanCycle.annual) LF("%@ a year", text) else LF("%@ a month", text)
 
     // Google Play changes to a smaller plan, or to another cycle, when the paid time ends.
     fun waitsForRenewal(entry: PlanCatalogEntry): Boolean {
@@ -164,14 +164,13 @@ fun OnboardPlansScreen(
                 store.load(showLoading = false)?.let { throw it }
                 onClose?.invoke(true)
             }
-            onStripe -> openURL(PlanAccess.billingURL())
             plan == null -> Unit
             trial != null -> run {
                 val started = PlanOffer.startTrial(plan.plan, creates)
                 done = PlanDone.Trial(plan.plan, DateText.parse(started.trialEndsAt), trial.days)
             }
             else -> run {
-                when (PlanPurchase.buy(context.findActivity(), plan, cycle.value, known, creates, waitsForRenewal(plan))) {
+                when (PlanPurchase.buy(context.findActivity(), plan, plan.sold(cycle.value), known, creates, waitsForRenewal(plan))) {
                     PlanPurchase.Outcome.bought -> if (waitsForRenewal(plan)) {
                         Toast.show(LF("Your plan changes to %@ on the next renewal.", plan.name))
                         store.load(showLoading = false)
@@ -213,7 +212,6 @@ fun OnboardPlansScreen(
         offer == null -> null
         isFree -> if (creates) L("Start on Free") else L("Continue on Free")
         trial != null -> LF("Start %d days free", trial.days)
-        onStripe -> L("Change it on the web")
         phase == "trial" && workspace?.plan == plan?.plan -> LF("Stay on %@", plan?.name.orEmpty())
         else -> LF("Choose %@", plan?.name.orEmpty())
     }
@@ -222,14 +220,15 @@ fun OnboardPlansScreen(
         offer == null -> null
         !canChoose -> L("Only the owner, or whoever manages the plan, can change it.")
         isFree -> if (phase == "free") L("This is your plan now.") else if (creates && offer?.free?.available == false) L("You already have a business on Free. Pick a plan for this one.") else null
-        trial != null || onStripe -> null
+        trial != null -> null
+        onStripe -> L("This business already pays for a plan, and it doesn’t change here.")
         pays && workspace?.billingProvider == "apple_iap" -> L("This plan was bought in the App Store. Change it there, on the iPhone that bought it.")
-        pays && workspace?.plan == plan?.plan && paidCycle == cycle.value -> L("This is your plan now.")
+        pays && workspace?.plan == plan?.plan && paidCycle == plan?.sold(cycle.value) -> L("This is your plan now.")
         offer?.payments?.playStore == null -> L("Plans can’t be bought in the app yet. We’re finishing it.")
         else -> null
     }
-    val note = if (offer == null || hint != null || isFree || trial != null || onStripe || plan == null) null
-    else LF("%@. It renews on its own until you cancel it in Google Play.", per(price(plan) ?: (PlanCatalog.usd(plan.price(cycle.value)) + " USD")))
+    val note = if (offer == null || hint != null || isFree || trial != null || plan == null) null
+    else LF("%@. It renews on its own until you cancel it in Google Play.", per(price(plan) ?: (PlanCatalog.usd(plan.price(plan.sold(cycle.value))) + " USD"), plan.sold(cycle.value)))
 
     CompositionLocalProvider(LocalOnboarding provides true, LocalModalAsPage provides (onClose == null), LocalDismiss provides ({ if (onClose != null) onClose(false) else leaving = true })) {
         ProviderModal(
@@ -278,8 +277,8 @@ fun OnboardPlansScreen(
                         PlanCatalog.plans.forEach { entry ->
                             key(entry.key) {
                                 PlanTile(
-                                    icon = entry.icon, hue = entry.hue, title = entry.name, detail = L(entry.summary),
-                                    price = price(entry) ?: PlanCatalog.usd(entry.price(cycle.value)), unit = if (cycle.value == PlanCycle.annual) L("a year@price") else L("a month@price"),
+                                    icon = entry.icon, hue = entry.hue, title = entry.name, detail = L(entry.summary) + if (entry.sold(cycle.value) == cycle.value) "" else " · " + L("Paid monthly"),
+                                    price = price(entry) ?: PlanCatalog.usd(entry.price(entry.sold(cycle.value))), unit = if (entry.sold(cycle.value) == PlanCycle.annual) L("a year@price") else L("a month@price"),
                                     badge = if (workspace?.plan != entry.plan) null else if (pays) L("Your plan") else if (phase == "trial") L("Your free days") else null,
                                     highlights = entry.highlights.map { L(it) }, on = chosen == entry.key, open = wide,
                                 ) { chosen = entry.key }
@@ -287,17 +286,6 @@ fun OnboardPlansScreen(
                         }
                     }
                 }
-            }
-            Row(
-                Modifier.fillMaxWidth().background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius)).padding(horizontal = 14.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(L("Bigger than that?"), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
-                    Text(L("Groups, hospitals and chains"), style = Theme.text(13), color = Theme.inkSoft)
-                }
-                OnboardLink(L("Write to us")) { writeToUs(openURL) }
             }
             StitchedDivider()
             Text(L("Every plan has the whole workspace"), style = Theme.heading(18), color = Theme.inkStrong)

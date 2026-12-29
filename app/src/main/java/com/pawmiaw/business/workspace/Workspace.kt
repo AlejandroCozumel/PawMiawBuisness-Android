@@ -90,15 +90,12 @@ data class ProviderLocation(
 @Serializable
 data class LocationPlan(
     val allowsMultiple: Boolean? = null,
-    val requiredPlan: String? = null,
     val plan: String? = null,
     val limit: Int? = null,
     val used: Int? = null,
     val paused: Int? = null,
     val canAdd: Boolean? = null,
     val reason: String? = null,
-    val addonAvailable: Boolean? = null,
-    val talkToSales: Boolean? = null,
 )
 
 @Serializable

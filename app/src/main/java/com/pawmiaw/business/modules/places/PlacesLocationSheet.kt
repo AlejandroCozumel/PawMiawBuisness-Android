@@ -176,7 +176,7 @@ fun PlacesLocationSheet(
                     }
                     // Past the plan's locations: close and show the plan's sheet, in the page's own words (PlanLimitSheet.kt).
                     if (e.code == "location_plan_required" || e.code == "location_limit_reached") {
-                        val words = PlacesLocationRules.errorText(e, limit = e.body["limit"].int, talkToSales = e.body["talkToSales"].bool ?: false, requiredPlan = e.body["requiredPlan"].string)
+                        val words = PlacesLocationRules.errorText(e, limit = e.body["limit"].int)
                         dismiss()
                         if (!PlanLimitCenter.show(e, detail = words)) {
                             Toast.error(words)

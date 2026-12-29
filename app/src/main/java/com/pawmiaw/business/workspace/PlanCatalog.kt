@@ -14,6 +14,9 @@ import kotlin.math.roundToInt
 //  locations and users, and the Free plan (`free`: 1 user, 1 location, 1 GB of files, no
 //  Olfato AI, no card and no end date) is `freePlan`. The server enforces every limit.
 //
+//  Clínica is monthly here. What only the web sells (Clínica by the year, a custom quote) is
+//  never mentioned in the app, and nothing here sends anyone to buy it there.
+//
 //  The amounts below are the web catalog's list prices in USD, shown until Google Play
 //  answers with its own (PlanPurchase.prices).
 //
@@ -23,7 +26,7 @@ enum class PlanCycle(val rawValue: String) { monthly("monthly"), annual("annual"
 
 /** One self-serve plan. */
 data class PlanCatalogEntry(
-    /** The server's plan (`basic`, `pro`, `enterprise`). */
+    /** The server's plan (`basic`, `pro`, `clinic`). */
     val plan: String,
     /** The web's plans-page key (`starter`, `business`, `clinic`), also its `?plan=` value. */
     val key: String,
@@ -38,6 +41,8 @@ data class PlanCatalogEntry(
     val badge: String,
     val description: String,
     val highlights: List<String>,
+    /** Google Play sells it by the month only. */
+    val monthlyOnly: Boolean = false,
 ) {
     val id: String get() = key
 
@@ -64,6 +69,9 @@ data class PlanCatalogEntry(
             "business" -> Theme.aqua
             else -> Theme.pink
         }
+
+    /** How it is paid when `cycle` is the one asked for. */
+    fun sold(cycle: PlanCycle): PlanCycle = if (monthlyOnly) PlanCycle.monthly else cycle
 
     /** The list price for a cycle, in whole USD. */
     fun price(cycle: PlanCycle): Int = if (cycle == PlanCycle.annual) annual else monthly
@@ -93,7 +101,7 @@ object PlanCatalog {
             highlights = listOf("Olfato AI", "Your own brand on what you send", "Roles and permissions for each person"),
         ),
         PlanCatalogEntry(
-            plan = "enterprise", key = "clinic", monthly = 249, annual = 2490, seats = 30, locations = 4,
+            plan = "clinic", key = "clinic", monthly = 199, annual = 1990, monthlyOnly = true, seats = 30, locations = 4,
             summary = "30 people, 4 locations",
             badge = "Veterinary",
             description = "For veterinary clinics with several vets or branches, and room to grow.",
@@ -113,14 +121,6 @@ object PlanCatalog {
         val highlights = listOf("Your calendar, clients and payments", "1 GB for files")
     }
 
-    /** Enterprise is a quote, never a purchase. */
-    object enterprise {
-        const val summary = "More than 10 locations or 100 users"
-        const val badge = "Groups and chains"
-        const val description = "For groups, franchises, hospitals, and multi-location operations."
-        val highlights = listOf("Plan sized for your locations and team", "Migration and onboarding review", "Support terms agreed in your quote")
-    }
-
     /** What every plan has, whatever its size. */
     val everyPlanIncludes = listOf(
         "Schedule and booking requests",
@@ -132,10 +132,14 @@ object PlanCatalog {
         "Links to family profiles",
     )
 
-    /** The plans with more room than `plan` for people, or for locations. */
-    fun bigger(than: String?, locations: Boolean = false): List<PlanCatalogEntry> {
-        val now = entry(than) ?: return plans.filter { !locations || it.locations > 1 }
-        return plans.filter { if (locations) it.locations > now.locations else it.seats > now.seats }
+    /**
+     * The plans with more room than `than` for people, or for locations; `over`: more than the
+     * business already has (a plan paid on the web can hold more than its own).
+     */
+    fun bigger(than: String?, locations: Boolean = false, over: Int? = null): List<PlanCatalogEntry> {
+        val now = entry(than)
+        val floor = maxOf(over ?: 0, if (locations) now?.locations ?: 1 else now?.seats ?: 0)
+        return plans.filter { (if (locations) it.locations else it.seats) > floor }
     }
 
     fun entry(plan: String?): PlanCatalogEntry? = plans.firstOrNull { it.plan == plan }

@@ -153,7 +153,7 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
                         }
                         if (PlanAccess.paysNow(workspace)) {
                             PMButton(L("Pay the bill owed"), systemImage = "receipt", variant = ButtonVariant.outline, fullWidth = true, isWorking = paying) {
-                                payBill { PlanAccess.payNow(openURL) }
+                                payBill { if (!PlanAccess.payNow(openURL)) choosingPlan = true }
                             }
                         }
                     }

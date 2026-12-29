@@ -428,7 +428,8 @@ private fun billingCost(w: ProviderWorkspace, entry: PlanCatalogEntry?, ctx: Cas
     return when {
         PlanAccess.onGooglePlay(w) -> BillingUse("credit-card", Hue.peach, L("Paid on Google Play"), value)
         PlanAccess.onAppStore(w) -> BillingUse("credit-card", Hue.peach, L("Paid in the App Store"), value, L("Change it or cancel it there, on the iPhone that bought it."))
-        ctx.onStripe -> BillingUse("credit-card", Hue.peach, L("Paid on the web"), value)
+        ctx.onStripe -> // What the web charges can differ from the list (an earlier price, add-ons): the next charge says it below.
+            BillingUse("credit-card", Hue.peach, L("Paid on the web"), if (cycle == PlanCycle.annual) L("Annual") else L("Monthly"))
         PlanAccess.of(w).phase == "trial" -> BillingUse("credit-card", Hue.peach, LF("To stay on %@", entry.name), value)
         else -> null
     }

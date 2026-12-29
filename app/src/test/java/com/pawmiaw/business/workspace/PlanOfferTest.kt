@@ -35,10 +35,19 @@ class PlanOfferTest {
 
     @Test
     fun theNextPlansUp() {
-        assertEquals(listOf("basic", "pro", "enterprise"), PlanCatalog.bigger("free").map { it.plan })
+        assertEquals(listOf("basic", "pro", "clinic"), PlanCatalog.bigger("free").map { it.plan })
         // Starter has one location too: it is no answer to "another location".
-        assertEquals(listOf("pro", "enterprise"), PlanCatalog.bigger("free", locations = true).map { it.plan })
-        assertEquals(listOf("enterprise"), PlanCatalog.bigger("pro").map { it.plan })
-        assertEquals(emptyList<String>(), PlanCatalog.bigger("enterprise").map { it.plan })
+        assertEquals(listOf("pro", "clinic"), PlanCatalog.bigger("free", locations = true).map { it.plan })
+        assertEquals(listOf("clinic"), PlanCatalog.bigger("pro").map { it.plan })
+        assertEquals(emptyList<String>(), PlanCatalog.bigger("clinic").map { it.plan })
+        // Business with four locations already has Clinic's room.
+        assertEquals(emptyList<String>(), PlanCatalog.bigger("pro", locations = true, over = 4).map { it.plan })
+    }
+
+    @Test
+    fun clinicIsMonthlyHere() {
+        val clinic = PlanCatalog.entry("clinic")!!
+        assertEquals(199, clinic.price(clinic.sold(PlanCycle.annual)))
+        assertEquals(PlanCycle.annual, PlanCatalog.entry("pro")!!.sold(PlanCycle.annual))
     }
 }

@@ -1,6 +1,5 @@
 package com.pawmiaw.business.places
 
-import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -176,7 +175,6 @@ private class PlacesLocationsState {
 private fun PlacesLocationsPage(add: Boolean = false) {
     val workspace = Workspace.shared
     val nav = LocalNavigator.current
-    val openURL = rememberOpenURL()
     val leaveTeamEditor = LocalLeaveTeamEditor.current
     val scope = rememberCoroutineScope()
     val s = remember { PlacesLocationsState() }
@@ -220,7 +218,7 @@ private fun PlacesLocationsPage(add: Boolean = false) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val words = PlacesLocationRules.errorText(e, name = location.name, limit = s.limit, talkToSales = s.plan?.talkToSales ?: false, requiredPlan = s.plan?.requiredPlan)
+            val words = PlacesLocationRules.errorText(e, name = location.name, limit = s.limit)
             // Past the plan's locations: the plan's sheet, in this page's words (PlanLimitSheet.kt).
             if (!PlanLimitCenter.show(e, detail = words)) Toast.error(words)
         } finally {
@@ -268,7 +266,6 @@ private fun PlacesLocationsPage(add: Boolean = false) {
             startAdding = { startAdding() },
             reactivate = { location -> scope.launch { reactivate(location) } },
             go = { location, to -> go(location, to) },
-            openURL = openURL,
         )
     }
 
@@ -310,7 +307,6 @@ private fun LocationsPageBody(
     startAdding: () -> Unit,
     reactivate: (PlacesLocation) -> Unit,
     go: (PlacesLocation, PlacesDestination) -> Unit,
-    openURL: (String) -> Unit,
 ) {
     val workspace = Workspace.shared
     val scope = rememberCoroutineScope()
@@ -339,7 +335,7 @@ private fun LocationsPageBody(
         LocationsHeader(s = s, canEdit = canEdit, startAdding = startAdding)
 
         AnimatedVisibility(visible = s.planNotice, enter = fadeIn(), exit = fadeOut()) {
-            PlanNoticeCard(s = s, canManagePlan = canManagePlan, openURL = openURL)
+            PlanNoticeCard(s = s, canManagePlan = canManagePlan)
         }
 
         if (s.answer == null && s.loadError == null) {
@@ -499,27 +495,25 @@ private fun SharedByAll(several: Boolean) {
 
 /** What the add button says when the plan holds no more (web `PlanNotice`): pink 10%, a white disc with the sparkles. */
 @Composable
-private fun PlanNoticeCard(s: PlacesLocationsState, canManagePlan: Boolean, openURL: (String) -> Unit) {
+private fun PlanNoticeCard(s: PlacesLocationsState, canManagePlan: Boolean) {
+    var choosingPlan by remember { mutableStateOf(false) }
+    val planCode = s.plan?.plan ?: Workspace.shared.current?.plan
     val path = s.path
     val limit = s.limit
     val title: String
     val body: String
-    when (path) {
-        PlacesAddPath.buyAddon -> {
-            title = L("Add a location to your plan")
-            body = LF("Your plan holds %d active locations. An extra location adds one more, with its own users, from Subscription.", limit ?: 1)
-        }
-        PlacesAddPath.talkToSales -> {
+    when {
+        path == PlacesAddPath.full || planCode == "pro" || planCode == "clinic" -> {
             title = L("Your plan is at its locations")
-            body = LF("Your plan holds %d active locations, the most you can add here. For more, Enterprise is a quote from our team.", limit ?: 1)
+            body = PlacesLocationRules.fullWords(planCode, limit)
         }
         else -> {
             title = L("Another location needs the Business plan")
-            body = if (Workspace.shared.current?.plan == "free") L("The Free plan has one location. Move to Business to add another.")
+            body = if (planCode == "free") L("The Free plan has one location. Move to Business to add another.")
             else L("Starter is for one place. On Business each location keeps its own hours, rooms, registers and schedule, and every location shares the same clients.")
         }
     }
-    val ask = if (canManagePlan || path == PlacesAddPath.talkToSales) "" else " " + L("Ask the workspace owner to change the plan.")
+    val ask = if (canManagePlan || path == PlacesAddPath.full) "" else " " + L("Ask the workspace owner to change the plan.")
     Card(tint = Theme.pink) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(40.dp).background(Theme.surface, CircleShape), contentAlignment = Alignment.Center) {
@@ -532,17 +526,18 @@ private fun PlanNoticeCard(s: PlacesLocationsState, canManagePlan: Boolean, open
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PMButton(L("Not now"), variant = ButtonVariant.outline, size = ButtonSize.compact) { s.planNotice = false }
-            if (path == PlacesAddPath.talkToSales) {
-                PMButton(L("Talk to us"), systemImage = "mail", size = ButtonSize.compact) {
-                    val subject = Uri.encode(L("PawMiaw Enterprise"))
-                    openURL("mailto:${PlacesLocationRules.supportEmail}?subject=$subject")
-                }
-            } else if (canManagePlan) {
-                // Plans are bought on the web: the app opens the business's Subscription page there.
-                PMButton(if (path == PlacesAddPath.buyAddon) L("Go to Subscription") else L("See plans"), systemImage = "sparkles", size = ButtonSize.compact) {
-                    openURL(APIConfig.webURL("provider/billing").toString())
-                }
+            if (path == PlacesAddPath.upgrade && canManagePlan) {
+                PMButton(L("See plans"), systemImage = "sparkles", size = ButtonSize.compact) { choosingPlan = true }
             }
+        }
+    }
+    if (choosingPlan) {
+        AppSheet(onDismissRequest = { choosingPlan = false }) {
+            OnboardPlansScreen(
+                workspace = Workspace.shared.current,
+                picks = PlanCatalog.bigger(planCode, locations = true, over = limit).firstOrNull()?.key,
+                modifier = Modifier.sheetPresentation(setOf(PresentationDetent.large)),
+            ) { choosingPlan = false }
         }
     }
 }
@@ -814,7 +809,6 @@ private fun PlacesLocationArchiveSheet(
                     if (e.code == "location_plan_required" || e.code == "location_limit_reached") {
                         val words = PlacesLocationRules.errorText(
                             e, name = location.name, limit = e.body["limit"].int,
-                            talkToSales = e.body["talkToSales"].bool ?: false, requiredPlan = e.body["requiredPlan"].string,
                         )
                         dismiss()
                         if (!PlanLimitCenter.show(e, detail = words)) {

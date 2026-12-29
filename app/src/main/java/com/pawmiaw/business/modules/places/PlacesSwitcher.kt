@@ -176,9 +176,7 @@ fun PlacesSwitcherMenu(
         val canAdd = active.isEmpty() || (plan?.let { it.canAdd ?: it.allowsMultiple ?: false } ?: false)
         when {
             canAdd -> PlacesAddPath.add
-            plan?.addonAvailable == true -> PlacesAddPath.buyAddon
-            plan?.talkToSales == true -> PlacesAddPath.talkToSales
-            else -> PlacesAddPath.upgrade
+            else -> PlacesLocationRules.bigger(plan?.plan ?: workspace.current?.plan, plan?.limit)
         }
     }
 
@@ -214,7 +212,7 @@ fun PlacesSwitcherMenu(
             if (path == PlacesAddPath.add) {
                 item(L("Add a location"), icon = "plus") { open(PlacesSwitcherDestination.addLocation) }
             } else {
-                SwitcherMenuRow(title = addPathTitle(path), subtitle = addPathHint(path), icon = "sparkles") {
+                SwitcherMenuRow(title = addPathTitle(path), subtitle = addPathHint(), icon = "sparkles") {
                     dismiss()
                     open(PlacesSwitcherDestination.addLocation)
                 }
@@ -284,16 +282,17 @@ fun PlacesSwitcherMenu(
 }
 
 private fun addPathTitle(path: PlacesAddPath): String = when (path) {
-    PlacesAddPath.buyAddon -> L("Add a location to your plan")
-    PlacesAddPath.talkToSales -> L("More locations: talk to us")
-    else -> L("Available on the Business plan")
+    PlacesAddPath.full -> L("Your plan is at its locations")
+    else -> LF("Available on the %@ plan", PlanCatalog.bigger(Workspace.shared.current?.plan, locations = true, over = placeLimit()).firstOrNull()?.name ?: L("Business@plan"))
 }
 
-private fun addPathHint(path: PlacesAddPath): String = when (path) {
-    PlacesAddPath.buyAddon -> L("An extra location, from Subscription")
-    PlacesAddPath.talkToSales -> L("Enterprise is a quote from our team")
-    else -> if (Workspace.shared.current?.plan == "free") L("The Free plan has one location") else L("Starter is for one place")
+private fun addPathHint(): String = when (Workspace.shared.current?.plan) {
+    "free" -> L("The Free plan has one location")
+    "basic" -> L("Starter is for one place")
+    else -> LP(placeLimit() ?: Workspace.shared.activeLocations.size, "Your plan has %d location.", "Your plan has %d locations.")
 }
+
+private fun placeLimit(): Int? = Workspace.shared.locationsResponse?.plan?.limit
 
 /** The place as a pill (the top bar), web `MobileSwitcherRow`. */
 @Composable
