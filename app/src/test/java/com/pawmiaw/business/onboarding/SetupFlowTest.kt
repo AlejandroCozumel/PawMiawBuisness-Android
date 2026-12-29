@@ -60,6 +60,20 @@ class SetupFlowTest {
         assertEquals("Luna", model.name.value)
     }
 
+    @Test fun theUsualServicesTickedForThemAreNotKeptAsTyped() = runBlocking {
+        val model = OnboardSetupModel()
+        model.catalog = Json { ignoreUnknownKeys = true }.decodeFromString(
+            "{\"services\":[{\"id\":\"bath\",\"label\":\"Bath\",\"category\":\"groomer\"},{\"id\":\"nails\",\"label\":\"Nails\",\"category\":\"groomer\"}]}")
+        model.state = OnboardSetupState(business = OnboardSetupState.Business(enabledCategories = listOf("groomer")))
+        model.enter(OnboardPage.services)
+        assertEquals(true, model.services["bath"]?.offered)
+        model.keepDrafts()
+        assertTrue(model.drafts.isEmpty)
+        model.setService(model.catalogServices("groomer").first(), offered = false)
+        model.keepDrafts()
+        assertNotNull(model.drafts.services)
+    }
+
     @Test fun nightsNeedAPlaceToSleep() {
         val model = OnboardSetupModel()
         model.state = OnboardSetupState(business = OnboardSetupState.Business(enabledCategories = listOf("boarding", "daycare")))

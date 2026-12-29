@@ -426,6 +426,7 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
      */
     private fun tickUsual() {
         if (catalog == null) return
+        val untouched = written.services == base.services
         val suggested = (state?.business?.services ?: emptyList()).associate { it.serviceId to it.suggested }
         for (category in offeredCategories) {
             if (category in ticked || category in stayOnly) continue
@@ -437,6 +438,8 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
             for (service in usual.ifEmpty { own }) setService(service, offered = true)
         }
         ticked = offeredCategories.toSet()
+        // Ticked here, not by the person: nothing of theirs to keep yet.
+        if (untouched) base = base.with(OnboardPage.services, written)
     }
 
     /** `price`: null leaves it; `Optional(null)` clears it (iOS `Int??`). */
