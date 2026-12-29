@@ -494,7 +494,7 @@ private fun StaysRoomPickSheet(stay: StaysStay, units: List<StaysUnit>) {
         isDirty = started && unitId.value != stay.unitId,
         primaryTitle = L("Save"),
         isWorking = working,
-        primaryDisabled = unitId.value == stay.unitId,
+        primaryHint = if (unitId.value == stay.unitId) L("Choose another room to continue") else null,
         onPrimary = { save() },
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {

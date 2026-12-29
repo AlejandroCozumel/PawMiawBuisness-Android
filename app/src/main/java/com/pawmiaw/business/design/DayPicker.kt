@@ -105,24 +105,17 @@ object DayKeys {
 fun PickerPopover(isPresented: MutableState<Boolean>, height: Dp = 560.dp, content: @Composable () -> Unit) {
     if (!isPresented.value) return
     AppSheet(onDismissRequest = { isPresented.value = false }) {
-        Column(Modifier.fillMaxWidth().heightIn(max = maxOf(height, 560.dp) + 120.dp).navigationBarsPadding().padding(top = 18.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = maxOf(height, 560.dp) + 120.dp).navigationBarsPadding()) {
             content()
         }
     }
 }
 
-/** The butter band on top of a pop-up (web `.picker-head`). */
+/** The top of a pop-up: what is being chosen and Cancel, as every drawer's. */
 @Composable
-private fun PickerHead(text: String, size: Int = 16) {
-    Text(
-        text,
-        style = Theme.heading(size),
-        color = Theme.inkStrong,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Theme.wash(Hue.butter.color, 22.0))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    )
+private fun PickerHead(text: String) {
+    val dismiss = LocalDismiss.current
+    DrawerHead(text) { dismiss() }
 }
 
 // MARK: - One day
@@ -551,8 +544,6 @@ fun TimePicker(
                             TimeParts.title(name),
                             Modifier
                                 .fillMaxWidth()
-                                .background(Theme.wash(Hue.butter.color, 22.0), RoundedCornerShape(Theme.chipRadius))
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
                                 .semantics { heading() },
                             style = Theme.heading(14),
                             color = Theme.inkStrong,
@@ -570,14 +561,22 @@ fun TimePicker(
         val part = parts.indexOfFirst { value.isNotEmpty() && value in it.second }
         if (part >= 0) list.scrollToItem((if (emptyTitle != null) 1 else 0) + part * 2)
     }
+    PickerHead(L("Choose a time"))
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp).background(Theme.surface), state = list) {
         if (emptyTitle != null) {
-            item(key = "empty") { cell("", emptyTitle, Modifier.fillMaxWidth().padding(12.dp)) }
+            item(key = "empty") { cell("", emptyTitle, Modifier.fillMaxWidth().padding(horizontal = ModalSide, vertical = 8.dp)) }
         }
         parts.forEach { (name, times) ->
-            stickyHeader(key = "head-$name") { PickerHead(TimeParts.title(name), size = 14) }
+            stickyHeader(key = "head-$name") {
+                Text(
+                    TimeParts.title(name),
+                    Modifier.fillMaxWidth().background(Theme.surface).padding(horizontal = ModalSide, vertical = 8.dp).semantics { heading() },
+                    style = Theme.text(13, FontWeight.Bold),
+                    color = Theme.inkSoft,
+                )
+            }
             item(key = "times-$name") {
-                Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(start = ModalSide, end = ModalSide, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     rows(times)
                 }
             }

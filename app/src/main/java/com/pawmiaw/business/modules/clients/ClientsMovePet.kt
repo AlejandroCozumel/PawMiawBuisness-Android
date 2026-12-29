@@ -220,9 +220,9 @@ fun ClientsMovePetSheet(
                 Disabled(saving) {
                     ClientPetPicker(
                         client = chosenState, petIds = remember { mutableStateOf(emptyList()) }, pets = ClientPetPicker.Pets.none,
-                        label = L("Find the client"), key = "client", form = form,
+                        key = "client", form = form,
                         rowState = { if (it.id == target.clientId) ClientRowState.hidden else null }, canAdd = false,
-                        emptyText = L("No client matches. Create the client first, then move the pet."),
+                        emptyText = L("No client matches. Create the client first, then move the pet."), inline = true,
                     )
                 }
             }

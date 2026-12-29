@@ -254,14 +254,13 @@ fun HospAdmitSheet(modifier: Modifier = Modifier, onCreated: (HospOpened) -> Uni
 
     ProviderModal(
         title = if (patientName.isEmpty()) L("Admit a patient") else LF("Hospitalize %@", patientName),
-        subtitle = L("It waits for the signed estimate and the deposit, then is admitted."),
         systemImage = "bed-double",
         accent = ModalAccent.pink,
         isDirty = client.value != null || step != HospAdmitStep.patient,
         form = form,
         primaryTitle = primaryTitle,
         isWorking = saving,
-        steps = ModalSteps(listOf(L("Patient") to "user-round", L("Why and where") to "stethoscope", L("Estimate and deposit") to "wallet"), current = step.rawValue),
+        steps = ModalSteps(listOf(L("Patient"), L("Why and where"), L("Estimate and deposit")), current = step.rawValue),
         onBack = if (step != HospAdmitStep.patient) ({ step = HospAdmitStep.entries.firstOrNull { it.rawValue == step.rawValue - 1 } ?: HospAdmitStep.patient }) else null,
         secondaryActions = if (step == HospAdmitStep.money && admitNow.value && canOverride && gated) {
             listOf(ModalAction(L("Admit without the gate"), tint = Theme.destructive) { if (validate()) overriding = true })
@@ -298,7 +297,7 @@ fun HospAdmitSheet(modifier: Modifier = Modifier, onCreated: (HospOpened) -> Uni
             HospAdmitStep.patient -> {
                 ClientPetPicker(
                     client = client, petIds = petIds, pets = ClientPetPicker.Pets.one, petRequired = true,
-                    label = L("Patient"), key = "patient", petKey = "patient", form = form,
+                    key = "patient", petKey = "patient", form = form,
                 )
             }
             HospAdmitStep.why -> {

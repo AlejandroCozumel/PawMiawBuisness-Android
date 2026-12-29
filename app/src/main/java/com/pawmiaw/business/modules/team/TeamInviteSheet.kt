@@ -95,13 +95,6 @@ fun TeamInviteSheet(
         InviteStep.review -> L("Review")
     }
 
-    fun stepIcon(step: InviteStep): String = when (step) {
-        InviteStep.who -> "user-round"
-        InviteStep.role -> "key-round"
-        InviteStep.place -> "map-pin"
-        InviteStep.review -> "clipboard-check"
-    }
-
     val primaryTitle = if (sent != null) L("Done") else when (step) {
         InviteStep.review -> L("Send invitation")
         // Every step forward is "Continue" (the owner's rule); the last keeps its own words.
@@ -175,14 +168,14 @@ fun TeamInviteSheet(
     val done = sent
     ProviderModal(
         title = if (done == null) L("Invite someone") else L("Invitation sent"),
-        subtitle = done?.let { LF("We emailed %@.", it.email) } ?: L("They join with their own PawMiaw account and the role you choose."),
+        subtitle = done?.let { LF("We emailed %@.", it.email) },
         systemImage = if (done == null) "mail-plus" else "circle-check",
         accent = ModalAccent.aqua,
         isDirty = done == null && (index > 0 || trimmedName.isNotEmpty() || trimmedEmail.isNotEmpty()),
         form = form,
         primaryTitle = primaryTitle,
         isWorking = pending,
-        steps = if (done == null) ModalSteps(steps.map { label(it) }, icons = steps.map { stepIcon(it) }, current = index) else null,
+        steps = if (done == null) ModalSteps(steps.map { label(it) }, current = index) else null,
         onBack = if (done == null && index > 0) ({ step = steps[index - 1] }) else null,
         // Once sent, the web's footer: "Invite someone else" beside "Done", no Cancel.
         secondaryActions = if (done == null) emptyList() else listOf(ModalAction(L("Invite someone else")) { startOver() }),

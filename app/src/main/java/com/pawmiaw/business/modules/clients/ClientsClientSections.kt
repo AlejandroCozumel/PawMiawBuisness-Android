@@ -1060,7 +1060,6 @@ fun ClientsEmergencySheet(
 
     ProviderModal(
         title = L("Emergency contact"),
-        subtitle = L("Who to call if something happens and the client can’t be reached."),
         systemImage = "phone-call",
         accent = ModalAccent.aqua,
         isDirty = name.value != (contact?.name ?: "") || phone.value != (contact?.phone ?: "") || relationship.value != (contact?.relationship ?: ""),

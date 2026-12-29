@@ -164,7 +164,6 @@ fun CashBulkCategorySheet(
 
     ProviderModal(
         title = L("Change category"),
-        subtitle = L("Every selected item moves to the category you choose."),
         systemImage = "tags",
         accent = ModalAccent.aqua,
         isDirty = touched,
@@ -172,7 +171,7 @@ fun CashBulkCategorySheet(
         isWorking = progress != null,
         cancelTitle = if (outcome != null) L("Close") else L("Cancel"),
         primaryIcon = "tags",
-        primaryDisabled = itemType == null || changes.isEmpty(),
+        primaryHint = if (itemType == null || changes.isEmpty()) L("Choose another category to continue") else null,
         onPrimary = { apply() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
@@ -248,7 +247,6 @@ fun CashBulkPriceSheet(
 
     ProviderModal(
         title = L("Change prices"),
-        subtitle = L("Raise or lower the price of every selected item by a percentage. You see each new price before it is saved."),
         systemImage = "percent",
         accent = ModalAccent.mango,
         isDirty = direction.value != "raise" || whole.value || percentText.isNotEmpty(),
@@ -644,7 +642,6 @@ fun CashCategoryManagerSheet(
     // Changes save as they are made: the footer is only "Done" (web `CatalogCategoryManager`).
     ProviderModal(
         title = L("Categories"),
-        subtitle = L("Group what you charge for and what you sell. Services and products have their own categories; changes are saved as you make them."),
         systemImage = "tags",
         accent = ModalAccent.aqua,
         form = form,

@@ -830,20 +830,16 @@ fun SchedBookingSheet(
     val walkIn = model.walkIn
     val step = model.step
     ProviderModal(
-        title = if (walkIn) L("Walk-in") else (if (model.editing != null) L("Edit appointment") else L("Add appointment")),
-        subtitle = if (walkIn) L("Here now without an appointment, or an emergency. They go straight to the waiting room.") else L("Choose the client, the pet, the service and the time."),
+        title = if (walkIn) L("Walk-in") else (if (model.editing != null) L("Edit appointment") else L("New appointment")),
         systemImage = if (walkIn) "zap" else "calendar-days",
         accent = if (walkIn) ModalAccent.pink else ModalAccent.butter,
         isDirty = model.isDirty,
         form = model.form,
         primaryTitle = model.primaryTitle,
         isWorking = model.working,
-        steps = ModalSteps(
-            steps = listOf(L("Client"), L("Service"), if (walkIn) L("Walk-in") else L("Appointment")),
-            icons = listOf("user-round", "clipboard-list", if (walkIn) "zap" else "calendar-days"),
-            current = step,
-        ),
+        steps = ModalSteps(listOf(L("Client and pet"), L("Service"), if (walkIn) L("Walk-in") else L("Time")), current = step),
         onBack = if (step > 0) ({ model.step -= 1 }) else null,
+        primaryHint = if (step == 1 && model.serviceId.isEmpty() && !model.serviceOptional) L("Choose a service to continue") else null,
         onPrimary = { model.primary() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.large)),
     ) {
@@ -874,21 +870,16 @@ fun SchedBookingSheet(
 
 @Composable
 private fun SchedBookingSelectionStep(model: SchedBookingModel) {
-    FormFlow {
-        FormBlock(question = FormQuestion.who, title = L("Client + pet")) {
-            // The one client-and-pet picker (search from 2 letters, 20 at a time, the chosen one on top).
-            ClientPetPicker(
-                client = stateOf({ model.client?.let { SchedClientBridge.picked(it) } }, { model.client = it?.let { c -> SchedClientBridge.sched(c) } }),
-                petIds = model.petIdsState,
-                pets = if (model.canBookTogether) ClientPetPicker.Pets.several else ClientPetPicker.Pets.one,
-                petRequired = true,
-                key = "client",
-                petKey = "pet",
-                form = model.form,
-                petHint = if (model.canBookTogether) L("Tap more than one to book them together: the same time and person, one bill, a report each.") else null,
-            )
-        }
-    }
+    ClientPetPicker(
+        client = stateOf({ model.client?.let { SchedClientBridge.picked(it) } }, { model.client = it?.let { c -> SchedClientBridge.sched(c) } }),
+        petIds = model.petIdsState,
+        pets = if (model.canBookTogether) ClientPetPicker.Pets.several else ClientPetPicker.Pets.one,
+        petRequired = true,
+        key = "client",
+        petKey = "pet",
+        form = model.form,
+        petHint = if (model.canBookTogether) L("same visit, one bill") else null,
+    )
 }
 
 // MARK: Step 2: service
@@ -905,9 +896,8 @@ private fun SchedBookingServiceStep(model: SchedBookingModel) {
     FormFlow {
         FormBlock(
             question = FormQuestion.what,
-            title = L("Service"),
-            hint = if (!loaded) null else if (choosingCategory) L("Service category")
-                else listOfNotNull(LF("Services · %@", categoryMeta?.label ?: ""), categoryMeta?.description.nonEmpty).joinToString("\n"),
+            title = if (choosingCategory) L("What do they need?") else categoryMeta?.label ?: L("Service"),
+            hint = if (choosingCategory) null else categoryMeta?.description.nonEmpty,
             systemImage = "paw-print",
             required = loaded,
             action = if (loaded && !choosingCategory && categories.size > 1) ({

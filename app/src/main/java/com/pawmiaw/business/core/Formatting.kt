@@ -188,6 +188,15 @@ object DateText {
         }
     }
 
+    /** The same inside a sentence: "tomorrow", "Dec 12" ("Next visit tomorrow"). */
+    fun dayInText(date: Instant): String {
+        val z = Workspace.shared.timeZone
+        val day = date.atZone(z).toLocalDate()
+        val today = LocalDate.now(z)
+        if (day in today.minusDays(1)..today.plusDays(1)) return relativeDay(date).lowercase(appLocale)
+        return format(date, if (day.year == today.year) "dMMM" else "dMMMyyyy")
+    }
+
     /** "hace 5 min" / "in 2 h". */
     fun ago(date: Instant?): String {
         if (date == null) return "—"

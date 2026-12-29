@@ -347,81 +347,44 @@ fun PhoneCountryPicker(selection: String, onPick: (String) -> Unit) {
         needle.isEmpty() || CountryPicker.fold(name).contains(needle) || code.lowercase() == needle ||
             (digits.isNotEmpty() && PhoneText.code(code).startsWith(digits))
     }
-    val first = if (needle.isEmpty()) shown.filter { it.first in PhoneCountryPickerKnown } else emptyList()
-    val rest = if (needle.isEmpty()) shown.filter { it.first !in PhoneCountryPickerKnown } else shown
+    // Not searching, the ones PawMiaw knows come first.
+    val rows = if (needle.isEmpty()) shown.partition { it.first in PhoneCountryPickerKnown }.toList().flatten() else shown
     Column(Modifier.fillMaxWidth().sheetPresentation(setOf(PresentationDetent.large)).background(Theme.surface)) {
-        // ProviderModal-matched tinted header.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(Theme.wash(ModalAccent.aqua.color, 26.0))
-                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconBadge(icon = "phone", accent = ModalAccent.aqua.color, size = 40.dp, iconSize = 18.dp, ink = IconBadge.Ink.strong)
-            Text(
-                L("Phone country"),
-                style = Theme.heading(20),
-                color = Theme.inkStrong,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-        }
-        StitchedDivider()
+        DrawerHead(L("Phone country")) { dismiss() }
         SearchField(
             prompt = L("Search country or code"),
             text = query,
-            shape = SearchField.Shape.field,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+            height = 52.dp,
+            shape = SearchField.Shape.drawer,
+            modifier = Modifier.padding(horizontal = ModalSide, vertical = 8.dp),
         )
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
-            if (shown.isEmpty()) {
-                item { Text(L("No country found."), style = Theme.text(16), color = Theme.inkSoft, modifier = Modifier.padding(vertical = 12.dp)) }
-            }
-            listOf(first, rest).filter { it.isNotEmpty() }.forEachIndexed { section, countries ->
-                if (section > 0) item { Spacer(Modifier.height(16.dp)) }
-                itemsIndexed(countries, key = { _, country -> "$section-${country.first}" }) { index, (code, name) ->
-                    val radius = Theme.boxRadius
-                    val rowShape = RoundedCornerShape(
-                        topStart = if (index == 0) radius else 0.dp,
-                        topEnd = if (index == 0) radius else 0.dp,
-                        bottomStart = if (index == countries.lastIndex) radius else 0.dp,
-                        bottomEnd = if (index == countries.lastIndex) radius else 0.dp,
-                    )
-                    Column(Modifier.fillMaxWidth().background(Theme.surfaceMuted, rowShape)) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .semantics { if (code == selection) selected = true }
-                                .plainButton {
-                                    onPick(code)
-                                    dismiss()
-                                }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(PhoneText.flag(code), style = Theme.text(16))
-                            Text(name, style = Theme.text(16), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text("+${PhoneText.code(code)}", style = Theme.text(13).monospacedDigit(), color = Theme.inkSoft)
-                            if (code == selection) Glyph("check", 16.dp, tint = Theme.blue)
-                        }
-                        if (index != countries.lastIndex) {
-                            Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(Theme.borderSoft))
-                        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(start = ModalSide, end = ModalSide, bottom = 16.dp)) {
+            if (rows.isEmpty()) item { EmptyState(systemImage = "phone", title = L("No country found."), accent = Theme.aqua) }
+            itemsIndexed(rows, key = { _, country -> country.first }) { index, (code, name) ->
+                Column(Modifier.fillMaxWidth()) {
+                    if (index > 0) RowDivider()
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .semantics { if (code == selection) selected = true }
+                            .plainButton {
+                                onPick(code)
+                                dismiss()
+                            },
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(PhoneText.flag(code), style = Theme.text(16))
+                        Text(name, style = Theme.text(16, if (code == selection) FontWeight.Bold else FontWeight.Normal), color = Theme.inkStrong, modifier = Modifier.weight(1f))
+                        Text("+${PhoneText.code(code)}", style = Theme.text(13).monospacedDigit(), color = Theme.inkSoft)
+                        if (code == selection) Glyph("check", 17.dp, tint = Theme.blue)
                     }
                 }
             }
-        }
-        StitchedDivider()
-        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp).navigationBarsPadding()) {
-            PMButton(L("Cancel"), variant = ButtonVariant.outline, size = ButtonSize.modal, fullWidth = true) { dismiss() }
         }
     }
 }
 
 private val PhoneCountryPickerKnown = setOf("MX", "US", "CO", "AR", "CL", "PE", "ES", "GT", "CR", "CA")
 
-/** The search bar's grey (iOS `tertiarySystemFill`). */
-private val PhoneSearchFill = SchemeColor(Color(118, 118, 128).copy(alpha = 0.12f), Color(118, 118, 128).copy(alpha = 0.24f))

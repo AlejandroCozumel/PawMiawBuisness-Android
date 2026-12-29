@@ -122,6 +122,8 @@ class FormState {
     /** Bumped on every scroll request, so the same first field scrolls again on a second try. */
     var scrollRequest: Int by mutableIntStateOf(0)
         private set
+    /** While a field is being brought into view (`formScrollTarget`). */
+    var isScrolling = false
 
     fun error(key: String): String? = errors[key]
     fun clear(key: String) {
@@ -197,7 +199,13 @@ fun Modifier.formScrollTarget(id: String, form: FormState?): Modifier = if (form
         if (form.scrollTarget == id) {
             // Room above and below, so the field lands near the middle (iOS `anchor: .center`).
             val room = with(density) { 160.dp.toPx() }
-            requester.bringIntoView(Rect(0f, -room, size.width.toFloat(), size.height + room))
+            // Near the top there is nothing left to scroll: the rest must not pull the drawer down.
+            form.isScrolling = true
+            try {
+                requester.bringIntoView(Rect(0f, -room, size.width.toFloat(), size.height + room))
+            } finally {
+                form.isScrolling = false
+            }
         }
     }
     this.bringIntoViewRequester(requester).onSizeChanged { size = it }

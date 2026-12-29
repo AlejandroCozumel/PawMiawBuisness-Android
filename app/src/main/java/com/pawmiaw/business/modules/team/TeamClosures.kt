@@ -382,7 +382,6 @@ private fun TeamClosureSheet(
 
     ProviderModal(
         title = if (closure == null) L("Add a closed date") else L("Change this date"),
-        subtitle = L("A holiday, a day you close, or a day with special hours."),
         systemImage = "calendar-off",
         accent = ModalAccent.pink,
         isDirty = closure == null,

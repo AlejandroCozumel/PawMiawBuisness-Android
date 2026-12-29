@@ -109,11 +109,6 @@ fun PlacesRoomSheetView(
         template != null -> LF("Copy of %@", template.name)
         else -> L("Add a room")
     }
-    val subtitle = if (hospital) {
-        L("A place for hospitalized patients. It never shows in the Schedule or when placing a visit.")
-    } else {
-        L("A place visits happen in. Two visits never share it unless it holds more than one.")
-    }
     val primaryTitle = when {
         step == PlacesRoomStep.kind -> L("Continue")
         editing -> L("Save room")
@@ -333,7 +328,6 @@ fun PlacesRoomSheetView(
 
     ProviderModal(
         title = title,
-        subtitle = subtitle,
         systemImage = draft.kind?.systemImage ?: "door-open",
         accent = draft.kind?.accent ?: ModalAccent.aqua,
         isDirty = dirty,
@@ -343,6 +337,7 @@ fun PlacesRoomSheetView(
         steps = if (editing) null else ModalSteps(listOf(L("Kind"), L("Details")), current = if (step == PlacesRoomStep.kind) 0 else 1),
         // A new room past its kind goes back to it; a copy starts on its details.
         onBack = if (!editing && template == null && step == PlacesRoomStep.details) { { step = PlacesRoomStep.kind } } else null,
+        primaryHint = if (step == PlacesRoomStep.kind && draft.kind == null) L("Choose the kind of place to continue") else null,
         primaryIcon = if (step == PlacesRoomStep.kind) null else (if (editing) "save" else "plus"),
         onPrimary = { primary() },
         modifier = modifier,

@@ -407,7 +407,6 @@ fun ClientsBulkInviteSheet(
     } else {
         ProviderModal(
             title = L("Invite to PawMiaw"),
-            subtitle = L("Each family gets its own invitation by email. Once they link, they see what you write and can book online with you."),
             systemImage = "mail-plus",
             accent = ModalAccent.aqua,
             isDirty = chosen.isNotEmpty(),
@@ -415,14 +414,15 @@ fun ClientsBulkInviteSheet(
             primaryTitle = if (chosen.isEmpty()) L("Invite") else if (chosen.size == 1) L("Invite 1 client") else LF("Invite %d clients", chosen.size),
             isWorking = sending,
             primaryIcon = "send",
+            primaryHint = if (chosen.isEmpty()) L("Tick who you want to invite") else null,
             onPrimary = { submit() },
             modifier = modifier,
         ) {
             val withEmail = pager.items.filter { it.ownerEmail.nonEmpty != null }
             val allShown = withEmail.isNotEmpty() && withEmail.all { chosen[it.id] != null }
             val error = form.error("list")
-            SearchField(prompt = L("Name, email or phone"), text = query, shape = SearchField.Shape.field)
-            FlowLayout(spacing = 8.dp) {
+            SearchField(prompt = L("Name, email or phone"), text = query, height = 52.dp, shape = SearchField.Shape.drawer)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val total = pager.total
                 val strong = Theme.inkStrong
                 val soft = Theme.inkSoft
@@ -439,14 +439,15 @@ fun ClientsBulkInviteSheet(
                             withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = strong)) { append("—") }
                         }
                     },
-                    style = Theme.text(14),
+                    style = Theme.text(13),
+                    modifier = Modifier.weight(1f),
                 )
                 if (withEmail.isNotEmpty()) {
                     PMButton(
                         if (allShown) (if (withEmail.size == 1) L("Untick the one shown") else LF("Untick the %d shown", withEmail.size))
                         else (if (withEmail.size == 1) L("Tick the one shown") else LF("Tick the %d shown", withEmail.size)),
-                        variant = ButtonVariant.outline,
-                        size = ButtonSize.compact,
+                        variant = ButtonVariant.link,
+                        size = ButtonSize.modal,
                     ) {
                         form.clear("list")
                         chosen = if (allShown) chosen - withEmail.map { it.id }.toSet() else chosen + withEmail.associateBy { it.id }
@@ -482,7 +483,7 @@ fun ClientsBulkInviteSheet(
     }
 }
 
-/** The clients never invited, in one bordered box, 20 at a time. */
+/** The clients never invited, 20 at a time. */
 @Composable
 private fun ClientsBulkInviteList(
     pager: Pager<ClientsClient>,
@@ -493,14 +494,8 @@ private fun ClientsBulkInviteList(
     toggle: (ClientsClient) -> Unit,
     onInviteOne: (ClientsClient) -> Unit,
 ) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
     val error = pager.error
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .border(Theme.borderWidth, if (invalid) Theme.destructive else Theme.borderSoft, shape),
-    ) {
+    Column(modifier.fillMaxWidth()) {
         when {
             !pager.loadedOnce && pager.isLoading -> LoadingState()
             error != null && pager.items.isEmpty() -> ErrorState(message = error) { pager.reload() }
@@ -534,8 +529,7 @@ private fun ClientsBulkInviteRow(client: ClientsClient, on: Boolean, invalid: Bo
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (on) Theme.wash(Theme.blue, 6.0) else Theme.surface)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -111,7 +111,7 @@ fun StaysDatesSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: () -
         primaryTitle = L("Save the dates"),
         isWorking = working,
         primaryIcon = "calendar-range",
-        primaryDisabled = !changed,
+        primaryHint = if (changed) null else L("Change a date or an hour to continue"),
         // The web footer's line: what the new dates cost, and the nights before and now.
         footerSummary = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

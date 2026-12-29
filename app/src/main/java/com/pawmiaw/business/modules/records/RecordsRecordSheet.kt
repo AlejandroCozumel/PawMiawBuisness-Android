@@ -117,7 +117,7 @@ class RecordsPickedFile(
 /**
  * What a new record starts from, handed in by the screen that asks (web provider-record-sheet.tsx
  * `fixedProviderClientId`, `fixedProviderClientPetId`, `linkedAppointmentId`, `fixedRecordType`,
- * `initialAssignedOrganizationMemberId`). A client and its pet together skip "Client + pet"; a type skips
+ * `initialAssignedOrganizationMemberId`). A client and its pet together skip "Client and pet"; a type skips
  * "Record type"; the visit is saved with the record.
  */
 data class RecordsSheetContext(
@@ -317,14 +317,8 @@ private fun RecordsRecordSheetBody(
 
     // MARK: Steps
 
-    fun stepIcon(step: RecordsSheetStep): String = when (step) {
-        RecordsSheetStep.selection -> "user-round"
-        RecordsSheetStep.type -> "clipboard-list"
-        RecordsSheetStep.details -> "file-text"
-    }
-
     fun stepLabel(step: RecordsSheetStep): String = when (step) {
-        RecordsSheetStep.selection -> L("Client + pet")
+        RecordsSheetStep.selection -> L("Client and pet")
         RecordsSheetStep.type -> L("Record type")
         RecordsSheetStep.details -> L("Record@one")
     }
@@ -868,14 +862,14 @@ private fun RecordsRecordSheetBody(
         subtitle = if (isEditing) {
             if (correcting) L("Change what is needed. You sign the correction, and every signed version stays.")
             else L("Change what is needed. It stays a draft until it is signed.")
-        } else L("Choose the pet, the kind of record, and write it down."),
+        } else null,
         systemImage = "file-text",
         accent = ModalAccent.aqua,
         isDirty = isDirty,
         form = form,
         primaryTitle = primaryTitle,
         isWorking = saving,
-        steps = if (stepOrder.size > 1) ModalSteps(stepOrder.map { stepLabel(it) }, icons = stepOrder.map { stepIcon(it) }, current = stepOrder.indexOf(step).coerceAtLeast(0)) else null,
+        steps = if (stepOrder.size > 1) ModalSteps(stepOrder.map { stepLabel(it) }, current = stepOrder.indexOf(step).coerceAtLeast(0)) else null,
         onBack = previousStep?.let { previous -> { step = previous } },
         primaryIcon = if (step == RecordsSheetStep.details) (if (correcting) "badge-check" else "file-text") else null,
         // The one line under "Guardar y firmar la corrección": whose signature, and who is told.
@@ -887,12 +881,14 @@ private fun RecordsRecordSheetBody(
         // iOS `.presentationDetents([.large])`: the modal's own whole height.
         modifier = modifier,
     ) {
-        ContextPills(
-            client = client?.ownerName ?: record?.clientName,
-            linked = client?.let { it.householdId.nonEmpty != null } ?: record?.onPawMiaw,
-            pets = listOfNotNull((chosenPet?.petName ?: record?.petName).nonEmpty),
-        ) {
-            if (step == RecordsSheetStep.details) recordsTypeChip(kind)
+        if (step != RecordsSheetStep.selection) {
+            ContextPills(
+                client = client?.ownerName ?: record?.clientName,
+                linked = client?.let { it.householdId.nonEmpty != null } ?: record?.onPawMiaw,
+                pets = listOfNotNull((chosenPet?.petName ?: record?.petName).nonEmpty),
+            ) {
+                if (step == RecordsSheetStep.details) recordsTypeChip(kind)
+            }
         }
         when (step) {
             RecordsSheetStep.selection -> SelectionStep()

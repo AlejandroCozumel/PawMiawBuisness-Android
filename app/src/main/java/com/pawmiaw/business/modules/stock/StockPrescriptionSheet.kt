@@ -640,7 +640,6 @@ fun StockPrescriptionSheet(
 
     ProviderModal(
         title = if (step == RxStep.who) L("New prescription") else if (draft != null) L("Finish the prescription") else L("Write a prescription"),
-        subtitle = if (step == RxStep.who) L("Who is it for? Then the medicines.") else L("The medicines, what goes for all of them, then the review to sign."),
         systemImage = "pill",
         accent = ModalAccent.aqua,
         isDirty = model.changed || step != model.firstStep || (model.chosenPet != null && pet == null),
@@ -649,7 +648,7 @@ fun StockPrescriptionSheet(
         isWorking = model.saving,
         steps = if (step != RxStep.who) {
             ModalSteps(
-                listOf(L("Medicines") to "pill", L("Details") to "clipboard-list", (if (canSign) L("Review and sign") else L("Review")) to "pen-line"),
+                listOf(L("Medicines"), L("Details"), if (canSign) L("Review and sign") else L("Review")),
                 current = max(0, step.ordinal - 1),
             )
         } else null,
@@ -766,7 +765,6 @@ private fun RxWhoStep(model: RxSheetModel) {
         petRequired = true,
         form = model.form,
     )
-    FormNotice(message = L("A prescription is written for a client’s pet. A walk-in customer isn’t on the list: add them as a client, with their pet, first."))
 }
 
 @Composable

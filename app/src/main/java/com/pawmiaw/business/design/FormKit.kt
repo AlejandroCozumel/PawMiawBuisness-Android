@@ -263,6 +263,13 @@ fun FormBlock(
     // The block's colour: its question's, else the one given, else grey.
     val shownHue = question?.hue ?: hue ?: Hue.grey
     val mark = systemImage.nonEmpty ?: question?.icon
+    // The drawer's title or its step already says it: not twice.
+    if (action == null && hint.nonEmpty == null && title in LocalDrawerHeadings.current) {
+        CompositionLocalProvider(LocalFormHue provides shownHue) {
+            Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        }
+        return
+    }
     CompositionLocalProvider(LocalFormHue provides shownHue) {
         BoxWithConstraints(modifier.fillMaxWidth()) {
             val wide = maxWidth >= FormBlock.sideBySide

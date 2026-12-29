@@ -211,11 +211,11 @@ fun SchedAdmitSheet(
     }
 
     ProviderModal(
-        title = LF("Hospitalize %@", preset.petName), subtitle = L("It waits for the signed estimate and the deposit, then is admitted."),
+        title = LF("Hospitalize %@", preset.petName),
         systemImage = "bed-double", accent = ModalAccent.pink,
         isDirty = prepared && (reason.value.isNotEmpty() || estimate.value != null || deposit.value != null), form = form,
         primaryTitle = if (step == 0) L("Continue") else primaryTitle, isWorking = saving,
-        steps = ModalSteps(listOf(L("Why and where") to "stethoscope", L("Estimate and deposit") to "wallet"), current = step),
+        steps = ModalSteps(listOf(L("Why and where"), L("Estimate and deposit")), current = step),
         onBack = if (step > 0) ({ step = 0 }) else null,
         secondaryActions = if (step == 1 && admitNow.value && workspace.isOwnerOrAdmin && gated) {
             listOf(ModalAction(L("Admit without the gate"), tint = Theme.destructive) { if (validate()) overriding = true })

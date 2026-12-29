@@ -1020,7 +1020,6 @@ fun CashNoteSheet(account: CashAccount, onDone: () -> Unit = {}, modifier: Modif
 
     ProviderModal(
         title = L("Follow up"),
-        subtitle = L("What you talked about, and when they said they would pay."),
         systemImage = "notebook-pen",
         accent = ModalAccent.pink,
         isDirty = body.value.isNotEmpty() || promising.value,

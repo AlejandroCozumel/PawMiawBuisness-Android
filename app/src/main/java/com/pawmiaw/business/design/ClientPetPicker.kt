@@ -1,50 +1,49 @@
 package com.pawmiaw.business
 
-import com.pawmiaw.business.clients.ClientsCreateSheet
+import android.icu.text.ListFormatter
+import com.pawmiaw.business.clients.ClientsAddPetSheet
 import com.pawmiaw.business.clients.ClientsClient
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import com.pawmiaw.business.clients.ClientsClientActivity
+import com.pawmiaw.business.clients.ClientsCreateSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -53,7 +52,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,15 +60,15 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 //
-//  Who something is for (iOS ClientPetPicker.swift, web client-pet-picker.tsx): search the
-//  business's clients, choose one, then their pet (or several, or none). The one picker of
-//  every sheet that starts with a family: booking, a stay, a home stay, admitting, a
-//  prescription, a bill, the Store.
+//  Who something is for (iOS ClientPetPicker.swift, web client-pet-picker.tsx). The pets are the
+//  buttons: one tap on a pet chooses it and its client; several of a client's pets go together.
+//  One flat list on the whole drawer, the search always on top; what was chosen is said at the
+//  bottom, over the drawer's button. The one picker of every drawer that starts with a family:
+//  booking, a stay, a home stay, admitting, a prescription, a bill, the Store.
 //
 //  Search, the same everywhere: the server searches (`GET /provider-clients`), 250 ms after
 //  typing stops, from 2 characters; under that the most recent clients show. Results come 20
-//  at a time and load on as the list scrolls; the count is the server's. The chosen client
-//  stays on top.
+//  at a time and load on as the list scrolls; the count is the server's.
 //
 
 @Serializable
@@ -98,6 +96,8 @@ data class PickedClient(
     val status: String? = null,
     val pets: List<PickedPet>? = null,
     val petCount: Int? = null,
+    /** The last and the next visit, and what they owe; only from the server's list. */
+    val activity: ClientsClientActivity? = null,
 ) {
     val name: String get() = ownerName ?: ""
     val activePets: List<PickedPet> get() = (pets ?: emptyList()).filter { it.status != "archived" }
@@ -110,7 +110,7 @@ fun PickedClient(client: ClientsClient): PickedClient = PickedClient(
     pets = client.allPets.map {
         PickedPet(it.id, it.petName, it.petSpecies, it.petBreed, it.photoUrl, it.status, it.microchipNumber, it.weight)
     },
-    petCount = client.petCount,
+    petCount = client.petCount, activity = client.activity,
 )
 
 object ClientSearch {
@@ -145,20 +145,22 @@ object ClientPetPicker {
     enum class Pets { none, one, several }
 }
 
-private val pickerEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+/** `inline`: how many clients show at first. */
+private const val INLINE_ROWS = 5
+/** Pets shown per client before "+12". */
+private const val PETS_SHOWN = 8
 
 /**
  * The client (and pet) picker.
  * - `assignedMemberId`: only this member's clients (a vet who sees only their own).
- * - `petNote`: a line under a pet (why a room won't take it) and whether it can't be chosen,
- *   as (text, disabled).
- * - `petHint`: a line under "For {name}" (how booking several pets together works).
+ * - `petNote`: a line under a pet (why a room won't take it) and whether it can't be chosen, as (text, disabled).
+ * - `petHint`: said with the choice: with several pets, how they go together; with one that may be
+ *   left out, when to.
  * - `rowState`: each client's row: hidden, disabled, a note (web `rowState`). Hidden ones leave the count too.
- * - `canAdd`: offer "Add “Laura”" (web `canAdd`): off where the client must already exist.
+ * - `canAdd`: offer someone new (web `canAdd`): off where the client must already exist.
  * - `emptyText`: what the list says when nobody is there and nothing was searched.
  * - `unlinked`: only clients whose family isn't on PawMiaw (web `unlinked`).
- * - `staysOpen`: the list stays open once a client is chosen (a sheet that goes on with
- *   "Continue"): the chosen row is ticked, and a second tap on it un-chooses.
+ * - `inline`: among other questions: a few clients at a time, folded to the chosen one.
  */
 @Composable
 fun ClientPetPicker(
@@ -166,7 +168,6 @@ fun ClientPetPicker(
     petIds: MutableState<List<String>>,
     pets: ClientPetPicker.Pets = ClientPetPicker.Pets.one,
     petRequired: Boolean = false,
-    label: String = L("Find client"),
     key: String = "client",
     petKey: String = "pet",
     form: FormState? = null,
@@ -177,7 +178,7 @@ fun ClientPetPicker(
     canAdd: Boolean = true,
     emptyText: String? = null,
     unlinked: Boolean = false,
-    staysOpen: Boolean = false,
+    inline: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val search = remember { mutableStateOf("") }
@@ -186,15 +187,27 @@ fun ClientPetPicker(
     var hasMore by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var asked by remember { mutableStateOf<String?>(null) }
-    // The list is open (choosing); once a client is chosen it folds to that client so the pets
-    // show. A client handed in (a pet's page, a follow-up) starts folded.
-    var listOpen by remember { mutableStateOf(client.value == null || staysOpen) }
-    // "Add “Marta”": the new-client form over this sheet, started with what was typed.
+    // `inline`: the list is open; once someone is chosen it folds to them. A client handed in starts folded.
+    var listOpen by remember { mutableStateOf(client.value == null) }
+    var limit by remember { mutableIntStateOf(INLINE_ROWS) }
+    // The new-client form over this drawer, started with what was typed.
     var adding by remember { mutableStateOf<String?>(null) }
+    // The new-pet form of a client who has none.
+    var addingPet by remember { mutableStateOf<ClientsClient?>(null) }
+    var openingPet by remember { mutableStateOf<String?>(null) }
+    // Clients whose every pet is shown.
+    var unfolded by remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
+    val stage = LocalModalStage.current
 
     val query = ClientSearch.query(search.value)
     val chosenClient = client.value
+    val problem = form?.error(key) ?: if (petKey == key) null else form?.error(petKey)
+
+    // The same people as "Add client" on Clients: the server asks for all three.
+    val workspace = Workspace.shared
+    val mayAdd = canAdd && workspace.can(Permission.clientsCreate) && workspace.can(Permission.petsCreate) &&
+        (workspace.can(Permission.clientsAssignSelf) || workspace.can(Permission.clientsAssignAnyone))
 
     suspend fun load(reset: Boolean) {
         val text = ClientSearch.query(search.value)
@@ -229,22 +242,36 @@ fun ClientPetPicker(
         }
     }
 
+    /** A tap on the client: them, with their only pet; a second tap un-chooses. */
     fun choose(entry: PickedClient) {
         form?.clear(key)
-        if (staysOpen) {
-            // Open lists choose and un-choose (web: `current?.id === entry.id ? null : entry`).
-            if (entry.id == client.value?.id) {
+        if (entry.id == client.value?.id) {
+            if (!inline) {
                 client.value = null
                 petIds.value = emptyList()
-                return
             }
-        } else {
             listOpen = false
+            return
         }
-        if (entry.id == client.value?.id) return
         client.value = entry
         val available = entry.activePets.filter { petNote?.invoke(it)?.second != true }
         petIds.value = if (pets != ClientPetPicker.Pets.none && available.size == 1) listOf(available[0].id) else emptyList()
+        listOpen = false
+    }
+
+    /** A tap on a pet: the pet and its client at once. */
+    fun tap(pet: PickedPet, entry: PickedClient) {
+        form?.clear(key)
+        form?.clear(petKey)
+        if (entry.id != client.value?.id) {
+            client.value = entry
+            petIds.value = listOf(pet.id)
+        } else if (pet.id in petIds.value) {
+            petIds.value = petIds.value.filter { it != pet.id }
+        } else {
+            petIds.value = if (pets == ClientPetPicker.Pets.several) petIds.value + pet.id else listOf(pet.id)
+        }
+        listOpen = false
     }
 
     /** Someone already on file, found while adding: they are the one. */
@@ -260,12 +287,18 @@ fun ClientPetPicker(
         }
     }
 
-    fun toggle(id: String) {
-        form?.clear(petKey)
-        when (pets) {
-            ClientPetPicker.Pets.none -> Unit
-            ClientPetPicker.Pets.one -> petIds.value = if (petIds.value == listOf(id) && !petRequired) emptyList() else listOf(id)
-            ClientPetPicker.Pets.several -> petIds.value = if (id in petIds.value) petIds.value.filter { it != id } else petIds.value + id
+    fun openPetForm(id: String) {
+        openingPet = id
+        scope.launch {
+            try {
+                addingPet = API.get<ClientsClient>("/provider-clients/$id")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.error(e)
+            } finally {
+                openingPet = null
+            }
         }
     }
 
@@ -275,363 +308,343 @@ fun ClientPetPicker(
         load(reset = true)
     }
 
-    val folded = chosenClient != null && !listOpen
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        AnimatedContent(
-            targetState = folded,
-            transitionSpec = {
-                val time = tween<Float>(340, easing = pickerEasing)
-                val slide = tween<androidx.compose.ui.unit.IntOffset>(340, easing = pickerEasing)
-                if (targetState) {
-                    // Folded (owner, 2026-11-04): only the chosen client, so the pets are in view.
-                    (fadeIn(time) + slideInVertically(slide) { -it }) togetherWith (fadeOut(time) + slideOutVertically(slide) { -it })
-                } else {
-                    (fadeIn(time) + slideInVertically(slide) { -it }) togetherWith fadeOut(time)
-                } using SizeTransform(clip = true) { _, _ -> tween(340, easing = pickerEasing) }
-            },
-            label = "client picker fold",
-        ) { isFolded ->
-            if (isFolded) {
-                // A tap on it opens the list again to choose someone else.
-                client.value?.let { chosen ->
-                    ChosenRow(chosen, key = key, form = form, onOpen = { listOpen = true })
-                }
-            } else {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                    FormField(label = label, key = key, form = form, required = false) {
-                        SearchField(prompt = L("Search by name, email, phone, or pet"), text = search, shape = SearchField.Shape.field)
-                    }
-                    // The chosen client first, then what the search found; hidden rows left out.
-                    val visible = found.filter { rowState?.invoke(it)?.hidden != true }
-                    // The server's count, less the rows a sheet hides (web: `total - hiddenCount`).
-                    val hiddenCount = found.size - visible.size
-                    ClientList(
-                        key = key,
-                        form = form,
-                        shown = chosenClient?.takeIf { c -> found.none { it.id == c.id } }?.let { listOf(it) + visible } ?: visible,
-                        chosenId = chosenClient?.id,
-                        pinned = query != null && chosenClient != null && found.none { it.id == chosenClient.id },
-                        foundIsEmpty = found.isEmpty(),
-                        resultCount = ((total ?: found.size) - hiddenCount).coerceAtLeast(0),
-                        loading = loading,
-                        hasMore = hasMore,
-                        query = query,
-                        narrowed = assignedMemberId != null,
-                        rowState = rowState,
-                        canAdd = canAdd,
-                        emptyText = emptyText,
-                        clientError = form?.error(key),
-                        onChoose = { choose(it) },
-                        onAdd = { adding = query ?: "" },
-                        onLoadMore = { scope.launch { load(reset = false) } },
-                    )
-                }
+    // The chosen client first when the search didn't find them, then what it found; hidden rows left out.
+    val visible = found.filter { rowState?.invoke(it)?.hidden != true }
+    val shown = chosenClient?.takeIf { c -> found.none { it.id == c.id } }?.let { listOf(it) + visible } ?: visible
+    // The server's count, less the rows a drawer hides (web: `total - hiddenCount`).
+    val resultCount = ((total ?: found.size) - (found.size - visible.size)).coerceAtLeast(0)
+
+    // Drawn by the drawer, over the list: what it says is read as state, so it follows the search.
+    val headProblem by rememberUpdatedState(problem)
+    val headCount by rememberUpdatedState(resultCount)
+    val headAdds by rememberUpdatedState(mayAdd)
+    val top: @Composable () -> Unit = {
+        val problem = headProblem
+        val searching = ClientSearch.query(search.value) != null
+        Column(Modifier.fillMaxWidth()) {
+            SearchField(prompt = L("Pet, client or phone"), text = search, height = 52.dp, shape = SearchField.Shape.drawer, invalid = problem != null)
+            if (problem != null) Box(Modifier.padding(top = 8.dp)) { FieldError(problem) }
+            // "Recent" with the way to add someone; what was searched, with how many there are.
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (!searching) L("Recent@clients") else LP(headCount, "%d client", "%d clients"), Modifier.weight(1f), style = Theme.text(13, FontWeight.SemiBold), color = Theme.inkSoft)
+                if (headAdds && !searching) PMButton(L("New client"), systemImage = "plus", variant = ButtonVariant.link, size = ButtonSize.modal) { adding = "" }
             }
         }
-        AnimatedVisibility(
-            visible = folded && pets != ClientPetPicker.Pets.none,
-            enter = fadeIn(tween(340, easing = pickerEasing)) + slideInVertically(tween(340, easing = pickerEasing)) { it },
-            exit = fadeOut(tween(340, easing = pickerEasing)) + slideOutVertically(tween(340, easing = pickerEasing)) { it },
-            label = "client picker pets",
-        ) {
-            client.value?.let { chosen ->
-                PetChoice(
-                    petKey = petKey,
-                    form = form,
-                    chosen = chosen,
-                    pets = pets,
-                    petRequired = petRequired,
-                    petIds = petIds.value,
-                    petNote = petNote,
-                    petHint = petHint,
-                    petError = form?.error(petKey),
-                    onToggle = { toggle(it) },
+    }
+
+    // What the bottom of the drawer says, and the search that stays on top of it.
+    if (stage != null && !inline) {
+        val choice = pickerChoice(chosenClient, petIds.value, pets, petRequired, petHint)
+        val head by rememberUpdatedState(top)
+        SideEffect { stage.choice = choice }
+        DisposableEffect(stage) {
+            val pinned: @Composable () -> Unit = { head() }
+            stage.pinned = pinned
+            onDispose {
+                stage.choice = null
+                if (stage.pinned === pinned) stage.pinned = null
+            }
+        }
+        // The next 20 as the end of the list comes near.
+        LaunchedEffect(stage) {
+            snapshotFlow { hasMore && !loading && stage.scroll.maxValue - stage.scroll.value < 900 }.collect { if (it) load(reset = false) }
+        }
+    }
+
+    @Composable
+    fun Pets(entry: PickedClient) = PetButtons(
+        entry = entry, petIds = petIds.value, query = query, petNote = petNote,
+        open = entry.id in unfolded, onUnfold = { unfolded = unfolded + entry.id },
+        canAddPet = canAdd && workspace.can(Permission.petsCreate), opening = openingPet == entry.id, busy = openingPet != null,
+        onAddPet = { openPetForm(entry.id) }, onTap = { tap(it, entry) },
+    )
+
+    @Composable
+    fun Rows(entries: List<PickedClient>) {
+        if (entries.isEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = if (inline) 0.dp else ModalSide, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                val waiting = loading || asked == null
+                if (waiting) CircularProgressIndicator(Modifier.size(18.dp), color = Theme.blue, strokeWidth = 2.dp)
+                Text(
+                    when {
+                        waiting -> L("Searching clients…")
+                        query != null -> LF("Nobody matches “%@”.", query)
+                        emptyText != null -> emptyText
+                        workspace.can(Permission.clientsAssignAnyone) -> L("No clients exist yet. Add a client and their pet first.")
+                        else -> L("You have no clients of your own yet.")
+                    },
+                    style = Theme.text(15), color = Theme.inkSoft,
                 )
             }
         }
-    }
-    adding?.let { typed ->
-        AppSheet(onDismissRequest = { adding = null }) {
-            ClientsCreateSheet(typed = typed, choosing = true, onOpenClient = { choose(it) }) { choose(PickedClient(it)) }
-        }
-    }
-}
-
-// MARK: Clients
-
-@Composable
-private fun ClientList(
-    key: String,
-    form: FormState?,
-    shown: List<PickedClient>,
-    chosenId: String?,
-    pinned: Boolean,
-    foundIsEmpty: Boolean,
-    resultCount: Int,
-    loading: Boolean,
-    hasMore: Boolean,
-    query: String?,
-    /** Only one person's clients are listed. */
-    narrowed: Boolean,
-    rowState: ((PickedClient) -> ClientRowState?)?,
-    canAdd: Boolean,
-    emptyText: String?,
-    clientError: String?,
-    onChoose: (PickedClient) -> Unit,
-    onAdd: () -> Unit,
-    onLoadMore: () -> Unit,
-) {
-    val box = RoundedCornerShape(Theme.boxRadius)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .formScrollTarget(key, form)
-            .then(if (clientError != null) Modifier.border(Theme.borderWidth, Theme.destructive.copy(alpha = 0.7f), box).padding(12.dp) else Modifier),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(requiredLabel(L("Choose client")), Modifier.weight(1f).alignByBaseline(), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                (if (resultCount == 1) LF("%@ result", "1") else LF("%@ results", resultCount.toString())).uppercase(),
-                Modifier.alignByBaseline(),
-                style = Theme.text(12).tracking(1.4),
-                color = Theme.inkSoft,
-            )
-        }
-        if (loading && shown.isEmpty()) {
-            PickerEmpty(L("Searching clients…"))
-        } else if (shown.isEmpty()) {
-            PickerEmpty(
-                when {
-                    query != null -> L("No clients matched that search.")
-                    emptyText != null -> emptyText
-                    Workspace.shared.businessHasNoClients(0, narrowed = narrowed) -> L("No clients exist yet. Add a client and their pet first.")
-                    else -> L("You have no clients of your own yet.")
-                }
-            )
-        } else {
-            LazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 280.dp),
-                contentPadding = PaddingValues(2.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(shown, key = { it.id }) { entry ->
-                    val state = rowState?.invoke(entry)
-                    ClientTile(
-                        client = entry, chosen = entry.id == chosenId, pinned = pinned && entry.id == chosenId, query = query ?: "",
-                        disabled = state?.disabled == true && entry.id != chosenId, note = state?.note,
-                    ) { onChoose(entry) }
-                    // The next 20 when the last row shows.
-                    LaunchedEffect(entry.id, loading) {
-                        if (entry.id == shown.lastOrNull()?.id && hasMore && !loading) onLoadMore()
-                    }
-                }
-                if (loading && shown.isNotEmpty()) {
-                    item(key = "loading") {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(20.dp), color = Theme.blue, strokeWidth = 2.dp)
+        entries.forEachIndexed { index, entry ->
+            androidx.compose.runtime.key(entry.id) {
+                val state = rowState?.invoke(entry)
+                val chosen = entry.id == chosenClient?.id
+                val off = state?.disabled == true && !chosen
+                val side = if (inline) 0.dp else ModalSide
+                Disabled(off) {
+                    Column(Modifier.fillMaxWidth().alpha(if (off) 0.55f else 1f)) {
+                        if (index > 0) Box(Modifier.fillMaxWidth().padding(horizontal = side).height(1.dp).background(if (chosen) Color.Transparent else Theme.borderSoft))
+                        BoxWithConstraints(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(if (chosen) Theme.blueWash else Color.Transparent, if (inline) RoundedCornerShape(Theme.boxRadius) else RectangleShape)
+                                .padding(horizontal = if (inline) 12.dp else side, vertical = 14.dp),
+                        ) {
+                            val who: @Composable () -> Unit = {
+                                ClientLine(entry, chosen = chosen, query = query, namesPets = pets == ClientPetPicker.Pets.none, note = state?.note) { choose(entry) }
+                            }
+                            if (pets != ClientPetPicker.Pets.none && maxWidth >= 520.dp) {
+                                // Room for the pets beside their person (an open phone, a tablet).
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f)) { who() }
+                                    Box(Modifier.weight(1f)) { Pets(entry) }
+                                }
+                            } else {
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    who()
+                                    if (pets != ClientPetPicker.Pets.none) Pets(entry)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-        if (pinned && foundIsEmpty && !loading && query != null) {
-            Text(LF("Nobody else matches “%@”.", query), style = Theme.text(14), color = Theme.inkSoft)
-        }
-        // Someone new (a walk-in): added here, without leaving what is being made.
-        // The client list's own rule: it makes a pet too, and someone takes care of them.
-        val workspace = Workspace.shared
-        val mayAdd = canAdd && workspace.can(Permission.clientsCreate) && workspace.can(Permission.petsCreate) &&
-            (workspace.can(Permission.clientsAssignSelf) || workspace.can(Permission.clientsAssignAnyone))
-        if (mayAdd && !loading && (query != null || shown.isEmpty())) {
-            PMButton(
-                query?.let { LF("Add “%@”", it) } ?: L("Add client"),
-                systemImage = "user-round-plus", variant = ButtonVariant.outline, size = ButtonSize.compact, fullWidth = true, action = onAdd,
-            )
-        }
-        if (clientError != null) FieldError(clientError)
     }
-}
 
-/** The chosen client alone, with the way back to the list. */
-@Composable
-private fun ChosenRow(chosen: PickedClient, key: String, form: FormState?, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth().formScrollTarget(key, form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(requiredLabel(L("Client")), Modifier.weight(1f).alignByBaseline(), style = Theme.text(14, FontWeight.Medium), color = Theme.inkStrong)
-            Spacer(Modifier.width(8.dp))
-            Row(
-                Modifier.alignByBaseline().plainButton(onClick = onOpen),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(L("Change"), style = Theme.text(13, FontWeight.Bold), color = Theme.blue)
-                Glyph("chevron-down", 14.dp, tint = Theme.blue)
+    // Someone new (a walk-in): added here with what was typed, without leaving what is being made.
+    @Composable
+    fun AddTyped() {
+        if (!mayAdd || query == null || loading) return
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .dashedBorder(Theme.borderWidth, Theme.borderStrong, 26.dp, 5.dp, 4.dp)
+                .plainButton { adding = query }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Glyph("plus", 18.dp, tint = Theme.blue)
+            Text(LF("Add “%@” as a new client", query), style = Theme.text(15, FontWeight.Bold), color = Theme.blue, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+    if (inline) {
+        Column(modifier.fillMaxWidth().formScrollTarget(key, form)) {
+            if (chosenClient != null && !listOpen) {
+                // The chosen client and their pets, with the way back to the list.
+                Column(
+                    Modifier.fillMaxWidth().background(Theme.blueWash, RoundedCornerShape(Theme.boxRadius)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(chosenClient.name, style = Theme.text(17, FontWeight.Bold), color = Theme.inkStrong)
+                            pickerContact(chosenClient, null)?.let { Text(it, style = Theme.text(14), color = Theme.inkSoft) }
+                        }
+                        PMButton(L("Change"), variant = ButtonVariant.link, size = ButtonSize.small) { listOpen = true }
+                    }
+                    if (pets != ClientPetPicker.Pets.none) Pets(chosenClient)
+                    if (problem != null) FieldError(problem)
+                }
+            } else {
+                top()
+                Rows(shown.take(limit))
+                if (shown.size > limit || hasMore) {
+                    PMButton(L("Show more"), systemImage = "chevron-down", variant = ButtonVariant.ghost, size = ButtonSize.compact, fullWidth = true, isWorking = loading, tint = Theme.blue) {
+                        limit += INLINE_ROWS
+                        if (limit > shown.size && hasMore) scope.launch { load(reset = false) }
+                    }
+                }
+                Box(Modifier.padding(top = 8.dp)) { AddTyped() }
             }
         }
-        ClientTile(client = chosen, chosen = true, pinned = false, query = "", hint = L("Opens the list to choose another client"), action = onOpen)
+    } else {
+        Column(modifier.fillMaxWidth().formScrollTarget(key, form)) {
+            if (petKey != key) Box(Modifier.formScrollTarget(petKey, form))
+            if (stage == null) top()
+            Column(Modifier.bleedsToModalEdges()) {
+                Rows(shown)
+                if (loading && shown.isNotEmpty()) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = Theme.blue, strokeWidth = 2.dp)
+                    }
+                }
+            }
+            Box(Modifier.padding(top = 8.dp)) { AddTyped() }
+        }
+    }
+
+    adding?.let { typed ->
+        AppSheet(onDismissRequest = { adding = null }) {
+            ClientsCreateSheet(typed = typed, choosing = true, onOpenClient = { choose(it) }) { choose(PickedClient(it)) }
+        }
+    }
+    addingPet?.let { owner ->
+        AppSheet(onDismissRequest = { addingPet = null }) {
+            ClientsAddPetSheet(client = owner) { saved ->
+                val entry = PickedClient(saved)
+                found = found.map { if (it.id == entry.id) entry else it }
+                choose(entry)
+            }
+        }
     }
 }
 
-/** "Words *" with the coral mark. */
-@Composable
-private fun requiredLabel(text: String, required: Boolean = true) = buildAnnotatedString {
-    val coral = Theme.destructive
-    append(text)
-    if (required) withStyle(SpanStyle(color = coral)) { append(" *") }
+/** What the bottom of the drawer says. */
+private fun pickerChoice(client: PickedClient?, petIds: List<String>, pets: ClientPetPicker.Pets, petRequired: Boolean, petHint: String?): ModalChoice {
+    val none = pets == ClientPetPicker.Pets.none
+    val chosen = client?.activePets?.filter { it.id in petIds } ?: emptyList()
+    if (client == null || !(none || !petRequired || chosen.isNotEmpty())) {
+        return ModalChoice(
+            hint = when (pets) {
+                ClientPetPicker.Pets.none -> L("Tap a client to continue")
+                ClientPetPicker.Pets.one -> if (petRequired) L("Tap a pet to continue") else L("Tap a client, or one of their pets")
+                ClientPetPicker.Pets.several -> L("Tap one or more pets to continue")
+            },
+        )
+    }
+    if (chosen.isEmpty()) return ModalChoice(title = client.name, detail = if (none) null else petHint)
+    val together = if (chosen.size > 1) petHint else null
+    return ModalChoice(
+        title = ListFormatter.getInstance(appLocale).format(chosen.map { it.name }),
+        detail = listOfNotNull(client.name.nonEmpty, together.nonEmpty).joinToString(" · "),
+        pets = chosen,
+    )
 }
 
-// MARK: Pets
+/** The phone (the email when that is what was searched, or all there is), then the visit that says who they are. */
+private fun pickerContact(entry: PickedClient, query: String?): String? {
+    val email = entry.ownerEmail.nonEmpty
+    val phone = entry.ownerPhone.nonEmpty?.let(PhoneText::display)
+    val searchedEmail = email != null && query != null && matchParts(email, query).any { it.second }
+    val main = (if (searchedEmail) email else phone ?: email) ?: return null
+    val next = DateText.parse(entry.activity?.nextVisitAt)
+    val last = DateText.parse(entry.activity?.lastVisitAt)
+    val visit = if (next != null) LF("Next visit %@", DateText.dayInText(next)) else if (last != null) LF("Last visit %@", DateText.dayInText(last)) else null
+    return listOfNotNull(main, visit).joinToString(" · ")
+}
+
+/** Who they are, and in red what they owe. */
+@Composable
+private fun ClientLine(entry: PickedClient, chosen: Boolean, query: String?, namesPets: Boolean, note: String?, action: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().plainButton(onClick = action).semantics { selected = chosen },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            MatchText(entry.name, query ?: "", style = Theme.text(17, FontWeight.Bold), color = Theme.inkStrong)
+            val line = pickerContact(entry, query)
+            if (line != null) MatchText(line, query ?: "", style = Theme.text(14), color = Theme.inkSoft, maxLines = 2) else Chip.missing(L("No contact yet"))
+            val names = if (namesPets) entry.activePets.joinToString(", ") { it.name }.nonEmpty else null
+            if (names != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Glyph("paw-print", 14.dp, tint = Theme.inkStrong)
+                    MatchText(names, query ?: "", style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong, maxLines = 1)
+                }
+            }
+            note.nonEmpty?.let { Text(it, style = Theme.text(13, FontWeight.SemiBold), color = Theme.inkStrong) }
+        }
+        val owed = entry.activity?.owedAmount ?: 0
+        if (owed > 0) {
+            Text(
+                LF("Owes %@", Money.short(owed, entry.activity?.currency)),
+                Modifier.background(Theme.coralWash, RoundedCornerShape(9.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+                style = Theme.text(12.5, FontWeight.Bold), color = Theme.coralText, maxLines = 1,
+            )
+        }
+        if (namesPets) ChoiceTick(on = chosen)
+    }
+}
+
+// MARK: Their pets
 
 @Composable
-private fun PetChoice(
-    petKey: String,
-    form: FormState?,
-    chosen: PickedClient,
-    pets: ClientPetPicker.Pets,
-    petRequired: Boolean,
+private fun PetButtons(
+    entry: PickedClient,
     petIds: List<String>,
+    query: String?,
     petNote: ((PickedPet) -> Pair<String, Boolean>?)?,
-    petHint: String?,
-    petError: String?,
-    onToggle: (String) -> Unit,
+    open: Boolean,
+    onUnfold: () -> Unit,
+    canAddPet: Boolean,
+    opening: Boolean,
+    busy: Boolean,
+    onAddPet: () -> Unit,
+    onTap: (PickedPet) -> Unit,
 ) {
-    val list = chosen.activePets
-    val several = pets == ClientPetPicker.Pets.several
-    val box = RoundedCornerShape(Theme.boxRadius)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .formScrollTarget(petKey, form)
-            .then(if (petError != null) Modifier.border(Theme.borderWidth, Theme.destructive.copy(alpha = 0.7f), box).padding(12.dp) else Modifier),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // One pet: it is already chosen, so the heading names it plainly, without the mark (web).
-        val only = list.size == 1
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                requiredLabel(if (only) L("Pet") else if (several) L("Choose pets") else L("Choose pet"), required = petRequired && !only),
-                style = Theme.text(14, FontWeight.SemiBold),
-                color = Theme.inkStrong,
-            )
-            Text(
-                if (several) LF("For %@ · choose one or more", chosen.name) else LF("For %@", chosen.name),
-                style = Theme.text(12),
-                color = Theme.inkSoft,
-            )
-            if (petHint != null) Text(petHint, style = Theme.text(12), color = Theme.inkSoft)
+    val all = entry.activePets
+    if (all.isEmpty()) {
+        if (!canAddPet) {
+            Text(L("This client has no pets yet."), style = Theme.text(14), color = Theme.inkSoft)
+            return
         }
-        if (list.isEmpty()) {
-            PickerEmpty(L("This client has no pets yet."))
-        } else {
-            FormGridLayout(minimum = PetTile.grid, stretch = true) {
-                for (pet in list) {
-                    PetTile(pet = pet, chosen = pet.id in petIds, several = several, note = petNote?.invoke(pet)) { onToggle(pet.id) }
+        Row(
+            Modifier
+                .height(44.dp)
+                .dashedBorder(Theme.borderWidth, Theme.borderStrong, 22.dp, 5.dp, 4.dp)
+                .plainButton(enabled = !busy, onClick = onAddPet)
+                .padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (opening) CircularProgressIndicator(Modifier.size(16.dp), color = Theme.blue, strokeWidth = 2.dp) else Glyph("plus", 16.dp, tint = Theme.blue)
+            Text(L("Add a pet"), style = Theme.text(15, FontWeight.Bold), color = Theme.blue)
+        }
+        return
+    }
+    // The pet that was searched for comes first, so it is never among the "+2".
+    val ordered = if (query == null) all else all.sortedByDescending { pet -> matchParts(pet.name, query).any { it.second } }
+    val whole = open || all.size <= PETS_SHOWN
+    val list = if (whole) ordered else ordered.filterIndexed { index, pet -> index < PETS_SHOWN || pet.id in petIds }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowLayout(spacing = 8.dp) {
+            for (pet in list) {
+                val on = pet.id in petIds
+                PetButton(pet, on = on, query = query ?: "", enabled = on || petNote?.invoke(pet)?.second != true) { onTap(pet) }
+            }
+            if (!whole) {
+                Box(Modifier.height(44.dp).plainButton(label = L("Show more"), onClick = onUnfold).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text("+${all.size - list.size}", style = Theme.text(15, FontWeight.Bold), color = Theme.blue)
                 }
             }
         }
-        if (petError != null) FieldError(petError)
+        for (pet in list) petNote?.invoke(pet)?.let { (text, _) -> Text("${pet.name}: $text", style = Theme.text(13), color = Theme.inkSoft) }
     }
 }
 
-/**
- * A client in the picker (web: rounded box, 2 pt border; chosen = PAW Blue edge on MIAW
- * yellow 16%, a check; the face ringed in blue).
- */
+/** A pet as a button: its face and its name; chosen, filled blue with a check. */
 @Composable
-private fun ClientTile(
-    client: PickedClient,
-    chosen: Boolean,
-    pinned: Boolean,
-    /** What was searched: marked in the name, the phone and the email. */
-    query: String,
-    hint: String? = null,
-    /** The sheet's row state: can't be chosen, and why (web `ClientRowState`). */
-    disabled: Boolean = false,
-    note: String? = null,
-    action: () -> Unit,
-) {
-    val petCount = client.petCount ?: client.activePets.size
-    // The phone and the email, both when there are both (web `clientContact`).
-    val contact = listOfNotNull(client.ownerPhone.nonEmpty?.let(PhoneText::display), client.ownerEmail.nonEmpty).joinToString(" · ").nonEmpty
-    val box = RoundedCornerShape(Theme.boxRadius)
+private fun PetButton(pet: PickedPet, on: Boolean, query: String, enabled: Boolean, action: () -> Unit) {
+    val spoken = listOfNotNull(pet.name.nonEmpty, PickerSpecies.label(pet.petSpecies)).joinToString(", ")
     Row(
         Modifier
-            .fillMaxWidth()
-            // iOS `.accessibilityHint`: the tap's own words.
-            .then(if (hint != null) Modifier.semantics { onClick(label = hint) { action(); true } } else Modifier)
-            .alpha(if (disabled) 0.55f else 1f)
-            .plainButton(enabled = !disabled, onClick = action)
-            .semantics { selected = chosen }
-            .background(if (chosen) Theme.wash(Theme.lime, 16.0) else Theme.surface, box)
-            .border(Theme.borderWidth, if (chosen) Theme.blue else Theme.borderSoft, box)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .alpha(if (enabled) 1f else 0.5f)
+            .height(46.dp)
+            .plainButton(enabled = enabled, onClick = action)
+            .clearAndSetSemantics {
+                contentDescription = spoken
+                selected = on
+                role = Role.Button
+                onClick { if (enabled) action(); enabled }
+            }
+            .background(if (on) Theme.blue else Theme.surface, CapsuleShape)
+            .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, CapsuleShape)
+            .padding(start = 5.dp, end = 15.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(Theme.wash(Theme.mango, 35.0))
-                .border(Theme.borderWidth, Theme.blue, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(NameText.firstLetters(client.name), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
-            val url = APIConfig.assetURL(client.photoUrl)
-            if (url != null) {
-                AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().clip(CircleShape))
-            }
+        if (on) {
+            Box(Modifier.size(34.dp).background(Theme.onBlue, CircleShape), contentAlignment = Alignment.Center) { Glyph("check", 19.dp, tint = Theme.blue) }
+        } else {
+            PetAvatar(name = pet.name, species = pet.petSpecies, photoURL = pet.photoUrl, size = 34.dp)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            MatchText(client.name, query, style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong, maxLines = 1)
-            if (contact != null) {
-                MatchText(contact, query, style = Theme.text(14), color = Theme.inkSoft, maxLines = 2)
-            } else {
-                Text(L("No contact yet"), style = Theme.text(14), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            note.nonEmpty?.let { Text(it, style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkStrong) }
-            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    (if (petCount == 1) LF("%@ pet", "1") else LF("%@ pets", petCount.toString())).uppercase(),
-                    style = Theme.text(12).tracking(1.4),
-                    color = Theme.inkSoft,
-                    maxLines = 1,
-                )
-                if (client.householdId != null) {
-                    TagChip(text = L("Family linked"), icon = "link-2", linked = true)
-                } else {
-                    TagChip(text = L("Clinic only"), icon = "building-2")
-                }
-                if (pinned) {
-                    Text(
-                        L("Chosen").uppercase(),
-                        Modifier.background(Theme.wash(Theme.blue, 12.0), CapsuleShape).padding(horizontal = 8.dp, vertical = 2.dp),
-                        style = Theme.text(12, FontWeight.Bold).tracking(1.4),
-                        color = Theme.blue,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.width(4.dp))
-        if (chosen) Glyph("check", 20.dp, tint = Theme.blue)
+        MatchText(pet.name, if (on) "" else query, style = Theme.text(15.5, FontWeight.Bold), color = if (on) Theme.onBlue else Theme.inkStrong, maxLines = 1)
     }
-}
-
-/** "Nothing here" inside the picker: a dashed box. */
-@Composable
-private fun PickerEmpty(text: String) {
-    Text(
-        text,
-        Modifier
-            .fillMaxWidth()
-            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
-            .padding(horizontal = 16.dp, vertical = 20.dp),
-        style = Theme.text(14),
-        color = Theme.inkSoft,
-    )
 }
 
 /** The species' word (web getPetSpeciesLabel). */

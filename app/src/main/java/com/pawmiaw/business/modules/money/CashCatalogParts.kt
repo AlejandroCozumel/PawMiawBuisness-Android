@@ -233,7 +233,7 @@ fun CashPackField(
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SearchField(prompt = L("Which product holds the stock?"), text = query, shape = SearchField.Shape.field)
+                SearchField(prompt = L("Which product holds the stock?"), text = query, height = 52.dp, shape = SearchField.Shape.drawer)
                 if (results.isEmpty()) {
                     Text(
                         if (searching) L("Searching…") else L("Nothing found."),

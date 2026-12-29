@@ -523,9 +523,9 @@ fun RequireLocation(modifier: Modifier = Modifier, content: @Composable () -> Un
 object SearchField {
     /**
      * `capsule`: a page's or a card toolbar's search (web ProviderToolbarSearchField);
-     * `field`: inside a sheet, the input's 16 corners (web client-pet-picker).
+     * `drawer`: a drawer's search, filled grey until it is used.
      */
-    enum class Shape { capsule, field }
+    enum class Shape { capsule, drawer }
 }
 
 /** The search field used inside pages (lists own their search bar the same way). */
@@ -535,13 +535,24 @@ fun SearchField(
     text: MutableState<String>,
     height: Dp = 48.dp,
     shape: SearchField.Shape = SearchField.Shape.capsule,
+    invalid: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val outline = if (shape == SearchField.Shape.capsule) CapsuleShape else RoundedCornerShape(Theme.boxRadius)
-    val edge by animateColorAsState(if (focused) Theme.mango else Theme.borderSoft, tween(180), label = "search edge")
-    val ring by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "search ring")
+    val drawer = shape == SearchField.Shape.drawer
+    val outline = CapsuleShape
+    val used = focused || text.value.isNotEmpty()
+    val edge by animateColorAsState(
+        when {
+            invalid -> Theme.destructive
+            drawer -> if (used) Theme.blue else Theme.surfaceMuted
+            focused -> Theme.mango
+            else -> Theme.borderSoft
+        },
+        tween(180), label = "search edge",
+    )
+    val ring by animateFloatAsState(if (focused && !drawer) 1f else 0f, tween(180), label = "search ring")
     val mango = Theme.mango
     val style = Theme.bodyFont.copy(color = Theme.inkStrong)
     Row(
@@ -553,7 +564,7 @@ fun SearchField(
                 if (ring > 0f) {
                     // A 3 pt mango ring 3 outside the field, at half strength (iOS `.padding(-3)`).
                     val grow = 3.dp.toPx()
-                    val radius = if (shape == SearchField.Shape.capsule) (size.height / 2 + grow) else (Theme.boxRadius + 3.dp).toPx()
+                    val radius = size.height / 2 + grow
                     drawRoundRect(
                         color = mango.copy(alpha = 0.5f * ring),
                         topLeft = Offset(-grow, -grow),
@@ -563,13 +574,13 @@ fun SearchField(
                     )
                 }
             }
-            .background(Theme.inputFill, outline)
+            .background(if (drawer && !used) Theme.surfaceMuted else Theme.inputFill, outline)
             .border(Theme.borderWidth, edge, outline)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Glyph("search", 16.dp, tint = Theme.inkSoft)
+        Glyph("search", if (drawer) 20.dp else 16.dp, tint = Theme.inkSoft)
         BasicTextField(
             value = text.value,
             onValueChange = { text.value = it },

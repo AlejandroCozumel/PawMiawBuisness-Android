@@ -119,7 +119,6 @@ fun HospPlacementSheet(model: HospDetailModel, detail: HospDetail, modifier: Mod
 
     ProviderModal(
         title = LF("Change %@’s stay", detail.patient?.name ?: L("the patient")),
-        subtitle = L("Ward, attending vet, reason, triage, estimate and deposit."),
         systemImage = "pencil",
         accent = ModalAccent.pink,
         // iOS `filled && …`: the fields are filled from the stay before the first frame.

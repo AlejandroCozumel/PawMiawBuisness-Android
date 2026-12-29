@@ -175,7 +175,7 @@ fun SchedCheckInSheet(
         primaryTitle = if (startNow.value) L("Check in and start") else L("Check in"), isWorking = working,
         // A clinical visit shows the visit's journey: arrival, chart, signature, payment.
         steps = if (vetCare) ModalSteps(
-            listOf(L("Arrival") to "arrow-right-to-line", L("Chart") to "book-open-text", L("Signature") to "pen-line", L("Payment") to "hand-coins"),
+            listOf(L("Arrival"), L("Chart"), L("Signature"), L("Payment")),
             current = 0,
         ) else null,
         primaryIcon = if (startNow.value) "play" else "arrow-right-to-line",
@@ -971,7 +971,8 @@ fun SchedMissedSheet(
         isDirty = reason.value.isNotEmpty() || feeNote.value.isNotEmpty() || whoChosen, form = form,
         primaryTitle = if (mode == "no_show") L("Mark no-show") else L("Cancel visit"),
         primaryVariant = ButtonVariant.primary, isWorking = working, cancelTitle = L("Back"),
-        primaryDisabled = reading || (fee != null && decision.value.isEmpty()),
+        primaryDisabled = reading,
+        primaryHint = if (fee != null && decision.value.isEmpty()) L("Charge the fee or waive it to continue") else null,
         onPrimary = { submit() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {

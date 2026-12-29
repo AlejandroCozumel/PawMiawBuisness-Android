@@ -877,7 +877,7 @@ fun SvcOnMyWaySheet(target: SvcOnMyWayTarget, onSent: () -> Unit = {}, modifier:
         primaryTitle = if (channel.value == "whatsapp") L("Open WhatsApp") else L("Send"),
         isWorking = working,
         primaryIcon = if (channel.value == "whatsapp") "message-circle" else "send",
-        primaryDisabled = !available,
+        primaryHint = if (available) null else L("Choose how to tell them"),
         onPrimary = { send() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {

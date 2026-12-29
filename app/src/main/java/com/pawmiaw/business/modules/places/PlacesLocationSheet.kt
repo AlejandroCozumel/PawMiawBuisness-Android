@@ -324,7 +324,7 @@ fun PlacesLocationSheet(
 
     ProviderModal(
         title = location?.let { LF("Edit %@", it.name) } ?: L("Add a location"),
-        subtitle = L("A place the business works from. It keeps its own hours, rooms, registers, visits and stays; clients and the catalog are shared."),
+        subtitle = if (editing) null else L("Its own hours, rooms and registers; clients and the catalog are shared."),
         systemImage = "map-pin",
         accent = ModalAccent.aqua,
         isDirty = dirty,
@@ -403,10 +403,9 @@ fun PlacesTimeZonePicker(
         title = L("Time zone"),
         systemImage = "earth",
         accent = ModalAccent.aqua,
-        cancelTitle = L("Close"),
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.large)),
     ) {
-        SearchField(prompt = L("Search a city or zone"), text = query, shape = SearchField.Shape.field)
+        SearchField(prompt = L("Search a city or zone"), text = query, height = 52.dp, shape = SearchField.Shape.drawer)
         Column(Modifier.fillMaxWidth()) {
             results.forEach { zone ->
                 val chosen = zone == selection

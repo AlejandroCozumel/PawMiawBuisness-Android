@@ -306,7 +306,7 @@ fun StockAdjustSheet(
         primaryVariant = if (kind == StockAdjustKind.waste) ButtonVariant.destructive else ButtonVariant.primary,
         isWorking = model.saving,
         primaryIcon = if (count) "clipboard-list" else "trash-2",
-        primaryDisabled = kind == StockAdjustKind.waste && model.available == 0,
+        primaryHint = if (kind == StockAdjustKind.waste && model.available == 0) L("There is nothing to write off") else null,
         onPrimary = { scope.launch { model.submit() } },
         modifier = modifier,
     ) {
@@ -788,7 +788,6 @@ fun StockSettingsSheet(row: StockRow, modifier: Modifier = Modifier, onSaved: ()
 
     ProviderModal(
         title = L("Stock settings"),
-        subtitle = L("When it counts as low, where it is kept and how it is found."),
         systemImage = "sliders-horizontal",
         accent = ModalAccent.butter,
         isDirty = model.changed,

@@ -173,9 +173,9 @@ private class ReceiveModel(val preset: StockRow?, val severalLocations: Boolean)
         }
 
     /** The product step is left out when the sheet opened on a product. */
-    val stepList: List<Pair<String, String>>
+    val stepList: List<String>
         get() {
-            val all = listOf(L("Product") to "package-search", L("What arrived") to "package-plus", L("Review") to "clipboard-check")
+            val all = listOf(L("Product"), L("What arrived"), L("Review"))
             return if (fixed) all.drop(1) else all
         }
 
@@ -585,7 +585,6 @@ fun StockReceiveSheet(
 
     ProviderModal(
         title = model.title,
-        subtitle = L("What arrived, what it cost, and the lot and expiry date on the box."),
         systemImage = "package-check",
         accent = ModalAccent.aqua,
         isDirty = step != ReceiveStep.product || (model.product != null && !model.fixed) || model.received.isNotEmpty(),
@@ -599,6 +598,7 @@ fun StockReceiveSheet(
             listOf(ModalAction(L("Save and receive another"), isWorking = model.saving) { model.launch { model.submit(another = true) } })
         } else emptyList(),
         primaryIcon = if (step == ReceiveStep.review) "package-plus" else null,
+        primaryHint = if (step == ReceiveStep.product && model.product == null) L("Choose the product to continue") else null,
         onPrimary = { model.primary() },
         modifier = modifier,
     ) {

@@ -543,9 +543,6 @@ fun CashCatalogEditorSheet(
     val stepIndex = m.stepIndex
     ProviderModal(
         title = item?.let { LF("Edit %@", it.name) } ?: (if (!m.kindChosen) L("New item") else if (m.isProduct) L("New product") else L("New service")),
-        subtitle = if (!m.kindChosen) L("A service or a product: choose which, then fill in its details.")
-        else if (m.isProduct) L("Its price and tax, what kind of product it is, and the stock behind it.")
-        else L("What a visit, a groom or a night costs, ready for invoices and the counter."),
         systemImage = if (m.kindChosen) CashCatalogLook.kindIcon(m.itemKind) else "plus",
         accent = if (m.kindChosen) ModalAccent.hue(CashCatalogLook.hue(m.itemKind)) else ModalAccent.butter,
         isDirty = m.started && (m.dirty || m.chosenKind != null || (item == null && stepIndex > 0)),
@@ -553,10 +550,10 @@ fun CashCatalogEditorSheet(
         primaryTitle = m.primaryTitle,
         isWorking = m.working,
         cancelTitle = if (m.partlySaved) L("Close") else L("Cancel"),
-        steps = if (steps.size > 1) ModalSteps(steps = steps.map { stepName(it) }, icons = steps.map { stepIcon(it) }, current = stepIndex) else null,
+        steps = if (steps.size > 1) ModalSteps(steps.map { stepName(it) }, current = stepIndex) else null,
         onBack = if (item == null && stepIndex > 0) ({ m.step = steps[stepIndex - 1] }) else null,
         primaryIcon = if (m.isLastStep && !m.choosing) (if (m.partlySaved) "rotate-cw" else if (item != null) "save" else "plus") else null,
-        primaryDisabled = m.choosing && !m.kindChosen,
+        primaryHint = if (m.choosing && !m.kindChosen) L("Choose what you are adding") else null,
         onPrimary = { m.primary() },
         modifier = modifier,
     ) {
@@ -606,13 +603,6 @@ private fun stepName(value: String): String = when (value) {
     "details" -> L("What it is")
     "price" -> L("Price and tax")
     else -> L("Stock")
-}
-
-private fun stepIcon(value: String): String = when (value) {
-    "kind" -> "shapes"
-    "details" -> "tag"
-    "price" -> "banknote"
-    else -> "boxes"
 }
 
 /** Editing is one page: these bring each part into view (web: the row of jumps). */

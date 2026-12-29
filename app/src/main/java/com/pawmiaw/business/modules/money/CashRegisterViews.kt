@@ -599,7 +599,7 @@ fun CashCloseShiftSheet(session: CashSession, modifier: Modifier = Modifier, onC
         systemImage = "lock", accent = ModalAccent.aqua, isDirty = dirty, form = form,
         primaryTitle = if (reviewing) LF("Close %@", session.registerName) else L("Continue"),
         isWorking = working,
-        steps = ModalSteps(steps = listOf(L("Count"), L("Review")), icons = listOf("calculator", "clipboard-check"), current = if (reviewing) 1 else 0),
+        steps = ModalSteps(listOf(L("Count"), L("Review")), current = if (reviewing) 1 else 0),
         onBack = if (reviewing) ({ reviewing = false }) else null,
         primaryIcon = if (reviewing) "lock" else null,
         onPrimary = { if (reviewing) submit() else review() },

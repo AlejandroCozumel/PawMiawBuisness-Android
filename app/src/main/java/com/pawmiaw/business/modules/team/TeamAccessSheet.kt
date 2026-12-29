@@ -149,7 +149,6 @@ fun TeamAccessSheet(
 
     ProviderModal(
         title = LF("Access for %@", name),
-        subtitle = L("Pick the role that fits. Fine-tune only when the role is nearly right."),
         systemImage = "shield-check",
         accent = ModalAccent.butter,
         isDirty = dirty,
@@ -222,7 +221,7 @@ private fun Permissions(
     val searching = query.value.trim().isNotEmpty()
     val groups = TeamPermissions.search(query.value)
     val box = RoundedCornerShape(Theme.boxRadius)
-    SearchField(prompt = L("A permission, like “refund”"), text = query, shape = SearchField.Shape.field)
+    SearchField(prompt = L("A permission, like “refund”"), text = query, height = 52.dp, shape = SearchField.Shape.drawer)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (changedCount == 0) {
             Text(L("Exactly what the role gives."), style = Theme.text(14), color = Theme.inkSoft)

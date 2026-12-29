@@ -1124,12 +1124,9 @@ fun ClientsInvitePicker(
         primaryTitle = L("Continue"),
         isWorking = opening,
         // The web's footer line: what Continue leads to.
-        footerSummary = {
-            Text(
-                if (selected.value == null) L("Pick a client to continue.") else L("Next: the email, the pets and how long the link lasts."),
-                style = Theme.text(14), color = Theme.inkSoft,
-            )
-        },
+        footerSummary = if (selected.value == null) null else ({
+            Text(L("Next: the email, the pets and how long the link lasts."), style = Theme.text(14), color = Theme.inkSoft)
+        }),
         onPrimary = {
             val chosen = selected.value
             if (form.check(listOf("client" to (if (chosen == null) L("Pick a client to continue.") else null))) && chosen != null) open(chosen)
@@ -1140,13 +1137,13 @@ fun ClientsInvitePicker(
         // an invitation still out noted on its row, nobody new.
         ClientPetPicker(
             client = selected, petIds = remember { mutableStateOf(emptyList()) }, pets = ClientPetPicker.Pets.none,
-            label = L("Search clients"), key = "client", form = form,
+            key = "client", form = form,
             rowState = { client ->
                 val invited = pending[client.id]
                 if (invited == null || invited.status != "pending") null
                 else ClientRowState(note = LF("Invited · expires %@", DateText.ago(invited.expiresAt)))
             },
-            canAdd = false, emptyText = L("Every client is already on PawMiaw"), unlinked = true, staysOpen = true,
+            canAdd = false, emptyText = L("Every client is already on PawMiaw"), unlinked = true,
         )
     }
 }

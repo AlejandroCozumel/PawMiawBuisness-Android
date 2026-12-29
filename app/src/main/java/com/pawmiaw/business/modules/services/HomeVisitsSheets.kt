@@ -735,7 +735,7 @@ private fun SvcLocationDisclosureSheet(kind: String, days: Int, turnOn: suspend 
         primaryTitle = L("Turn on"),
         isWorking = working,
         primaryIcon = "locate-fixed",
-        primaryDisabled = !told.value,
+        primaryHint = if (told.value) null else L("Tell your team first"),
         onPrimary = { confirm() },
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {

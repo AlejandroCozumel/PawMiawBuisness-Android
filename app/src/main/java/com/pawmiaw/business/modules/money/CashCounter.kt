@@ -1442,7 +1442,6 @@ fun CashWhoIsBuyingSheet(
     val form = remember { FormState() }
     ProviderModal(
         title = L("Who is buying?"),
-        subtitle = L("Choose the client, and the pet when it is for one of them. A prescription needs both."),
         systemImage = "user-round-search", accent = ModalAccent.aqua,
         isDirty = chosen.value?.id != client?.id || pet != petId, form = form,
         primaryTitle = L("Use this client"), primaryIcon = "check",

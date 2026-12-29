@@ -4,11 +4,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.Stable
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -57,17 +62,17 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalView
@@ -79,15 +84,16 @@ import android.view.WindowManager
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 
 //
-//  Every sheet of the business side (iOS ProviderModal.swift, web components/app/provider-modal):
-//  the header takes the modal's accent colour with its icon in a pebble, the body is white with
-//  stitched dividers, there is no ✕. Cancel closes; a pull down (or the back button) closes at
-//  once when nothing changed, and while something did the sheet stays and asks
-//  "¿Descartar los cambios?" — Cancel asks too.
+//  Every drawer of the business side (the owner, 29 Dec 2026; the same on iOS and the web): a short
+//  white header with the title and a small Cancel, the steps by name under it, the content on the
+//  whole drawer, and at the bottom one big button, over a line that says what was chosen. A step
+//  that can't go on yet says what is missing there instead of showing a dead button. A question
+//  with nothing to fill in shows its icon, and its "no" is a quiet button under the "yes".
+//  There is no ✕. Cancel closes; a pull down (or back) closes at once when nothing changed, and
+//  while something did the drawer stays and asks "¿Descartar los cambios?" — Cancel asks too.
 //
 //      if (adding) AppSheet(onDismissRequest = { adding = false }) {
 //          ProviderModal(title = L("New client"), systemImage = "person.badge.plus", accent = ModalAccent.aqua,
@@ -99,7 +105,7 @@ import java.util.UUID
 //  passes no content (or `showsBody = false`): it is only as tall as its header and footer.
 //
 
-/** The colour a sheet's header takes (web `accent` of `ProviderModal`). */
+/** The colour of a question's icon (web `accent` of `ProviderModal`). */
 sealed class ModalAccent {
     data object butter : ModalAccent()
     data object aqua : ModalAccent()
@@ -160,85 +166,74 @@ class ModalAction(
 private val stepEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
- * A multi-step sheet's steps (web `ProviderModalSteps`): a 27 dot per step — "01" on white
- * (or the step's icon), PAW Blue with a check once done — the current one blue inside a 34
- * white capsule with its name; 10 pt connectors between them, blue once done. Pass it to
- * `ProviderModal(steps =)`, which shows it on its own row under the title; `steps()` draws it.
- * `icons`: icons in place of the numbers (web `icons`).
+ * A drawer's steps (web `ProviderModalSteps`): one bar each, blue up to the current one, with its
+ * name under it. Past three there is no room for every name: the current one is said with its number.
  */
-class ModalSteps(val steps: List<String>, val icons: List<String>? = null, val current: Int) {
-    /** Steps given as (title, icon) pairs. */
-    constructor(steps: List<Pair<String, String>>, current: Int) : this(steps.map { it.first }, steps.map { it.second }, current)
-
-    @Composable
-    operator fun invoke(modifier: Modifier = Modifier) {
-        ModalStepsRow(this, modifier)
-    }
-}
+class ModalSteps(val steps: List<String>, val current: Int)
 
 @Composable
-private fun ModalStepsRow(model: ModalSteps, modifier: Modifier) {
+private fun ModalStepBars(model: ModalSteps) {
     val steps = model.steps
     val current = model.current
     val label = LF("Step %d of %d", current + 1, steps.size) + (if (current in steps.indices) ". " + steps[current] else "")
-    Row(
-        modifier.clearAndSetSemantics { contentDescription = label },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        steps.indices.forEach { index ->
-            if (index > 0) {
-                val rule by animateColorAsState(
-                    if (index <= current) Theme.blue else Theme.inkStrong.copy(alpha = 0.18f),
-                    tween(420, easing = stepEasing),
-                    label = "step rule",
-                )
-                Box(Modifier.size(10.4.dp, 2.dp).background(rule, CapsuleShape))
+    @Composable
+    fun Name(text: String, on: Boolean) {
+        Text(text, style = Theme.text(12, if (on) FontWeight.Bold else FontWeight.SemiBold), color = if (on) Theme.inkStrong else Theme.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = label }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            steps.forEachIndexed { index, name ->
+                val bar by animateColorAsState(if (index <= current) Theme.blue else Theme.borderSoft, tween(420, easing = stepEasing), label = "step bar")
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.fillMaxWidth().height(4.dp).background(bar, CapsuleShape))
+                    if (steps.size <= 3) Name(name, on = index == current)
+                }
             }
-            ModalStep(model, index)
         }
+        if (steps.size > 3 && current in steps.indices) Name("${current + 1}/${steps.size} · ${steps[current]}", on = true)
     }
 }
 
-@Composable
-private fun ModalStep(model: ModalSteps, index: Int) {
-    val current = model.current
-    val isCurrent = index == current
-    val lit = index <= current
-    val fill by animateColorAsState(if (lit) Theme.blue else Theme.surface, tween(420, easing = stepEasing), label = "step dot")
-    Row(
-        Modifier
-            .animateContentSize(tween(420, easing = stepEasing))
-            .height(33.6.dp)
-            .background(if (isCurrent) Theme.surface else Color.Transparent, CapsuleShape)
-            .then(if (isCurrent) Modifier.border(Theme.borderWidth, Theme.inkStrong.copy(alpha = 0.1f), CapsuleShape) else Modifier)
-            .padding(start = 3.2.dp, end = if (isCurrent) 13.6.dp else 3.2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(27.2.dp)
-                .background(fill, CircleShape)
-                .then(if (!lit) Modifier.border(Theme.borderWidth, Theme.inkStrong.copy(alpha = 0.14f), CircleShape) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            val icon = model.icons?.getOrNull(index)
-            when {
-                index < current -> Glyph("check", 16.dp, tint = Theme.onBlue)
-                icon != null -> Glyph(icon, 14.4.dp, tint = if (lit) Theme.onBlue else Theme.inkSoft)
-                else -> Text(
-                    String.format(Locale.US, "%02d", index + 1),
-                    style = brandText(10.9, FontWeight.ExtraBold),
-                    color = if (lit) Theme.onBlue else Theme.inkSoft,
-                )
-            }
-        }
-        if (isCurrent) {
-            Text(model.steps[index], style = brandText(12.5, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+/**
+ * What a step still needs or already has, said at the bottom of its drawer (the client and pet
+ * picker's). `hint`: nothing chosen yet, said instead of the button; null once the step can go on.
+ */
+data class ModalChoice(
+    val hint: String? = null,
+    val title: String = "",
+    val detail: String? = null,
+    val pets: List<PickedPet> = emptyList(),
+)
+
+/** What a drawer's content tells the drawer it is in (iOS: preferences). */
+@Stable
+class ModalStage(val scroll: ScrollState) {
+    var choice by mutableStateOf<ModalChoice?>(null)
+    /** Stays under the header while the content scrolls (the picker's search). */
+    var pinned by mutableStateOf<(@Composable () -> Unit)?>(null)
 }
+
+val LocalModalStage = compositionLocalOf<ModalStage?> { null }
+
+/** The space at the sides of a drawer's content: a list in it takes it back, so its rows reach the edges. */
+val ModalSide = 20.dp
+
+/** Reaches the drawer's edges from inside its content. */
+fun Modifier.bleedsToModalEdges(): Modifier = layout { measurable, constraints ->
+    val side = ModalSide.roundToPx()
+    val width = constraints.maxWidth + side * 2
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-side, 0) }
+}
+
+/** Takes what a form's own scroll to a field has left over: only a finger pulls a drawer down. */
+private class KeepsFormScroll(private val form: FormState) : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        if (form.isScrolling) available else Offset.Zero
+}
+
+/** What a drawer's header already says (its title, its step): a block of the same name shows no head. */
+val LocalDrawerHeadings = compositionLocalOf<Set<String>> { emptySet() }
 
 /**
  * A `ProviderModal` shown as a pushed page (a booking, a record or the checkout opened from
@@ -248,23 +243,23 @@ private fun ModalStep(model: ModalSteps, index: Int) {
 val LocalModalAsPage = compositionLocalOf { false }
 
 /**
- * The sheet shell every form uses.
+ * The drawer every form uses.
  *
- * - `steps`: a multi-step sheet's steps, on their own row under the title, as on the web; a
- *   step change slides the body (in from 20 pt on the side it comes from, out 12 pt the other way).
- * - `onBack`: past the first step the footer's Cancel becomes "‹ Back" and calls this.
- * - `secondaryActions`: more footer buttons, between the primary action and Cancel.
- * - `primaryIcon`: the primary action's icon (a check, a save disk), when the web's has one.
+ * - `systemImage`, `accent`: drawn by a question, where nothing else says what it is about.
+ * - `steps`: a multi-step drawer's steps, under the title; a step change slides the body (in from
+ *   20 on the side it comes from, out 12 the other way).
+ * - `onBack`: past the first step, an arrow before the title.
+ * - `secondaryActions`: more footer buttons, under the primary action.
+ * - `primaryHint`: what is still missing, said where the primary action will be. Null once it can go on.
  * - `footerSummary`: a line over the footer's buttons (a total, the vaccines' state).
- * - `primaryNote`: one line under the primary action saying what it does ("Your signature goes
- *   on the new version…"); the buttons stack for it, so a long action reads in full.
- * - `showsCancel`: false where the web's footer has no Cancel (a sheet whose work is done).
- * - `pebbleImageURL`: a photo in the pebble instead of the icon (a pet's sheet).
+ * - `primaryNote`: one line under the primary action saying what it does.
+ * - `showsCancel`: false for a drawer whose work is done ("Done").
+ * - `pebbleImageURL`: a photo before the title (a pet's drawer).
  * - `showsBody`: false for a question with nothing between its header and its answer; no
- *   `content` means the same (Swift `EmptyView`). Such a sheet fits its header and footer.
+ *   `content` means the same (Swift `EmptyView`). Such a drawer fits its header and footer.
  *
  * The root takes `modifier` first, so a caller's `Modifier.sheetPresentation(…)` (iOS
- * `.presentationDetents`) wins over the default whole height of a sheet with a body.
+ * `.presentationDetents`) wins over the default whole height of a drawer with a body.
  */
 @Composable
 fun ProviderModal(
@@ -283,6 +278,7 @@ fun ProviderModal(
     secondaryActions: List<ModalAction> = emptyList(),
     primaryIcon: String? = null,
     primaryDisabled: Boolean = false,
+    primaryHint: String? = null,
     footerSummary: (@Composable () -> Unit)? = null,
     primaryNote: String? = null,
     showsCancel: Boolean = true,
@@ -296,6 +292,7 @@ fun ProviderModal(
     val dismiss = LocalDismiss.current
     var confirmDiscard by remember { mutableStateOf(false) }
     val fallbackForm = remember { FormState() }
+    val shown = form ?: fallbackForm
     // A money box with text that can't be read: nothing is saved until it can.
     val amounts = remember { UnreadableAmounts() }
     val sheet = LocalAppSheet.current
@@ -307,6 +304,7 @@ fun ProviderModal(
 
     // Each step starts at its top.
     val scroll = rememberScrollState()
+    val stage = remember { ModalStage(scroll) }
     val step = steps?.current
     val seenStep = remember { arrayOf(step) }
     LaunchedEffect(step) {
@@ -342,26 +340,39 @@ fun ProviderModal(
             .fillMaxWidth()
             .background(Theme.surface),
     ) {
-        // The header draws the iOS handle (41.6×4.8, ink 22%) in place of the sheet's generic one.
+        // "Keep it", "Not now": an answer to the question, said under the "yes" and not as a Cancel.
+        val answersNo = showsCancel && (!hasBody || cancelTitle !in listOf(L("Cancel"), L("Close"), L("Back"), L("Done")))
+        val onCancel = { if (isDirty) confirmDiscard = true else dismiss() }
+        // The header draws the handle in place of the sheet's generic one.
         PresentationDragIndicator(false)
-        ModalHeader(title, subtitle, systemImage, accent, steps, pebbleImageURL, asPage, drawsHandle = true)
+        ModalHeader(
+            title = title, subtitle = subtitle, systemImage = systemImage, accent = accent, steps = steps, photoURL = pebbleImageURL,
+            hasBody = hasBody, asPage = asPage, scrolled = scroll.value > 12, isWorking = isWorking,
+            // The arrow goes back; this leaves the drawer.
+            cancelTitle = if (showsCancel && !answersNo) (if (cancelTitle == L("Back")) L("Cancel") else cancelTitle) else null,
+            onBack = onBack, onCancel = onCancel,
+        )
         if (body != null) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .background(Theme.surface)
-                    .scrollDismissesKeyboard()
-                    .verticalScroll(scroll),
+            CompositionLocalProvider(
+                LocalModalStage provides stage,
+                LocalDrawerHeadings provides setOfNotNull(title, steps?.let { it.steps.getOrNull(it.current) }),
             ) {
-                FormScroll(form ?: fallbackForm) {
-                    StepSlide(steps?.current ?: 0) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                stage.pinned?.let { pinned -> Box(Modifier.fillMaxWidth().padding(horizontal = ModalSide)) { pinned() } }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .background(Theme.surface)
+                        .scrollDismissesKeyboard()
+                        .nestedScroll(remember(shown) { KeepsFormScroll(shown) })
+                        .verticalScroll(scroll),
+                ) {
+                    FormScroll(shown) {
+                        StepSlide(steps?.current ?: 0) {
                             Column(
                                 Modifier
-
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 16.dp),
+                                    .padding(start = ModalSide, end = ModalSide, top = if (stage.pinned == null) 8.dp else 0.dp, bottom = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
                                 val column = this
@@ -376,6 +387,8 @@ fun ProviderModal(
             hasBody = hasBody,
             inCard = inCard,
             footerSummary = footerSummary,
+            choice = stage.choice,
+            hint = stage.choice?.hint ?: primaryHint,
             primaryNote = primaryNote,
             primaryTitle = primaryTitle,
             onPrimary = onPrimary?.let { save -> { if (!amounts.stop()) save() } },
@@ -385,10 +398,8 @@ fun ProviderModal(
             isWorking = isWorking,
             secondaryActions = secondaryActions,
             onSecondary = { extra -> if (extra.variant == ButtonVariant.destructive || !amounts.stop()) extra.action() },
-            onBack = onBack,
-            showsCancel = showsCancel,
-            cancelTitle = cancelTitle,
-            onCancel = { if (isDirty) confirmDiscard = true else dismiss() },
+            noTitle = if (answersNo) cancelTitle else null,
+            onNo = onCancel,
         )
     }
 
@@ -399,9 +410,9 @@ fun ProviderModal(
 }
 
 /**
- * The web's header: the accent at 26% over the surface, a grab handle, a tilted pebble
- * (accent 72%) with the icon, the title in Fredoka 20, the steps on their own row, a 1.5 pt
- * rule of the accent under it.
+ * The top of a drawer: the handle, the title (Fredoka 22) with Cancel at its end and the way back
+ * before it, a line under it when there is one, the steps. A question's: its icon, what it asks
+ * and what happens.
  */
 @Composable
 private fun ModalHeader(
@@ -410,76 +421,149 @@ private fun ModalHeader(
     systemImage: String,
     accent: ModalAccent,
     steps: ModalSteps?,
-    pebbleImageURL: String?,
+    photoURL: String?,
+    hasBody: Boolean,
     asPage: Boolean,
-    drawsHandle: Boolean,
-    /** In a card in the middle of the screen: no handle row at all. */
-    inDialog: Boolean = false,
+    scrolled: Boolean,
+    isWorking: Boolean,
+    cancelTitle: String?,
+    onBack: (() -> Unit)?,
+    onCancel: () -> Unit,
 ) {
-    val tone = accent.color
-    val rule = Theme.cardRule(tone)
+    // The content is under the header: a line parts them.
+    val rule by animateColorAsState(if (scrolled) Theme.borderSoft else Color.Transparent, tween(150), label = "header rule")
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Theme.cardBand(tone))
+            .background(Theme.surface)
             .drawWithContent {
                 drawContent()
-                val line = 1.5.dp.toPx()
+                val line = 1.dp.toPx()
                 drawRect(rule, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
             }
-            // On a page the tint runs under the status bar; the words stay below it.
             .then(if (asPage) Modifier.windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top)) else Modifier),
     ) {
-        // A sheet opened as a page can't be pulled away: no handle.
-        if (!asPage && !inDialog) {
-            Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(4.8.dp), contentAlignment = Alignment.Center) {
-                if (drawsHandle) Box(Modifier.size(41.6.dp, 4.8.dp).background(Theme.inkStrong.copy(alpha = 0.22f), CapsuleShape))
+        // A drawer opened as a page can't be pulled away: no handle.
+        if (!asPage) DrawerHandle()
+        Column(
+            Modifier.fillMaxWidth().padding(start = ModalSide, end = ModalSide, top = 8.dp, bottom = if (hasBody) 12.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (!hasBody) {
+                QuestionTitle(title, subtitle, systemImage, accent)
+            } else {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (onBack != null) {
+                            Box(
+                                Modifier.size(40.dp).background(Theme.surfaceMuted, CircleShape).plainButton(enabled = !isWorking, label = L("Back"), onClick = onBack),
+                                contentAlignment = Alignment.Center,
+                            ) { Glyph("arrow-left", 20.dp, tint = Theme.blue) }
+                        }
+                        APIConfig.assetURL(photoURL)?.let { url ->
+                            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(CircleShape).background(Theme.petFace))
+                        }
+                        DrawerTitle(title, Modifier.weight(1f))
+                        if (cancelTitle != null) DrawerCancel(cancelTitle, enabled = !isWorking, onClick = onCancel)
+                    }
+                    if (subtitle != null) Text(subtitle, style = Theme.text(14), color = Theme.inkSoft)
+                }
+                if (steps != null) ModalStepBars(steps)
             }
         }
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(13.6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.4.dp).rotate(-4f), contentAlignment = Alignment.Center) {
-                    Box(Modifier.matchParentSize().background(if (accent == ModalAccent.coral) Theme.coral else Theme.wash(tone, 72.0), CircleShape))
-                    Glyph(
-                        systemImage,
-                        20.8.dp,
-                        tint = accent.ink,
-                        modifier = Modifier.rotate(4f),
-                    )
-                    val url = APIConfig.assetURL(pebbleImageURL)
-                    if (url != null) {
-                        AsyncImage(
-                            model = url,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize().clip(CircleShape).rotate(4f),
-                        )
-                    }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.8.dp)) {
-                    Text(title, style = Theme.heading(20).tracking(-0.2), color = Theme.inkStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (subtitle != null) {
-                        Text(subtitle, style = Theme.text(13.1), color = Theme.inkStrong.copy(alpha = 0.72f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    }
+    }
+}
+
+@Composable
+private fun DrawerHandle() {
+    Box(Modifier.fillMaxWidth().padding(top = 9.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp, 5.dp).background(Theme.borderStrong, CapsuleShape))
+    }
+}
+
+@Composable
+private fun DrawerTitle(title: String, modifier: Modifier = Modifier) {
+    Text(title, modifier.semantics { heading() }, style = Theme.heading(22).tracking(-0.2), color = Theme.inkStrong)
+}
+
+@Composable
+private fun DrawerCancel(title: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 44.dp).plainButton(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(title, style = Theme.text(15, FontWeight.Bold), color = Theme.blue, maxLines = 1)
+    }
+}
+
+/**
+ * The top of a drawer that isn't a `ProviderModal` (a calendar, a page shown as a drawer): the same
+ * title and quiet way out.
+ */
+@Composable
+fun DrawerHead(title: String, closeTitle: String = L("Cancel"), showsHandle: Boolean = true, onClose: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Theme.surface)) {
+        if (showsHandle) {
+            PresentationDragIndicator(false)
+            DrawerHandle()
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = ModalSide, vertical = 8.dp).heightIn(min = 44.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DrawerTitle(title, Modifier.weight(1f))
+            DrawerCancel(closeTitle, onClick = onClose)
+        }
+    }
+}
+
+/** A question's top: its icon, what it asks and what happens. */
+@Composable
+private fun QuestionTitle(title: String, message: String?, systemImage: String, accent: ModalAccent) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            Modifier.size(44.dp).background(if (accent == ModalAccent.coral) Theme.coral else Theme.wash(accent.color, 55.0), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Glyph(systemImage, 22.dp, tint = accent.ink) }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            DrawerTitle(title)
+            if (message != null) Text(message, style = Theme.text(15), color = Theme.inkSoft)
+        }
+    }
+}
+
+/** Who was chosen, over the drawer's button: their faces, their names and whose they are. */
+@Composable
+private fun ModalChoiceRow(choice: ModalChoice) {
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (choice.pets.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-9).dp)) {
+                choice.pets.take(3).forEach { pet ->
+                    PetAvatar(name = pet.name, species = pet.petSpecies, photoURL = pet.photoUrl, size = 40.dp, modifier = Modifier.border(2.dp, Theme.surface, CircleShape))
                 }
             }
-            steps?.invoke()
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(choice.title, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            choice.detail?.let { Text(it, style = Theme.text(13), color = Theme.inkSoft) }
         }
     }
 }
 
 /**
- * The footer (owner, 2026-11-04): two buttons share one row, half each — Cancel or Back on
- * the left, the action on the right; three or more stack, the action on top, then the other
- * actions, then Cancel (or "‹ Back" past the first step), over a 1.5 pt rule. The bar runs to
- * the sheet's bottom edge with 24 under the buttons (plus the navigation bar), as the family
- * app's sheets do; a sheet without a body keeps 16 under them.
+ * What was chosen, the main action on the whole width, then the other actions, over a line. The bar
+ * runs to the drawer's bottom edge with 24 under the buttons (plus the navigation bar). Nothing to
+ * show, no footer; and while someone types, a bare hint gives its room to the list.
  */
 @Composable
 private fun ModalFooter(
     hasBody: Boolean,
     inCard: Boolean,
     footerSummary: (@Composable () -> Unit)?,
+    choice: ModalChoice?,
+    hint: String?,
     primaryNote: String?,
     primaryTitle: String?,
     onPrimary: (() -> Unit)?,
@@ -489,107 +573,63 @@ private fun ModalFooter(
     isWorking: Boolean,
     secondaryActions: List<ModalAction>,
     onSecondary: (ModalAction) -> Unit,
-    onBack: (() -> Unit)?,
-    showsCancel: Boolean,
-    cancelTitle: String,
-    onCancel: () -> Unit,
+    noTitle: String?,
+    onNo: () -> Unit,
 ) {
+    val density = LocalDensity.current
+    val typing = WindowInsets.ime.getBottom(density) > 0
     val hasPrimary = primaryTitle != null && onPrimary != null
-    val leadingCount = if (onBack != null || showsCancel) 1 else 0
-    val buttonCount = (if (hasPrimary) 1 else 0) + secondaryActions.size + leadingCount
-    val border = Theme.borderSoft
+    val others = secondaryActions.isNotEmpty() || footerSummary != null || noTitle != null
     val fitted = fitsWithoutBodyInset(fits = !hasBody && !inCard)
-
-    @Composable
-    fun Primary(modifier: Modifier) {
-        if (primaryTitle != null && onPrimary != null) {
-            PMButton(
-                primaryTitle,
-                systemImage = primaryIcon,
-                variant = primaryVariant,
-                size = ButtonSize.modal,
-                fullWidth = true,
-                isWorking = isWorking,
-                enabled = !primaryDisabled,
-                modifier = modifier,
-                action = onPrimary,
-            )
-        }
+    val shows = if (choice?.hint != null && typing) others else hasPrimary || others || choice != null
+    if (!shows) {
+        if (hasBody && !inCard && !typing) Box(Modifier.fillMaxWidth().background(Theme.surface).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)))
+        return
     }
+    val border = Theme.borderSoft
 
-    @Composable
-    fun Extra(extra: ModalAction, modifier: Modifier) {
-        PMButton(
-            extra.title,
-            systemImage = extra.icon,
-            variant = extra.variant,
-            size = ButtonSize.modal,
-            fullWidth = true,
-            isWorking = extra.isWorking,
-            tint = extra.tint,
-            enabled = !(extra.disabled || isWorking),
-            modifier = modifier,
-            action = { onSecondary(extra) },
-        )
-    }
-
-    // Back on a later step, else Cancel (which asks before dropping changes).
-    @Composable
-    fun Leading(modifier: Modifier) {
-        if (onBack != null) {
-            PMButton(L("Back"), systemImage = "chevron-left", variant = ButtonVariant.outline, size = ButtonSize.modal, fullWidth = true, enabled = !isWorking, modifier = modifier, action = onBack)
-        } else if (showsCancel) {
-            PMButton(cancelTitle, variant = ButtonVariant.outline, size = ButtonSize.modal, fullWidth = true, enabled = !isWorking, modifier = modifier, action = onCancel)
-        }
-    }
-
-    Box(
+    Column(
         Modifier
             .fillMaxWidth()
             .background(Theme.surface)
             .drawWithContent {
                 drawContent()
-                drawRect(border, size = Size(size.width, 1.5.dp.toPx()))
+                if (hasBody) drawRect(border, size = Size(size.width, 1.dp.toPx()))
             }
             .then(
                 when {
                     inCard -> Modifier.padding(bottom = if (hasBody) 24.dp else 16.dp)
-                    hasBody -> Modifier.padding(bottom = 24.dp).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                    else -> Modifier.padding(bottom = 16.dp + fitted)
+                    hasBody -> Modifier.padding(bottom = if (noTitle != null) 12.dp else 20.dp).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                    else -> Modifier.padding(bottom = 8.dp + fitted)
                 }
-            ),
-        contentAlignment = Alignment.TopCenter,
+            )
+            .padding(start = ModalSide, end = ModalSide, top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            footerSummary?.invoke()
-            // A long action ("Finish and send to the desk") is read whole: the two stack.
-            if (buttonCount == 2 && primaryNote == null && (primaryTitle?.length ?: 0) <= 22) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Cancel or Back on the left; with neither, the one other action takes its place.
-                    if (leadingCount == 1) {
-                        Leading(Modifier.weight(1f))
-                    } else {
-                        secondaryActions.firstOrNull()?.let { Extra(it, Modifier.weight(1f)) }
-                    }
-                    if (hasPrimary) Primary(Modifier.weight(1f))
+        footerSummary?.invoke()
+        if (choice != null && choice.hint == null) ModalChoiceRow(choice)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hint != null) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                    Text(hint, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkSoft, textAlign = TextAlign.Center)
                 }
-            } else if (buttonCount > 0) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Primary(Modifier.fillMaxWidth())
-                        if (primaryNote != null && hasPrimary) {
-                            Text(
-                                primaryNote, style = Theme.text(13), color = Theme.inkSoft, textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                    secondaryActions.forEach { extra -> Extra(extra, Modifier.fillMaxWidth()) }
-                    Leading(Modifier.fillMaxWidth())
+            } else if (primaryTitle != null && onPrimary != null) {
+                PMButton(
+                    primaryTitle, systemImage = primaryIcon, variant = primaryVariant, size = ButtonSize.sheet, fullWidth = true,
+                    isWorking = isWorking, enabled = !primaryDisabled, action = onPrimary,
+                )
+                if (primaryNote != null) {
+                    Text(primaryNote, Modifier.fillMaxWidth(), style = Theme.text(13), color = Theme.inkSoft, textAlign = TextAlign.Center)
                 }
+            }
+            secondaryActions.forEach { extra ->
+                PMButton(
+                    extra.title, systemImage = extra.icon, variant = extra.variant, size = ButtonSize.sheet, fullWidth = true,
+                    isWorking = extra.isWorking, tint = extra.tint, enabled = !(extra.disabled || isWorking), action = { onSecondary(extra) },
+                )
+            }
+            if (noTitle != null) {
+                PMButton(noTitle, variant = ButtonVariant.ghost, size = ButtonSize.modal, fullWidth = true, tint = Theme.blue, enabled = !isWorking, action = onNo)
             }
         }
     }
@@ -622,12 +662,12 @@ fun ModalSection(
 }
 
 /**
- * Every plain yes/no (web `ProviderConfirmSheet`): a compact sheet with the pink header and
- * the triangle, the question's words under the title, Cancel (or the sheet's own words:
- * "Keep it", "Not now") beside the red action. Optionally a reason (money actions while the
+ * Every plain yes/no (web `ProviderConfirmSheet`): a compact drawer with the triangle, the
+ * question and what happens, the red action, and Cancel (or the drawer's own words: "Keep it",
+ * "Not now") quiet under it. Optionally a reason (money actions while the
  * owner is away; `reasonRequired` refuses an empty one) or a word to type before the action
- * unlocks (`confirmWord`, web "Enter DELETE to continue"). `accent`/`icon`: the header's
- * colour and icon, the web's pink and triangle unless the sheet says otherwise.
+ * unlocks (`confirmWord`, web "Enter DELETE to continue"). `accent`/`icon`: the pink triangle
+ * unless the drawer says otherwise.
  */
 @Composable
 fun ConfirmSheet(
@@ -644,7 +684,7 @@ fun ConfirmSheet(
     confirmIcon: String? = null,
     confirmWord: String? = null,
     confirmHint: String? = null,
-    /** One line under the action saying what it does (the footer stacks for it). */
+    /** One line under the action saying what it does. */
     confirmNote: String? = null,
     /** Told what is typed for `confirmWord`, for a server that checks the words itself. */
     onTypedChange: ((String) -> Unit)? = null,
@@ -756,8 +796,8 @@ private fun fitsWithoutBodyInset(fits: Boolean): Dp {
 /**
  * "¿Descartar los cambios?" (web `ProviderConfirmModal` for discarding): a card in the middle of the
  * screen over everything, which goes dim and soft behind it (the owner, 15 Dec 2026: centred, so it
- * has all the attention, on Android, iOS and the web). The pink header with the eraser, "Keep
- * editing" beside the red "Discard". Keep editing, a tap outside or back closes the card; Discard
+ * has all the attention, on Android, iOS and the web): the eraser, the red "Discard" and "Keep
+ * editing" quiet under it. Keep editing, a tap outside or back closes the card; Discard
  * closes the card and the sheet under it.
  */
 @Composable
@@ -779,22 +819,14 @@ fun DiscardChangesDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
                 .fillMaxWidth()
                 .clip(shape)
                 .background(Theme.surface)
-                .border(Theme.borderWidth, Theme.mix(ModalAccent.pink.color, 55.0, Theme.borderSoft), shape),
+                .border(Theme.borderWidth, Theme.borderSoft, shape)
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            ModalHeader(
-                title = L("Discard the changes?"),
-                subtitle = L("What you wrote here won't be saved."),
-                systemImage = "eraser",
-                accent = ModalAccent.pink,
-                steps = null,
-                pebbleImageURL = null,
-                asPage = false,
-                drawsHandle = false,
-                inDialog = true,
-            )
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PMButton(L("Keep editing"), variant = ButtonVariant.outline, size = ButtonSize.modal, fullWidth = true, modifier = Modifier.weight(1f), action = onKeep)
-                PMButton(L("Discard"), variant = ButtonVariant.destructive, size = ButtonSize.modal, fullWidth = true, modifier = Modifier.weight(1f), action = onDiscard)
+            QuestionTitle(L("Discard the changes?"), L("What you wrote here won't be saved."), "eraser", ModalAccent.pink)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PMButton(L("Discard"), variant = ButtonVariant.destructive, size = ButtonSize.sheet, fullWidth = true, action = onDiscard)
+                PMButton(L("Keep editing"), variant = ButtonVariant.ghost, size = ButtonSize.modal, fullWidth = true, tint = Theme.blue, action = onKeep)
             }
         }
     }

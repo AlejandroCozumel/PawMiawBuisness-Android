@@ -629,7 +629,7 @@ private fun StaysHomeConfirmSheet(stay: StaysStay, home: StaysHomeDetail) {
         primaryTitle = if (waive.value) L("Confirm without the deposit") else L("Confirm"),
         isWorking = working,
         primaryIcon = "calendar-check",
-        primaryDisabled = owedShown && !waive.value,
+        primaryHint = if (owedShown && !waive.value) L("The deposit is still missing") else null,
         onPrimary = { confirm() },
         modifier = Modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
@@ -1370,7 +1370,6 @@ fun StaysHomeBookingSheet(presetDay: String, modifier: Modifier = Modifier, onBo
 
     ProviderModal(
         title = L("New home stay"),
-        subtitle = L("Pet sitting at the client’s home: overnight or drop-in visits."),
         systemImage = "house",
         accent = ModalAccent.aqua,
         isDirty = client.value != null || step != StaysHomeBookingStep.who,
@@ -1381,7 +1380,7 @@ fun StaysHomeBookingSheet(presetDay: String, modifier: Modifier = Modifier, onBo
             L("Continue")
         },
         isWorking = working,
-        steps = ModalSteps(steps = listOf(L("Who") to "user-round", L("The plan") to "calendar-days", L("Confirm") to "check"), current = step.ordinal),
+        steps = ModalSteps(listOf(L("Who"), L("The plan"), L("Confirm")), current = step.ordinal),
         onBack = if (step != StaysHomeBookingStep.who) ({ step = StaysHomeBookingStep.entries.getOrElse(step.ordinal - 1) { StaysHomeBookingStep.who } }) else null,
         primaryIcon = if (step == StaysHomeBookingStep.confirm) (if (sendQuote.value && !conflict) "send" else "check") else null,
         onPrimary = { next() },

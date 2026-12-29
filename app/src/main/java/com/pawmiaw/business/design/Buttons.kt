@@ -221,12 +221,12 @@ fun FittedText(
 enum class ButtonVariant { primary, outline, destructive, ghost, link }
 
 /**
- * regular 48 (h-12), modal 44 (a sheet's footer, h-11), compact 40 (a toolbar's or a row's,
+ * sheet 52 (a drawer's main action, 16 text), regular 48 (h-12), modal 44 (inside a drawer, h-11), compact 40 (a toolbar's or a row's,
  * h-10), header 36 (a module header's actions, an empty state's on a phone), slim 32 (a
  * board's links, h-8), small 28 (web `size="sm"`, h-7: 12.8 text, 14 icon — a settings
  * card's save bar).
  */
-enum class ButtonSize { regular, compact, header, modal, slim, small }
+enum class ButtonSize { sheet, regular, compact, header, modal, slim, small }
 
 /**
  * iOS `PMButtonStyle` / `.buttonStyle(.pm(variant, size:, fullWidth:))`: the button's frame,
@@ -255,6 +255,7 @@ fun PMButtonStyle(
     val pressOffset by animateDpAsState(if (pressed) 1.dp else 0.dp, tween(120, easing = EaseOut), label = "press-offset")
 
     val height = when (size) {
+        ButtonSize.sheet -> 52.dp
         ButtonSize.regular -> 48.dp
         ButtonSize.modal -> 44.dp
         ButtonSize.compact -> 40.dp
@@ -291,9 +292,9 @@ fun PMButtonStyle(
         ButtonVariant.destructive -> if (inHeader) Theme.heroOutline else Theme.destructive
         else -> null
     }
-    val shape = RoundedCornerShape(Theme.buttonRadius)
+    val shape = RoundedCornerShape(if (size == ButtonSize.sheet) 26.dp else Theme.buttonRadius)
     // text-sm font-medium, as on the web (sm: 0.8rem); a link is bold.
-    val font = Theme.text(if (size == ButtonSize.small) 12.8 else 14, if (variant == ButtonVariant.link) FontWeight.Bold else FontWeight.SemiBold)
+    val font = Theme.text(if (size == ButtonSize.small) 12.8 else if (size == ButtonSize.sheet) 16 else 14, if (variant == ButtonVariant.link || size == ButtonSize.sheet) FontWeight.Bold else FontWeight.SemiBold)
     Box(
         modifier
             .offset(y = pressOffset)

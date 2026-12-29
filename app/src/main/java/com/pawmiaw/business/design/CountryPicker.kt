@@ -83,47 +83,21 @@ fun CountryPicker(selection: String, onPick: (String) -> Unit) {
         countries.filter { (code, name) -> needle.isEmpty() || CountryPicker.fold(name).contains(needle) || code.lowercase() == needle }
     }
     // Not searching, the ones PawMiaw knows come first.
-    val sections = if (needle.isEmpty()) shown.partition { it.first in CountryPicker.known }.toList() else listOf(shown)
+    val rows = if (needle.isEmpty()) shown.partition { it.first in CountryPicker.known }.toList().flatten() else shown
     Column(Modifier.fillMaxWidth().sheetPresentation(setOf(PresentationDetent.large)).background(Theme.surface)) {
-        // ProviderModal-matched tinted header.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(Theme.wash(ModalAccent.aqua.color, 26.0))
-                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconBadge(icon = "globe", accent = ModalAccent.aqua.color, size = 40.dp, iconSize = 18.dp, ink = IconBadge.Ink.strong)
-            Text(
-                L("Country"),
-                style = Theme.heading(20),
-                color = Theme.inkStrong,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-        }
-        StitchedDivider()
+        DrawerHead(L("Country")) { dismiss() }
         SearchField(
             prompt = L("Search"),
             text = query,
-            shape = SearchField.Shape.field,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+            height = 52.dp,
+            shape = SearchField.Shape.drawer,
+            modifier = Modifier.padding(horizontal = ModalSide, vertical = 8.dp),
         )
-        LazyColumn(
-            Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-        ) {
-            sections.forEachIndexed { section, countries ->
-            if (section > 0) item { Spacer(Modifier.height(16.dp)) }
-            itemsIndexed(countries, key = { _, country -> country.first }) { index, (code, name) ->
-                val radius = Theme.boxRadius
-                val shape = RoundedCornerShape(
-                    topStart = if (index == 0) radius else 0.dp,
-                    topEnd = if (index == 0) radius else 0.dp,
-                    bottomStart = if (index == countries.lastIndex) radius else 0.dp,
-                    bottomEnd = if (index == countries.lastIndex) radius else 0.dp,
-                )
-                Column(Modifier.fillMaxWidth().background(Theme.surfaceMuted, shape)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(start = ModalSide, end = ModalSide, bottom = 16.dp)) {
+            if (rows.isEmpty()) item { EmptyState(systemImage = "globe", title = L("No country found."), accent = Theme.aqua) }
+            itemsIndexed(rows, key = { _, country -> country.first }) { index, (code, name) ->
+                Column(Modifier.fillMaxWidth()) {
+                    if (index > 0) RowDivider()
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -132,31 +106,20 @@ fun CountryPicker(selection: String, onPick: (String) -> Unit) {
                             .plainButton {
                                 onPick(code)
                                 dismiss()
-                            }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            },
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(PhoneText.flag(code), style = Theme.text(16))
-                        Text(name, style = Theme.text(16), color = Theme.inkStrong, modifier = Modifier.weight(1f))
+                        Text(name, style = Theme.text(16, if (code == selection) FontWeight.Bold else FontWeight.Normal), color = Theme.inkStrong, modifier = Modifier.weight(1f))
                         if (code == selection) Glyph("check", 17.dp, tint = Theme.blue)
-                    }
-                    if (index != countries.lastIndex) {
-                        Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(Theme.borderSoft))
                     }
                 }
             }
-            }
-        }
-        StitchedDivider()
-        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp).navigationBarsPadding()) {
-            PMButton(L("Cancel"), variant = ButtonVariant.outline, size = ButtonSize.modal, fullWidth = true) { dismiss() }
         }
     }
 }
 
-/** The search bar's grey (iOS `tertiarySystemFill`). */
-private val SearchFill = SchemeColor(Color(118, 118, 128).copy(alpha = 0.12f), Color(118, 118, 128).copy(alpha = 0.24f))
 
 /** The country as a form field: its flag and name (or "Choose"), the tile's arrow, opening `CountryPicker`. */
 @Composable

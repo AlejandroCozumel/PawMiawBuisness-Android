@@ -425,7 +425,7 @@ fun HospCatalogSearch(
     Debounced(text.value) { load(reset = true) }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SearchField(prompt = prompt, text = text, shape = SearchField.Shape.field)
+        SearchField(prompt = prompt, text = text, height = 52.dp, shape = SearchField.Shape.drawer)
         if (query != null) {
             if (asked != query || (loading && found.isEmpty())) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {

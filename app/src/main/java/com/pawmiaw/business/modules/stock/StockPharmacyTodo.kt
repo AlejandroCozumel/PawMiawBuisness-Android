@@ -854,7 +854,7 @@ fun StockLogRefillSheet(
                 }
             }
         } else {
-            SearchField(prompt = L("Folio, medicine, pet or client"), text = query, shape = SearchField.Shape.field)
+            SearchField(prompt = L("Folio, medicine, pet or client"), text = query, height = 52.dp, shape = SearchField.Shape.drawer)
             val list = found
             if (list != null) {
                 val signed = list.filter { it.isSigned }

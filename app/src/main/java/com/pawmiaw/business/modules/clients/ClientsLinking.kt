@@ -601,13 +601,13 @@ fun ClientsMergeClientSheet(
             // The one client search (web `ClientList` in merge-client-sheet): never this client, nobody
             // new, and one linked to a different PawMiaw family shown but not choosable.
             ClientPetPicker(
-                client = pickedState, petIds = remember { mutableStateOf(emptyList()) }, pets = ClientPetPicker.Pets.none, label = L("Search clients"),
+                client = pickedState, petIds = remember { mutableStateOf(emptyList()) }, pets = ClientPetPicker.Pets.none,
                 rowState = { entry ->
                     if (entry.id == client.id) ClientRowState.hidden
                     else if (linkedElsewhere(entry)) ClientRowState(disabled = true, note = L("Linked to a different PawMiaw family"))
                     else null
                 },
-                canAdd = false, emptyText = L("No other clients yet."), staysOpen = true,
+                canAdd = false, emptyText = L("No other clients yet."),
             )
         }
     }
@@ -824,7 +824,7 @@ fun ClientsMergePetSheet(
                         systemImage = "search",
                     ) {
                         val searchLabel = L("Search pets")
-                        SearchField(prompt = L("Pet, owner, phone or microchip"), text = query, shape = SearchField.Shape.field, modifier = Modifier.semantics { contentDescription = searchLabel })
+                        SearchField(prompt = L("Pet, owner, phone or microchip"), text = query, height = 52.dp, shape = SearchField.Shape.drawer, modifier = Modifier.semantics { contentDescription = searchLabel })
                         val searched = ClientSearch.query(query.value)
                         if (searched != null) {
                             if (!directory.loadedOnce || (directory.isLoading && others.isEmpty())) {

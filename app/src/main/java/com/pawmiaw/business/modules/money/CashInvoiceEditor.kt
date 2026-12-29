@@ -577,10 +577,10 @@ fun CashInvoiceEditorSheet(
     val stepIndex = m.stepIndex
     ProviderModal(
         title = if (!m.isEdit) (if (template != null) L("Bill again") else L("New bill")) else if (bill?.status == "draft") L("Finish the bill") else L("Edit the bill"),
-        subtitle = if (!m.isEdit) L("A bill made by hand, for what isn’t a visit, a stay or a counter sale.") else LF("%@ · what it charges, its discount and where it goes.", bill?.invoiceNumber ?: ""),
+        subtitle = if (!m.isEdit) null else LF("%@ · what it charges, its discount and where it goes.", bill?.invoiceNumber ?: ""),
         systemImage = "file-text", accent = ModalAccent.aqua, isDirty = m.changed, form = m.form,
         primaryTitle = m.primaryTitle, isWorking = m.working,
-        steps = if (steps.size > 1) ModalSteps(steps = steps.map { stepName(it).first }, icons = steps.map { stepName(it).second }, current = stepIndex) else null,
+        steps = if (steps.size > 1) ModalSteps(steps.map { stepName(it) }, current = stepIndex) else null,
         onBack = if (stepIndex > 0) ({ m.step = steps[stepIndex - 1] }) else null,
         onPrimary = { m.next() },
         modifier = modifier,
@@ -601,10 +601,10 @@ fun CashInvoiceEditorSheet(
     }
 }
 
-private fun stepName(entry: CashInvoiceEditorSheet.Step): Pair<String, String> = when (entry) {
-    CashInvoiceEditorSheet.Step.who -> L("Client and pet") to "user-round"
-    CashInvoiceEditorSheet.Step.bill -> L("The bill") to "file-text"
-    CashInvoiceEditorSheet.Step.next -> L("Where it goes") to "circle-dollar-sign"
+private fun stepName(entry: CashInvoiceEditorSheet.Step): String = when (entry) {
+    CashInvoiceEditorSheet.Step.who -> L("Client and pet")
+    CashInvoiceEditorSheet.Step.bill -> L("The bill")
+    CashInvoiceEditorSheet.Step.next -> L("Where it goes")
 }
 
 // MARK: Step 1: who

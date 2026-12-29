@@ -574,14 +574,13 @@ fun ClientsCreateSheet(
 
     ProviderModal(
         title = if (step == 0) L("Add client") else L("Add first pet"),
-        subtitle = if (step == 0) L("Start with the client contact. Their first pet comes next.") else L("Add the first pet for this client."),
         systemImage = if (step == 0) "users-round" else "paw-print",
         accent = if (step == 0) ModalAccent.butter else ModalAccent.pink,
         isDirty = dirty,
         form = form,
         primaryTitle = if (step == 0) L("Continue") else (if (saving) L("Saving client") else L("Add client")),
         isWorking = saving,
-        steps = ModalSteps(listOf(L("Client") to "users-round", L("Pet") to "paw-print"), current = step),
+        steps = ModalSteps(listOf(L("Client"), L("Pet")), current = step),
         onBack = if (step == 1) ({ step = 0 }) else null,
         primaryIcon = if (step == 0) "paw-print" else "users-round",
         // The family is asked "¿Eres tú?" first: nothing is saved until they answer.
@@ -682,7 +681,6 @@ fun ClientsEditClientSheet(
 
     ProviderModal(
         title = L("Edit client"),
-        subtitle = L("Update the main contact details that the provider workspace uses for this client."),
         systemImage = "users-round",
         accent = ModalAccent.butter,
         isDirty = dirty,

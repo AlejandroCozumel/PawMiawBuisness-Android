@@ -666,10 +666,10 @@ fun CashCatalogImportSheet(
         isDirty = reading != null && outcome == null,
         primaryTitle = primaryTitle,
         isWorking = progress != null,
-        steps = ModalSteps(listOf(L("File") to "file-up", L("Check") to "list-checks", L("Added") to "circle-check"), current = stepIndex),
+        steps = ModalSteps(listOf(L("File"), L("Check"), L("Added")), current = stepIndex),
         onBack = if (reading != null && outcome == null) ({ reading = null }) else null,
         primaryIcon = if (stepIndex == 1 && progress == null) "plus" else null,
-        primaryDisabled = stepIndex == 1 && toAdd.isEmpty(),
+        primaryHint = if (stepIndex == 1 && toAdd.isEmpty()) L("There is nothing new to add") else null,
         // Added: the footer is only "Done", as the web's.
         showsCancel = outcome == null,
         onPrimary = if (stepIndex == 1) ({ add() }) else if (outcome != null) ({ dismiss() }) else null,

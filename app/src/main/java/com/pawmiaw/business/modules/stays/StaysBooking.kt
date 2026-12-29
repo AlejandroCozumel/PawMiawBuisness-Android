@@ -232,17 +232,13 @@ fun StaysBookingSheet(
 
     ProviderModal(
         title = L("New stay"),
-        subtitle = L("Book boarding or a day of daycare. The room is held as soon as you save."),
         systemImage = "bed-double",
         accent = ModalAccent.aqua,
         isDirty = m.client.value != null || step != StaysBookingStep.who,
         form = m.form,
         primaryTitle = if (step == StaysBookingStep.confirm) (if (m.asRequest.value) L("Save request") else L("Book stay")) else L("Continue"),
         isWorking = m.working,
-        steps = ModalSteps(
-            steps = listOf(L("Who") to "user-round", L("When and where") to "calendar-days", L("Confirm") to "check"),
-            current = step.ordinal,
-        ),
+        steps = ModalSteps(listOf(L("Who"), L("When and where"), L("Confirm")), current = step.ordinal),
         onBack = if (step != StaysBookingStep.who) ({ m.step = StaysBookingStep.entries.getOrElse(m.step.ordinal - 1) { StaysBookingStep.who } }) else null,
         primaryIcon = if (step == StaysBookingStep.confirm) "check" else null,
         onPrimary = { m.next(scope, onBooked, dismiss) },

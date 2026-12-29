@@ -663,8 +663,8 @@ private fun SvcAddPets(session: SvcSessionDetail, reload: suspend () -> Unit) {
                 client = stateOf({ client }, { client = it; full = null }),
                 petIds = stateOf({ picked }, { picked = it; full = null }),
                 pets = ClientPetPicker.Pets.several,
-                label = L("Find a client"),
                 petNote = { note(it) },
+                inline = true,
             )
             val chosen = client
             if (chosen != null && chosen.activePets.isNotEmpty()) {
@@ -1063,7 +1063,7 @@ fun SvcSessionFormSheet(
 
     ProviderModal(
         title = session?.serviceLabel ?: L("New group session"),
-        subtitle = session?.let { DateText.dayTime(it.startsAt) } ?: L("A group walk or class at one time, with places that pets of different families take."),
+        subtitle = session?.let { DateText.dayTime(it.startsAt) },
         systemImage = "users-round",
         accent = ModalAccent.aqua,
         isDirty = ready,
