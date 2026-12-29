@@ -571,7 +571,8 @@ private fun TeamSettingsSectionPage(section: TeamSettingsSection, model: TeamSet
     /** The cards on this page with changes that aren't saved (their titles). */
     val unsavedKey = remember { TeamUnsavedKey() }
     var openedArea by remember { mutableStateOf<String?>(null) }
-    providerPage(section.title, modifier = modifier) {
+    // The card under it says the section.
+    providerPage(L("Settings"), modifier = modifier) {
         CompositionLocalProvider(LocalTeamUnsaved provides unsavedKey) {
             PageScroll(refresh = { model.load(workspace) }) {
                 if (LocalSizeClass.current == SizeClass.regular) {

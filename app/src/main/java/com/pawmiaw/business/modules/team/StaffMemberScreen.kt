@@ -605,6 +605,7 @@ private fun StaffMemberHeader(
         icon = "user-round",
         title = member.shownName,
         subtitle = subtitle,
+        barLine = member.titleLine.nonEmpty ?: TeamRole.label(member.role),
         accent = tone,
         // The person's photo (or initials) fills the header's round, whatever size it is drawn at.
         media = {

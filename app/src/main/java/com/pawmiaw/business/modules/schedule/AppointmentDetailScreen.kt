@@ -774,6 +774,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
             icon = "paw-print",
             title = a.petName,
             subtitle = "${a.serviceLabel} · $dateLabel",
+            barLine = "${a.serviceLabel} · ${a.start?.let { DateText.relativeDay(it) } ?: dateLabel}",
             accent = Theme.aqua,
             media = { PetMedia(a) },
             stats = steps.map { it.stat },

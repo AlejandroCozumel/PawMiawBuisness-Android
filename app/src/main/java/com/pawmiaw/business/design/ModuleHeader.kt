@@ -21,15 +21,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,14 +42,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -57,6 +70,10 @@ import androidx.compose.ui.unit.dp
 //  runs in from the left. It folds into one slim row (the numbers become chips): a phone
 //  starts folded, a tablet open, and once someone folds or opens a page's header that choice
 //  is remembered for the page (`storageKey`).
+//
+//  On an opened page its name goes in the page's bar (`PageBarState.header`): on a phone the photo, the
+//  name, one line and the round buttons live there and the card starts with its chips; on a tablet the
+//  card stays whole and the bar takes the photo and the name once the card is scrolled past.
 //
 //  A page never draws its own title block or stat tiles: it passes them here.
 //
@@ -128,7 +145,9 @@ val LocalHeaderButtons = compositionLocalOf { false }
 private val foldEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
- * The page header. `media`: a photo in place of the icon (a pet, a person). `titleAccessory`:
+ * The page header. `barLine`: the one line under the name in a phone's bar, where the subtitle is too
+ * long for it or says something else first (whose pet it is); the whole subtitle is then in the opened
+ * card. `media`: a photo in place of the icon (a pet, a person). `titleAccessory`:
  * badges beside the title (a client's status, a record's state, a patient's triage), wrapping
  * under the title on a phone. `tool`: a round button beside the fold's (Home's "choose a day").
  * `drawer`: what it opens, right under the title, folded or not, whatever the rest says (Home's
@@ -141,6 +160,7 @@ fun ModuleHeader(
     icon: String,
     title: String,
     subtitle: String? = null,
+    barLine: String? = null,
     accent: Color = Theme.blue,
     media: (@Composable () -> Unit)? = null,
     titleAccessory: (@Composable () -> Unit)? = null,
@@ -152,7 +172,7 @@ fun ModuleHeader(
     modifier: Modifier = Modifier,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    ModuleHeaderBody(icon, title, subtitle, accent, media, titleAccessory, tool, drawer, stats, actionsOnRow, storageKey, modifier, actions, null)
+    ModuleHeaderBody(icon, title, subtitle, barLine, accent, media, titleAccessory, tool, drawer, stats, actionsOnRow, storageKey, modifier, actions, null)
 }
 
 /** The page header with a `footer` under the stats, inside the same card (`actions` may be null). */
@@ -161,6 +181,7 @@ fun ModuleHeader(
     icon: String,
     title: String,
     subtitle: String? = null,
+    barLine: String? = null,
     accent: Color = Theme.blue,
     media: (@Composable () -> Unit)? = null,
     titleAccessory: (@Composable () -> Unit)? = null,
@@ -173,7 +194,7 @@ fun ModuleHeader(
     actions: (@Composable RowScope.() -> Unit)?,
     footer: @Composable () -> Unit,
 ) {
-    ModuleHeaderBody(icon, title, subtitle, accent, media, titleAccessory, tool, drawer, stats, actionsOnRow, storageKey, modifier, actions, footer)
+    ModuleHeaderBody(icon, title, subtitle, barLine, accent, media, titleAccessory, tool, drawer, stats, actionsOnRow, storageKey, modifier, actions, footer)
 }
 
 @Composable
@@ -181,6 +202,7 @@ private fun ModuleHeaderBody(
     icon: String,
     title: String,
     subtitle: String?,
+    barLine: String?,
     accent: Color,
     media: (@Composable () -> Unit)?,
     titleAccessory: (@Composable () -> Unit)?,
@@ -205,17 +227,43 @@ private fun ModuleHeaderBody(
         ?: foldKey?.let { key -> if (AppContext.defaults.contains(key)) AppContext.defaults.getBoolean(key, false) else null }
         ?: !wide
 
+    val bar = LocalPageBar.current?.takeIf { it.takesHeader && LocalAppSheet.current == null }
+    // The name is in the page's bar, not in the card.
+    val inBar = bar != null && !wide
+    val toTop = LocalPageToTop.current
+    var titleCut by remember { mutableStateOf(false) }
+    var lineCut by remember { mutableStateOf(false) }
+    // A sentence ("Confirm, propose other dates or decline.") is for the opened card: the bar would only cut it.
+    val shownBarLine = barLine.nonEmpty ?: subtitle.nonEmpty?.takeIf { barLine == null && !(it.endsWith(".") && it.length >= 32) }
+    // The bar doesn't say all of the subtitle: the opened card does.
+    val cardSubtitle = subtitle.nonEmpty?.takeIf { !inBar || lineCut || shownBarLine != it }
+
     val setCollapsed: (Boolean) -> Unit = { value ->
         tapped = value
+        if (inBar && !value) toTop?.invoke()
         if (foldKey != null) AppContext.defaults.edit().putBoolean(foldKey, value).apply()
     }
 
-    val canFold = stats.isNotEmpty() || actions != null || !subtitle.isNullOrBlank()
-    val parts = HeaderParts(icon, title, subtitle, accent, media, titleAccessory, tool, drawer, stats, actionsOnRow, actions, wide, collapsed, canFold, setCollapsed)
+    val canFold = stats.isNotEmpty() || cardSubtitle != null || (actions != null && !inBar)
+    val parts = HeaderParts(icon, title, cardSubtitle, accent, media, titleAccessory, tool, drawer, stats, actionsOnRow, actions, wide, collapsed, canFold, setCollapsed, inBar, titleCut)
+    if (bar != null) {
+        // The bar is drawn before the page: it is told what the header says now once the header is drawn.
+        val latest = remember { mutableStateOf(parts to shownBarLine) }
+        SideEffect { latest.value = parts to shownBarLine }
+        DisposableEffect(bar) {
+            val slot: @Composable () -> Unit = { latest.value.let { (now, line) -> now.InBar(line, { titleCut = it }, { lineCut = it }) } }
+            bar.header = slot
+            onDispose { if (bar.header === slot) { bar.header = null; bar.passed = false } }
+        }
+    }
+    val nameHeight = with(LocalDensity.current) { 60.dp.toPx() }
     val shape = RoundedCornerShape(Theme.cardRadius)
     Column(
         modifier
             .fillMaxWidth()
+            .then(if (bar != null && wide) Modifier.onGloballyPositioned { bar.passed = it.positionInWindow().y + nameHeight < bar.bottom } else Modifier)
+            // A card with its name in the bar and nothing else to say isn't drawn.
+            .drawWithContent { if (size.height >= 1f) drawContent() }
             .cardShadow(shape)
             .clip(shape)
             .background(Theme.surface, shape)
@@ -252,7 +300,44 @@ private class HeaderParts(
     val collapsed: Boolean,
     val canFold: Boolean,
     val setCollapsed: (Boolean) -> Unit,
+    val inBar: Boolean,
+    /** The bar cut the name: the card has all of it. */
+    val titleCut: Boolean,
 ) {
+    /** The photo, the name, one line and, on a phone, the round buttons: in the page's bar. */
+    @Composable
+    fun InBar(line: String?, onTitleCut: (Boolean) -> Unit, onLineCut: (Boolean) -> Unit) {
+        // The bar keeps its height: its words grow only as far as they fit.
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (media != null) {
+                    // Drawn at the size the page gives it, then made to fit.
+                    val drawn = if (wide) 56.dp else 36.dp
+                    Box(Modifier.size(36.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                        Box(Modifier.requiredSize(drawn).scale(36.dp / drawn).clip(CircleShape), contentAlignment = Alignment.Center) { media.invoke() }
+                    }
+                } else {
+                    // On its own pale colour: the bar has no hero behind it.
+                    Box(Modifier.size(36.dp).background(Theme.wash(accent, 30.0), CircleShape), contentAlignment = Alignment.Center) {
+                        Glyph(icon, 18.dp, tint = Theme.inkStrong)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title, style = Theme.heading(18).copy(lineHeight = 21.sp), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { onTitleCut(it.hasVisualOverflow) }, modifier = Modifier.semantics { heading() },
+                    )
+                    if (line != null) Text(
+                        line, style = Theme.text(12.5, FontWeight.SemiBold).copy(lineHeight = 16.sp), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { onLineCut(it.hasVisualOverflow) },
+                    )
+                }
+                if (inBar) Buttons()
+            }
+        }
+    }
+
     @Composable
     fun Open() = Hero(showDetails = true)
 
@@ -262,15 +347,20 @@ private class HeaderParts(
     @Composable
     private fun Hero(showDetails: Boolean) {
         Box(Modifier.fillMaxWidth().background(Theme.heroFill)) {
-            Glyph(
-                "pawprint", 88.dp, tint = Theme.blue.copy(alpha = 0.16f),
-                modifier = Modifier.align(Alignment.BottomEnd).rotate(-18f),
-            )
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = if (wide) 20.dp else 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            // It fills the corner of the card, whatever its height: a short one cuts it.
+            Box(Modifier.matchParentSize()) {
+                Glyph(
+                    "pawprint", 88.dp, tint = Theme.blue.copy(alpha = 0.16f),
+                    modifier = Modifier.align(Alignment.BottomEnd).wrapContentSize(Alignment.BottomEnd, unbounded = true).rotate(-18f),
+                )
+            }
+            FilledColumn(
+                Modifier.fillMaxWidth().padding(horizontal = if (wide) 20.dp else 16.dp).padFilled(if (inBar) 12.dp else 10.dp),
+                spacing = 10.dp,
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (inBar) {
+                    if (titleCut) MovesWithDay { Text(title, style = Theme.heading(18), color = Theme.inkStrong) }
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     MovesWithDay(Modifier.weight(1f)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Lead(if (wide) 44.dp else 36.dp)
@@ -284,9 +374,11 @@ private class HeaderParts(
                     }
                     Buttons()
                 }
+                if (inBar) PhoneDrawer()
                 if (titleAccessory != null) MovesWithDay { FlowLayout(spacing = 6.dp) { titleAccessory.invoke() } }
-                if (wide) drawer?.invoke() else PhoneDrawer()
-                if (stats.isNotEmpty() && (showDetails || stats.any { it.action != null })) {
+                if (inBar && showDetails && subtitle != null) MovesWithDay { Text(subtitle, style = Theme.text(13, FontWeight.Medium), color = Theme.inkStrong) }
+                if (wide) drawer?.invoke() else if (!inBar) PhoneDrawer()
+                if (stats.isNotEmpty() && (showDetails || inBar || stats.any { it.action != null })) {
                     if (showDetails) StatTiles(stats) else {
                         val statScroll = rememberScrollState()
                         MovesWithDay(Modifier.bleed(16.dp)) {
@@ -297,7 +389,7 @@ private class HeaderParts(
                         }
                     }
                 }
-                if (actions != null && (showDetails || !actionsOnRow)) ActionRow(scrolls = true, Modifier.bleed(16.dp))
+                if (actions != null && (showDetails || inBar || !actionsOnRow)) ActionRow(scrolls = true, Modifier.bleed(16.dp))
             }
         }
     }
@@ -373,6 +465,29 @@ private class HeaderParts(
         }
     }
 
+}
+
+/** A column where what is closed (a week's drawer) takes no space of its own, nor between the others. */
+@Composable
+private fun FilledColumn(modifier: Modifier, spacing: Dp, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val items = measurables.map { it.measure(loose) }
+        var y = 0
+        val tops = items.map { item ->
+            // One that is opening pushes the next as it grows.
+            if (y > 0) y += minOf(spacing.roundToPx(), item.height)
+            y.also { y += item.height }
+        }
+        layout(constraints.maxWidth, y) { items.forEachIndexed { index, item -> item.place(0, tops[index]) } }
+    }
+}
+
+/** Space over and under, only around something. */
+private fun Modifier.padFilled(space: Dp): Modifier = layout { measurable, constraints ->
+    val inner = measurable.measure(constraints.copy(minHeight = 0))
+    val pad = if (inner.height > 0) space.roundToPx() else 0
+    layout(inner.width, inner.height + pad * 2) { inner.place(0, pad) }
 }
 
 /** A stat folded to one line: its dot, label and value. */

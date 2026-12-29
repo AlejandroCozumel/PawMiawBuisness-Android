@@ -191,6 +191,9 @@ private class KeyboardDismissal(val keyboard: SoftwareKeyboardController?, val f
 /**
  * A page's scrolling column: the provider canvas, the full width of its container, pull to refresh.
  */
+/** Back to the page's top (`PageScroll`): what a button in the page's bar opens is up there. */
+val LocalPageToTop = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun PageScroll(
     spacing: Dp = 20.dp,
@@ -230,8 +233,10 @@ fun PageScroll(
             Column(
                 Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing),
-                content = content,
-            )
+            ) {
+                val toTop: () -> Unit = remember(scroll) { { scope.launch { scroll.animateScrollTo(0) } } }
+                androidx.compose.runtime.CompositionLocalProvider(LocalPageToTop provides toTop) { content() }
+            }
             // iOS scrolls content clear of the home indicator: the last card ends above the
             // navigation bar (gesture handle or buttons), not under it.
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))

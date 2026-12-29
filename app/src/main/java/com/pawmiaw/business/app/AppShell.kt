@@ -10,6 +10,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -782,8 +786,17 @@ val LocalPageSlot = compositionLocalOf { PageSlot(null, 0) }
 
 /** The bar of the page a view is in (`PageBackHandler` reaches it). */
 @Stable
-class PageBarState {
+class PageBarState(
+    /** An opened page's own bar (not a sheet's): the page's [ModuleHeader] puts its name in it. */
+    val takesHeader: Boolean = false,
+) {
     var backOverride: (() -> Unit)? by mutableStateOf(null)
+    /** The header's photo, name, line and (on a phone) round buttons; null until the page has one. */
+    var header: (@Composable () -> Unit)? by mutableStateOf(null)
+    /** Where the bar ends, down the window. */
+    var bottom by mutableFloatStateOf(0f)
+    /** A tablet's: the card's name has gone under the bar. */
+    var passed by mutableStateOf(false)
 }
 
 val LocalPageBar = compositionLocalOf<PageBarState?> { null }
@@ -805,7 +818,12 @@ fun PageBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
     BackHandler(enabled = enabled) { current() }
 }
 
-/** The shell supplies the root bar; a pushed page gets a back button above its own hero. */
+/**
+ * The shell supplies the root bar and its wordmark. An opened page's bar says what is open (the owner,
+ * 29 Dec 2026): on a phone the page's `ModuleHeader` puts its photo, name, line and round buttons there;
+ * on a tablet only once the header is scrolled past. Until there is a header (loading, an error), a
+ * phone's bar has the page's title.
+ */
 @Composable
 fun providerPage(
     title: String,
@@ -823,8 +841,9 @@ fun providerPage(
     val inSheet = LocalAppSheet.current != null
     val docked = LocalSizeClass.current == SizeClass.regular
     val dismiss = LocalDismiss.current
-    val bar = remember { PageBarState() }
     val showsBar = (pushed || inSheet) && !(hidesBackButton && !inSheet)
+    val takesHeader = showsBar && pushed && !inSheet
+    val bar = remember(takesHeader) { PageBarState(takesHeader) }
 
     Column(modifier.fillMaxSize().background(Theme.canvas)) {
         if (showsBar) {
@@ -833,6 +852,7 @@ fun providerPage(
                 pushed = pushed,
                 inSheet = inSheet,
                 docked = docked,
+                bar = bar,
                 onLeading = { bar.backOverride?.invoke() ?: dismiss() },
             )
         }
@@ -848,12 +868,13 @@ fun providerPage(
 }
 
 @Composable
-private fun ProviderPageBar(title: String, pushed: Boolean, inSheet: Boolean, docked: Boolean, onLeading: () -> Unit) {
+private fun ProviderPageBar(title: String, pushed: Boolean, inSheet: Boolean, docked: Boolean, bar: PageBarState, onLeading: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().background(Theme.canvas)
             .then(if (!inSheet) Modifier.statusBarsPadding() else Modifier)
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))
-            .height(44.dp),
+            .height(if (inSheet || docked) 44.dp else 52.dp)
+            .onGloballyPositioned { bar.bottom = it.boundsInWindow().bottom },
     ) {
         if (inSheet) {
             Text(
@@ -861,8 +882,19 @@ private fun ProviderPageBar(title: String, pushed: Boolean, inSheet: Boolean, do
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 72.dp).semantics { heading() },
             )
-        } else if (!docked) {
-            Wordmark(height = 26.dp, modifier = Modifier.align(Alignment.Center))
+        } else {
+            // Beside the back arrow, to the page's edge.
+            Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = 66.dp, end = 16.dp)) {
+                val header = bar.header
+                if (docked) {
+                    val shown by animateFloatAsState(if (bar.passed) 1f else 0f, tween(180), label = "name in the bar")
+                    if (header != null && shown > 0f) Box(Modifier.graphicsLayer { alpha = shown }) { header() }
+                } else if (header != null) {
+                    header()
+                } else {
+                    Text(title, style = Theme.heading(18), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                }
+            }
         }
         if (pushed) {
             Box(

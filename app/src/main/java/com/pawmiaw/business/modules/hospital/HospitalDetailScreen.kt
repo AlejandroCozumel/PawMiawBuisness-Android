@@ -403,6 +403,7 @@ private fun HospDetailHeader(detail: HospDetail, canOpenChart: Boolean, week: He
         icon = "paw-print",
         title = detail.petName,
         subtitle = aboutPet.nonEmpty,
+        barLine = detail.client?.name.nonEmpty,
         accent = Theme.pink,
         media = {
             // The header's photo well: 36 on a phone, 56 wider.

@@ -134,6 +134,24 @@ keep their position and get the name used inside the Swift body.
   your report instead of editing `GlyphNames.kt`.
 - No secrets, no keys, no real credentials anywhere.
 
+## The bar of an opened page
+
+A page opened from another says what it is in its own bar (the owner, 29 Dec 2026). `ModuleHeader` does it
+by itself (`PageBarState.header`, drawn by `providerPage`): a page never draws its bar.
+
+- **Phone** (and a folding one closed): no wordmark. Back, the real photo (else the icon on its pale
+  colour, or initials), the name, one line, and the header's round buttons (`tool`, the fold's). The card
+  under it starts with its chips and has no title row; with nothing else to say it isn't drawn. Folded,
+  the card still shows its numbers and its actions.
+- **Tablet, iPad and an open fold**: the card stays whole; the photo and the name come into the bar once
+  the card is scrolled past.
+- `barLine` is the bar's line where the subtitle is too long or says something else first (whose pet it
+  is): keep it to one short fact or two. A sentence never goes in the bar. What the bar cuts (a long
+  name) or leaves out is in the card.
+- A page with no `ModuleHeader`, or one still loading, has its page title in the bar. A section's own page
+  keeps the wordmark. In a
+  sheet nothing changes.
+
 ## Status (2026-11-05)
 
 Everything in the iOS business app (PawMiawBuisness-iOS 74221cd, plus that working tree's online-booking

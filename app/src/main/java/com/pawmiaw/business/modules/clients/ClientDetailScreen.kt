@@ -536,6 +536,7 @@ private fun ClientDetailHeader(
         icon = "users-round",
         title = client.ownerName,
         subtitle = if (missingContact) null else contact,
+        barLine = if (missingContact) null else phone ?: email ?: contact,
         accent = Theme.lime,
         media = { Avatar(name = client.ownerName, imageURL = client.photoUrl, size = if (wide) 56.dp else 36.dp) },
         titleAccessory = {

@@ -197,12 +197,13 @@ fun StaysHomeStayView(
         // MARK: Header
         val pet = stay.petList.firstOrNull()
         val subtitle = "${stay.clientName ?: ""} · ${StaysDay.short(stay.checkInDay)} – ${StaysDay.short(stay.checkOutDay)}"
+        val barLine = "${stay.clientName ?: ""} · ${StaysDay.dayMonth(stay.checkInDay)} – ${StaysDay.dayMonth(stay.checkOutDay)}"
         val media: (@Composable () -> Unit)? = if (pet?.photoUrl == null) null else {
             { PetAvatar(name = pet.petName, species = pet.petSpecies, photoURL = pet.photoUrl, size = 56.dp) }
         }
         if (hasActions) {
             ModuleHeader(
-                icon = "house", title = stay.petNames, subtitle = subtitle, accent = Theme.aqua, media = media,
+                icon = "house", title = stay.petNames, subtitle = subtitle, barLine = barLine, accent = Theme.aqua, media = media,
                 stats = headerStats, actionsOnRow = true, storageKey = "home-stay",
             ) {
                 // MARK: What happens next
@@ -244,7 +245,7 @@ fun StaysHomeStayView(
             }
         } else {
             ModuleHeader(
-                icon = "house", title = stay.petNames, subtitle = subtitle, accent = Theme.aqua, media = media,
+                icon = "house", title = stay.petNames, subtitle = subtitle, barLine = barLine, accent = Theme.aqua, media = media,
                 stats = headerStats, storageKey = "home-stay",
             )
         }

@@ -212,13 +212,14 @@ private fun StaysStayDetailView(
     PageScroll(refresh = { reload() }) {
         val pet = stay.petList.firstOrNull()
         val subtitle = "${stay.clientName ?: ""} · ${StaysDay.short(stay.checkInDay)}${if (stay.kind == "boarding") " – ${StaysDay.short(stay.checkOutDay)}" else ""}"
+        val barLine = "${stay.clientName ?: ""} · ${StaysDay.dayMonth(stay.checkInDay)}${if (stay.kind == "boarding") " – ${StaysDay.dayMonth(stay.checkOutDay)}" else ""}"
         val media: (@Composable () -> Unit)? = if (pet?.photoUrl == null) null else {
             { PetAvatar(name = pet.petName, species = pet.petSpecies, photoURL = pet.photoUrl, size = 56.dp) }
         }
         // The actions for this stage on their own line; a stay with none has no empty line.
         if (hasActions) {
             ModuleHeader(
-                icon = "bed-double", title = stay.petNames, subtitle = subtitle, accent = Theme.aqua, media = media,
+                icon = "bed-double", title = stay.petNames, subtitle = subtitle, barLine = barLine, accent = Theme.aqua, media = media,
                 stats = headerStats, actionsOnRow = true, storageKey = "stay",
             ) {
                 // MARK: Actions for this stage
@@ -259,7 +260,7 @@ private fun StaysStayDetailView(
             }
         } else {
             ModuleHeader(
-                icon = "bed-double", title = stay.petNames, subtitle = subtitle, accent = Theme.aqua, media = media,
+                icon = "bed-double", title = stay.petNames, subtitle = subtitle, barLine = barLine, accent = Theme.aqua, media = media,
                 stats = headerStats, storageKey = "stay",
             )
         }

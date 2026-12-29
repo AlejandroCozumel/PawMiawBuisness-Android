@@ -398,6 +398,7 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
             icon = "paw-print",
             title = chart.pet.name,
             subtitle = subtitle(chart).nonEmpty ?: ClientsText.species(chart.pet.species),
+            barLine = listOfNotNull(chart.pet.breed.nonEmpty ?: ClientsText.species(chart.pet.species), ClientsText.age(chart.pet.birthDate), ClientsText.weight(chart.pet.weightGrams)).joinToString(" · "),
             accent = Theme.aqua,
             media = { PetAvatar(name = chart.pet.name, species = chart.pet.species, photoURL = chart.pet.photoUrl, size = if (wide) 56.dp else 36.dp) },
             titleAccessory = if (chart.isArchived) ({ Chip(text = if (chart.died) L("Deceased") else L("Archived"), tone = Chip.Tone.muted) }) else null,

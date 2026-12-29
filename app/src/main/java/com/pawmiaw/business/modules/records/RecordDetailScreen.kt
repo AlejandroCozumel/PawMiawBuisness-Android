@@ -376,6 +376,7 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
             icon = record.kind.systemImage,
             title = record.titleText,
             subtitle = listOf(record.kind.label, record.petText, record.clientText, RecordsText.longDate(record.eventAt)).joinToString(" · "),
+            barLine = "${record.petText} · ${DateText.date(record.eventAt)}",
             accent = Theme.aqua,
             media = {
                 BoxWithConstraints {
