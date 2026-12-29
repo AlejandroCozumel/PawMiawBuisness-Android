@@ -232,7 +232,7 @@ object API {
         val status = response.code
         response.close()
         if (status !in 200..299) {
-            if (status == 401 && SessionToken.current != null) AppEvents.postSessionMayHaveExpired()
+            if (status == 401 && path != "/auth/validate-session" && SessionToken.current != null) AppEvents.postSessionMayHaveExpired()
             val error = errorFrom(bytes, status)
             // The plan paused while the app thought it open: the gate reads the workspace again.
             if (error.code == "workspace_locked") AppEvents.postWorkspaceLocked()
@@ -247,12 +247,18 @@ object API {
      * Runs a request, cancelled with the coroutine. Transport failures are `APIError.offline()`.
      * The answer comes back already read (its body buffered), so callers may read it on any thread.
      */
+    private fun connectionError(e: IOException): APIError = when (e) {
+        is java.net.SocketTimeoutException -> APIError(0, L("The request took too long. Please try again."), "timeout", emptyMap())
+        is javax.net.ssl.SSLException -> APIError(0, L("Could not reach the server securely. Check your connection and try again."), "tls_error", emptyMap())
+        else -> APIError.offline()
+    }
+
     suspend fun execute(request: Request): Response = suspendCancellableCoroutine { continuation ->
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWithException(APIError.offline())
+                if (continuation.isActive) continuation.resumeWithException(connectionError(e))
             }
             override fun onResponse(call: Call, response: Response) {
                 // The answer is read here, on OkHttp's thread: reading a body on the main thread is
@@ -264,7 +270,7 @@ object API {
                         it.newBuilder().body(bytes.toResponseBody(type)).build()
                     }
                 } catch (e: IOException) {
-                    if (continuation.isActive) continuation.resumeWithException(APIError.offline())
+                    if (continuation.isActive) continuation.resumeWithException(connectionError(e))
                     return
                 }
                 continuation.resume(buffered)
@@ -310,7 +316,7 @@ object API {
         ServerErrorBody.parse(raw)?.let {
             // A write refused because the plan is paused: our own sentence, never the server's text.
             if (it.code == "workspace_locked") return APIError(status, workspaceLockedText(), it.code, it.fields, raw)
-            return APIError(status, it.error, it.code, it.fields, raw)
+            return APIError(status, if (it.error == "Unauthorized" || it.error == "No autorizado.") L("Your session expired. Please sign in again.") else it.error, it.code, it.fields, raw)
         }
         val fallback = when (status) {
             401 -> L("Your session expired. Please sign in again.")

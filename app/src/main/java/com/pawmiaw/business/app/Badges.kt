@@ -59,12 +59,13 @@ class Badges {
         val next = mutableMapOf<ProviderSection, Int>()
 
         val asksOlfato = w.can(Permission.olfatoChat)
-        val asksStays = w.offers(BusinessCategory.boarding, BusinessCategory.daycare) && w.can(Permission.staysView)
+        val asksStays = w.offers(BusinessCategory.boarding, BusinessCategory.daycare, BusinessCategory.sitter) && w.can(Permission.staysView)
         val asksHospital = w.offers(BusinessCategory.vet, BusinessCategory.emergency) && w.can(Permission.hospitalView)
         val asksGrooming = w.offers(BusinessCategory.groomer) && w.can(Permission.appointmentsView)
         val asksHome = w.offersHomeVisits && w.canAny(Permission.appointmentsView, Permission.staysView)
         val asksCharging = w.moneyLevel >= MoneyLevel.frontDesk
-        val asksPharmacy = w.can(Permission.recordsApprove)
+        val asksPharmacy = w.canAny(Permission.recordsApprove, Permission.salesSell, Permission.billingEditInvoice)
+        val asksNotifications = w.canAny(Permission.notificationsAppointments, Permission.notificationsProviderFollowups, Permission.notificationsRecordsDocumentation, Permission.notificationsBilling, Permission.notificationsClientMessages, Permission.notificationsClientFacingReminders)
         val sign = w.can(Permission.recordsApprove) && w.can(Permission.recordsView)
         val paperwork = w.can(Permission.followupsView)
         val unfinished = w.can(Permission.recordsView)
@@ -80,7 +81,7 @@ class Badges {
                 if (asksCharging) attempt { API.get<ChargingCount>("/provider-charging", mapOf("locationId" to location, "limit" to "0", "offset" to "0")) } else null
             }
             val pharmacy = async { if (asksPharmacy) attempt { API.get<PharmacyCounts>("/provider-pharmacy/counts") } else null }
-            val unread = async { unreadNotifications() }
+            val unread = async { if (asksNotifications) unreadNotifications() else 0 }
 
             val viewer = olfato.await()
             olfatoShown = asksOlfato && (viewer?.chat?.available ?: false) && (viewer?.chat?.workspaceOn ?: false)

@@ -146,7 +146,8 @@ class Workspace private constructor() {
         /** The stored choice for "every place" (iOS `Workspace.allLocations`, the string). */
         const val allLocationsId = "all"
 
-        private fun locationKey(clinicId: String) = "pawmiaw_negocios_location_$clinicId"
+        private fun locationKey(clinicId: String) = SessionStore.shared.user?.id?.takeIf { it.isNotEmpty() }
+            ?.let { "pawmiaw_negocios_location_${it}_$clinicId" } ?: "pawmiaw_negocios_location_$clinicId"
 
         /**
          * What a country's businesses start with, until their own settings load
@@ -208,7 +209,7 @@ class Workspace private constructor() {
 
     private val permissionSet: Set<String> get() = current?.effectivePermissions?.toSet() ?: emptySet()
 
-    fun can(permission: Permission): Boolean = permission.rawValue in permissionSet
+    fun can(permission: Permission): Boolean = (!inReadOnly || permission.isReadOnly) && permission.rawValue in permissionSet
     fun canAll(vararg permissions: Permission): Boolean = permissions.all { can(it) }
     fun canAny(vararg permissions: Permission): Boolean = permissions.any { can(it) }
 

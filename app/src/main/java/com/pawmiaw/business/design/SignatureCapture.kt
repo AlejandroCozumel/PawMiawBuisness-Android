@@ -433,7 +433,7 @@ fun SignatureCapture(
     } else {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             control()
-            form?.error(key)?.let { Text(it, style = Theme.text(13, FontWeight.SemiBold), color = Theme.coralText) }
+            form?.error(key)?.let { FieldError(it) }
         }
     }
 }
@@ -504,7 +504,7 @@ private fun SignatureUploading(scan: ByteArray?, invalid: Boolean, choose: () ->
                 .fillMaxWidth()
                 .height(144.dp)
                 .background(Color.White, shape)
-                .captureDashedOutline(if (invalid) Theme.coral else Theme.borderSoft, 2.dp, 18.dp, floatArrayOf(6f, 5f))
+                .captureDashedOutline(if (invalid) Theme.destructive else Theme.borderSoft, 2.dp, 18.dp, floatArrayOf(6f, 5f))
                 .capturePlainPress(choose),
             contentAlignment = Alignment.Center,
         ) {
@@ -629,7 +629,7 @@ fun EsignTermsPanel(
                 }
             }
             ToggleRow(title = L("I agree to sign electronically"), isOn = accepted)
-            if (error != null) Text(error, style = Theme.text(13, FontWeight.SemiBold), color = Theme.coralText)
+            if (error != null) FieldError(error)
         } else if (failed) {
             Text(L("The terms for signing electronically could not be loaded."), style = Theme.smallFont, color = Theme.inkSoft)
             if (retry != null) PMButton(L("Try again"), systemImage = "arrow.clockwise", variant = ButtonVariant.outline, size = ButtonSize.compact, action = retry)

@@ -43,3 +43,16 @@ fun BesideLayout(
         }
     }
 }
+
+/** Balance the rows across the available width. Infinity stacks fields. */
+@Composable
+fun FilledGrid(minimum: Dp, spacing: Dp = 12.dp, stretch: Boolean = false,
+               modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    FormGridLayout(minimum, spacing, stretch = stretch, modifier = modifier, content = content)
+}
+
+fun filledGridColumns(items: Int, fit: Int): Int {
+    if (items <= 0 || fit <= 1) return 1
+    val rows = (items + fit - 1) / fit
+    return (items + rows - 1) / rows
+}

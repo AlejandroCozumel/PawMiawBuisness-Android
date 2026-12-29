@@ -47,6 +47,8 @@ object DebugLaunch {
 
     fun read(extras: android.os.Bundle?) {
         if (!BuildConfig.DEBUG || extras == null) return
+        extras.getString("PAWMIAW_DEBUG_THEME")?.takeIf { it == "dark" || it == "light" }?.let { ThemeChoice.set(it) }
+        AppLanguage.from(extras.getString("PAWMIAW_DEBUG_LANGUAGE"))?.let { LocalizationManager.setLanguage(it) }
         extras.getString("PAWMIAW_DEBUG_SESSION_TOKEN")?.takeIf { it.isNotBlank() }?.let { sessionToken = it }
         extras.getString("PAWMIAW_DEBUG_SECTION")?.takeIf { it.isNotBlank() }?.let { section = it }
         extras.getString("PAWMIAW_API_BASE_URL")?.takeIf { it.isNotBlank() }?.let { apiBaseUrl = it }

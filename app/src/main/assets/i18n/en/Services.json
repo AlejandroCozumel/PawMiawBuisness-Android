@@ -1,10 +1,4 @@
 {
- "This visit was shorter than planned. Explain why before finishing.": "This visit was shorter than planned. Explain why before finishing.",
- "Why did this visit end early?": "Why did this visit end early?",
- "Notify": "Notify",
- "Ready · WhatsApp prepared %@": "Ready · WhatsApp prepared %@",
- "WhatsApp message prepared. Send it in WhatsApp.": "WhatsApp message prepared. Send it in WhatsApp.",
- "This pet cannot receive pickup alerts. Check the pet’s PawMiaw link or use WhatsApp.": "This pet cannot receive pickup alerts. Check the pet’s PawMiaw link or use WhatsApp.",
  "Bath (service)": "Bath",
  "Coat · Dry": "Dry",
  "Coat · Good": "Good",
@@ -20,6 +14,8 @@
  "Home visit · In progress": "In progress",
  "Home visit · Late": "Late",
  "Home visit · Missed": "Missed",
+ "Notify": "Notify",
+ "Ready · WhatsApp prepared %@": "Ready · WhatsApp prepared %@",
  "Report · Length": "Length",
  "Roster · Booked": "Booked",
  "Roster · Done": "Done",
@@ -29,5 +25,9 @@
  "Stay visit · Visit": "Visit",
  "Stool · Normal": "Normal",
  "Stool · Soft": "Soft",
- "Style · Other": "Other"
+ "Style · Other": "Other",
+ "This pet cannot receive pickup alerts. Check the pet’s PawMiaw link or use WhatsApp.": "This pet cannot receive pickup alerts. Check the pet’s PawMiaw link or use WhatsApp.",
+ "This visit was shorter than planned. Explain why before finishing.": "This visit was shorter than planned. Explain why before finishing.",
+ "WhatsApp message prepared. Send it in WhatsApp.": "WhatsApp message prepared. Send it in WhatsApp.",
+ "Why did this visit end early?": "Why did this visit end early?"
 }

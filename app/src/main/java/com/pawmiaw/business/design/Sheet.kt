@@ -219,7 +219,7 @@ fun AppSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
         sheetState = state,
-        sheetMaxWidth = AppSheetSizing.sheetMaxWidth(small = controller.isSmall),
+        sheetMaxWidth = if (controller.isSmall) AppSheetSizing.sheetMaxWidth(small = true) else Dp.Unspecified,
         shape = if (card) RectangleShape else RoundedCornerShape(topStart = radius, topEnd = radius),
         containerColor = if (card) Color.Transparent else ground,
         contentColor = Theme.inkStrong,

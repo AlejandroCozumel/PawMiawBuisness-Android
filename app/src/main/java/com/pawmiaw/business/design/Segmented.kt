@@ -143,11 +143,11 @@ private fun <Value> SegmentLabel(
     val tone = option.tone
     val ink = when {
         !chosen -> Theme.inkSoft
-        tone != null -> Color.White
+        tone != null -> Theme.onBlue
         solid -> Theme.onBlue
         else -> Theme.inkStrong
     }
-    val fill = tone?.fill ?: if (solid) Theme.blue else Theme.surface
+    val fill = if (solid || tone != null) Theme.blue else Theme.surface
     val shown by animateFloatAsState(if (chosen) 1f else 0f, tween(150, easing = EaseOut), label = "chosen")
     val inkShown by animateColorAsState(ink, tween(150, easing = EaseOut), label = "ink")
     /** 14 in a view switch, 16 in page tabs, 10 when the options share a phone's width. */
@@ -165,7 +165,7 @@ private fun <Value> SegmentLabel(
         CompositionLocalProvider(LocalContentColor provides inkShown, LocalTextStyle provides Theme.text(14, FontWeight.Bold)) {
             val icon = option.icon
             if (icon != null) {
-                if (tone != null) ToneIcon(icon = icon, tone = tone, selected = chosen)
+                if (tone != null) ToneIcon(icon = icon, tone = tone, selected = chosen, selectedInk = Theme.onBlue)
                 else if (!stretches) Glyph(icon, 16.dp)
             }
             if (option.title.isNotEmpty()) {
@@ -176,7 +176,7 @@ private fun <Value> SegmentLabel(
                 Text(
                     "$count",
                     style = Theme.text(11.2, FontWeight.ExtraBold).copy(fontFeatureSettings = "tnum"),
-                    color = if (chosen && tone != null) Color.White else Theme.inkStrong,
+                    color = if (chosen && tone != null) Theme.onBlue else Theme.inkStrong,
                     modifier = Modifier.background(countFill, Capsule).padding(horizontal = 6.dp),
                 )
             }

@@ -226,7 +226,7 @@ fun FieldLabel(
         } else {
             Text(title, style = Theme.text(14, FontWeight.Medium), color = Theme.inkStrong)
         }
-        if (required) Text("*", style = Theme.text(if (caps) 12 else 14, FontWeight.Bold), color = Theme.coral)
+        if (required) Text("*", style = Theme.text(if (caps) 12 else 14, FontWeight.Bold), color = Theme.destructive)
         if (optional) {
             if (caps) {
                 Text("· ${L("optional")}", style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
@@ -353,9 +353,9 @@ fun FormField(
     val shownHue = hue ?: LocalFormHue.current ?: Hue.sky
     val shape = RoundedCornerShape(Theme.boxRadius)
     val motion = tween<Color>(160, easing = EaseOut)
-    val edge by animateColorAsState(if (invalid) Theme.coral else if (tile.focused) Theme.mango else Theme.borderSoft, motion, label = "edge")
+    val edge by animateColorAsState(if (invalid) Theme.destructive else if (tile.focused) Theme.mango else Theme.borderSoft, motion, label = "edge")
     val ringShown by animateFloatAsState(if (framed && (tile.focused || invalid)) 1f else 0f, tween(160, easing = EaseOut), label = "ring")
-    val ring = if (invalid) Theme.coral.copy(alpha = 0.2f) else Theme.mango.copy(alpha = 0.5f)
+    val ring = if (invalid) Theme.destructive.copy(alpha = 0.2f) else Theme.mango.copy(alpha = 0.5f)
 
     Column(modifier.formScrollTarget(key ?: label, form), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!labelInside && label.isNotEmpty()) {
@@ -368,7 +368,7 @@ fun FormField(
                     if (framed) Modifier
                         .heightIn(min = if (tiled) (if (multiline) 112.dp else if (labelInside) 64.dp else 52.dp) else 0.dp)
                         .outerRing(ring, ringShown, Theme.boxRadius)
-                        .background(Theme.inputFill, shape)
+                        .background(if (invalid) Theme.coralWash else Theme.inputFill, shape)
                         .border(Theme.borderWidth, edge, shape)
                     else Modifier
                 )
@@ -400,7 +400,7 @@ fun FormField(
             }
         }
         if (error != null) {
-            Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+            FieldError(error)
         }
         hint.nonEmpty?.let {
             Text(
@@ -416,7 +416,7 @@ fun FormField(
 @Composable
 private fun TileLabel(label: String, caps: Boolean, required: Boolean, optional: Boolean, modifier: Modifier = Modifier) {
     val soft = Theme.inkSoft
-    val coral = Theme.coral
+    val coral = Theme.destructive
     val optionalWord = L("optional")
     Text(
         buildAnnotatedString {
@@ -471,15 +471,15 @@ fun Modifier.fieldChrome(invalid: Boolean = false, multiline: Boolean = false): 
     } else {
         val shape = RoundedCornerShape(Theme.fieldRadius)
         val motion = tween<Color>(180, easing = EaseOut)
-        val edge by animateColorAsState(if (invalid) Theme.coral else if (focused) Theme.mango else Theme.borderSoft, motion, label = "edge")
-        val ring = if (invalid) Theme.coral.copy(alpha = 0.2f) else Theme.mango.copy(alpha = 0.5f)
+        val edge by animateColorAsState(if (invalid) Theme.destructive else if (focused) Theme.mango else Theme.borderSoft, motion, label = "edge")
+        val ring = if (invalid) Theme.destructive.copy(alpha = 0.2f) else Theme.mango.copy(alpha = 0.5f)
         val ringShown by animateFloatAsState(if (focused || invalid) 1f else 0f, tween(180, easing = EaseOut), label = "ring")
         this
             .onFocusChanged { focused = it.hasFocus }
             .focusRequester(requester)
             .heightIn(min = if (multiline) 112.dp else 48.dp)
             .outerRing(ring, ringShown, Theme.fieldRadius)
-            .background(Theme.inputFill, shape)
+            .background(if (invalid) Theme.coralWash else Theme.inputFill, shape)
             .border(Theme.borderWidth, edge, shape)
             .padding(horizontal = 16.dp, vertical = if (multiline) 12.dp else 0.dp)
     }
@@ -961,5 +961,13 @@ private fun <T> OnChange(value: T, action: (T) -> Unit) {
             previous[0] = value
             latest(value)
         }
+    }
+}
+
+@Composable
+fun FieldError(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Glyph("circle-alert", 14.dp, tint = Theme.coralText, modifier = Modifier.padding(top = 1.5.dp))
+        Text(text, style = Theme.text(13, FontWeight.SemiBold), color = Theme.coralText)
     }
 }

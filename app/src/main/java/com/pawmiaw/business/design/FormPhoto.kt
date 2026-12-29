@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -325,7 +324,7 @@ fun FormPhoto(
             }
         }
         if (draft.value.removed) {
-            FlowLayout(spacing = 4.dp, centered = true, modifier = Modifier.widthIn(max = 160.dp)) {
+            FlowLayout(spacing = 4.dp, centered = true, modifier = Modifier) {
                 Text(removedNote, style = Theme.text(12), color = Theme.inkSoft, textAlign = TextAlign.Center)
                 Text(
                     L("Undo"),
@@ -336,7 +335,7 @@ fun FormPhoto(
             }
         }
         if (error != null) {
-            Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 160.dp))
+            FieldError(error)
         }
     }
 }

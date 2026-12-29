@@ -278,7 +278,7 @@ fun DateRangeField(
                 }
             }
         }
-        if (error != null) Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+        if (error != null) FieldError(error)
     }
     PickerPopover(open) {
         RangePicker(start.value, end.value, startLabel, endLabel, single, minLength, min) { from, to ->
@@ -297,7 +297,7 @@ private fun RangeEndTile(icon: String, label: String, value: String, empty: Bool
             .fillMaxWidth()
             .heightIn(min = 68.dp)
             .background(Theme.inputFill, shape)
-            .border(Theme.borderWidth, if (invalid) Theme.coral else if (open) Theme.blue else Theme.borderSoft, shape)
+            .border(Theme.borderWidth, if (invalid) Theme.destructive else if (open) Theme.blue else Theme.borderSoft, shape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

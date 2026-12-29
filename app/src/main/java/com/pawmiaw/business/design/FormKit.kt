@@ -291,7 +291,7 @@ fun FormBlock(
 
 @Composable
 private fun BlockTitle(title: String, hint: String?, required: Boolean, modifier: Modifier = Modifier) {
-    val coral = Theme.coral
+    val coral = Theme.destructive
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
         Text(
             buildAnnotatedString {
@@ -324,7 +324,8 @@ fun FormGridLayout(
         if (measurables.isEmpty()) return@Layout layout(0, 0) {}
         val gap = spacing.roundToPx()
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else minimum.roundToPx()
-        val count = (columns ?: ((width + gap) / (minimum.roundToPx() + gap))).coerceIn(1, measurables.size.coerceAtLeast(1))
+        val fit = if (minimum == Dp.Infinity) 1 else ((width + gap) / (minimum.roundToPx() + gap)).coerceAtLeast(1)
+        val count = (columns ?: filledGridColumns(measurables.size, fit)).coerceIn(1, measurables.size)
         val cell = ((width - gap * (count - 1)) / count).coerceAtLeast(0)
         val rows = measurables.chunked(count)
         val placed = rows.map { row ->
@@ -354,7 +355,7 @@ fun FormGridLayout(
 @Composable
 fun FormGrid(minimum: Dp = 208.dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val compact = LocalSizeClass.current != SizeClass.regular
-    FormGridLayout(minimum = minimum, columns = if (compact) 1 else null, modifier = modifier, content = content)
+    FilledGrid(minimum = if (compact) Dp.Infinity else minimum, modifier = modifier, content = content)
 }
 
 // MARK: - Choices
@@ -463,7 +464,7 @@ private fun <Value> FormChoicesGrid(
     modifier: Modifier,
     clears: Boolean = false,
 ) {
-    FormGridLayout(minimum = minimum, columns = if (stacked) 1 else null, stretch = true, modifier = modifier) {
+    FilledGrid(minimum = if (stacked) Dp.Infinity else minimum, stretch = true, modifier = modifier) {
         options.forEach { option ->
             val on = isOn(option.value)
             val reason = option.unavailableReason.nonEmpty
@@ -677,7 +678,7 @@ fun FormFacts(items: List<FormFact?>, minimum: Dp = 208.dp, modifier: Modifier =
     val shown = items.filterNotNull().filter { it.content != null || it.value.nonEmpty != null }
     if (shown.isEmpty()) return
     val blockHue = LocalFormHue.current
-    FormGridLayout(minimum = minimum, stretch = true, modifier = modifier) {
+    FilledGrid(minimum = minimum, stretch = true, modifier = modifier) {
         shown.forEach { fact ->
             Row(
                 Modifier
@@ -758,7 +759,8 @@ fun FormNotice(
     Row(
         modifier
             .fillMaxWidth()
-            .background(Theme.wash(color, 14.0), RoundedCornerShape(Theme.boxRadius))
+            .background(if (tone == FormNotice.Tone.danger) Theme.coralWash else Theme.wash(color, 14.0), RoundedCornerShape(Theme.boxRadius))
+            .then(if (tone == FormNotice.Tone.danger) Modifier.border(Theme.borderWidth, Theme.destructive.copy(alpha = 0.55f), RoundedCornerShape(Theme.boxRadius)) else Modifier)
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,

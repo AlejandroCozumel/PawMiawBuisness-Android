@@ -359,7 +359,7 @@ fun ProviderModal(
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                             Column(
                                 Modifier
-                                    .widthIn(max = 704.dp)
+
                                     .fillMaxWidth()
                                     .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -417,11 +417,11 @@ private fun ModalHeader(
     inDialog: Boolean = false,
 ) {
     val tone = accent.color
-    val rule = Theme.mix(tone, 45.0, Theme.borderSoft)
+    val rule = Theme.cardRule(tone)
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Theme.wash(tone, 26.0))
+            .background(Theme.cardBand(tone))
             .drawWithContent {
                 drawContent()
                 val line = 1.5.dp.toPx()
@@ -439,11 +439,11 @@ private fun ModalHeader(
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(13.6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(38.4.dp).rotate(-4f), contentAlignment = Alignment.Center) {
-                    Box(Modifier.matchParentSize().background(Theme.wash(tone, 72.0), CircleShape))
+                    Box(Modifier.matchParentSize().background(if (accent == ModalAccent.coral) Theme.coral else Theme.wash(tone, 72.0), CircleShape))
                     Glyph(
                         systemImage,
                         20.8.dp,
-                        tint = if (accent == ModalAccent.coral) Theme.destructive else Theme.inkStrong,
+                        tint = accent.ink,
                         modifier = Modifier.rotate(4f),
                     )
                     val url = APIConfig.assetURL(pebbleImageURL)
@@ -561,7 +561,7 @@ private fun ModalFooter(
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
-            Modifier.widthIn(max = 704.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.4.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             footerSummary?.invoke()

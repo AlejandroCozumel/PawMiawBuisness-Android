@@ -1,4 +1,5 @@
 package com.pawmiaw.business
+import androidx.compose.ui.unit.sp
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -81,7 +82,7 @@ fun IconBadge(
     modifier: Modifier = Modifier,
 ) {
     val inkColor = when (ink) {
-        IconBadge.Ink.onAccent -> Theme.onBlue
+        IconBadge.Ink.onAccent -> if (accent in listOf(Theme.lime, Theme.mango, Theme.butter)) Theme.inkOnBright else Theme.onBlue
         IconBadge.Ink.strong -> if (washPercent != null) Theme.inkStrong else Theme.inkOnBright
         IconBadge.Ink.accent -> accent
     }
@@ -218,7 +219,7 @@ private fun ModuleHeaderBody(
             .cardShadow(shape)
             .clip(shape)
             .background(Theme.surface, shape)
-            .border(Theme.borderWidth, Theme.blue, shape),
+            .border(Theme.borderWidth, Theme.heroOutline, shape),
     ) {
         AnimatedContent(
             targetState = collapsed,
@@ -286,12 +287,14 @@ private class HeaderParts(
                 if (titleAccessory != null) MovesWithDay { FlowLayout(spacing = 6.dp) { titleAccessory.invoke() } }
                 if (wide) drawer?.invoke() else PhoneDrawer()
                 if (stats.isNotEmpty() && (showDetails || stats.any { it.action != null })) {
-                    val statScroll = rememberScrollState()
-                    MovesWithDay(Modifier.bleed(16.dp)) {
-                        Row(
-                            Modifier.horizontalOverflowFade(statScroll).horizontalScroll(statScroll).padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) { stats.forEach { StatChip(it) } }
+                    if (showDetails) StatTiles(stats) else {
+                        val statScroll = rememberScrollState()
+                        MovesWithDay(Modifier.bleed(16.dp)) {
+                            Row(
+                                Modifier.horizontalOverflowFade(statScroll).horizontalScroll(statScroll).padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) { stats.forEach { StatChip(it) } }
+                        }
                     }
                 }
                 if (actions != null && (showDetails || !actionsOnRow)) ActionRow(scrolls = true, Modifier.bleed(16.dp))
@@ -363,7 +366,7 @@ private class HeaderParts(
                 .size(36.dp)
                 .background(Theme.surface, CircleShape)
                 // On the hero: its blue edge, as the hero's buttons.
-                .border(Theme.borderWidth, Theme.blue, CircleShape),
+                .border(Theme.borderWidth, Theme.heroOutline, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Glyph("chevron-up", 16.dp, tint = Theme.inkSoft, modifier = Modifier.rotate(turn))
@@ -375,25 +378,56 @@ private class HeaderParts(
 /** A stat folded to one line: its dot, label and value. */
 @Composable
 private fun StatChip(stat: ModuleStat) {
-    val tone = stat.tone
+    val tone = if (stat.active) Color.White else if (stat.tone == Theme.blue) Theme.heroOutline else stat.tone
     val action = stat.action
     Row(
         Modifier
             .then(if (action != null) Modifier.plainButton(onClick = action) else Modifier)
             .alpha(if (stat.muted) 0.6f else 1f)
             .height(32.dp)
-            .background(if (stat.active) Theme.surface else Theme.surface.copy(alpha = 0.64f), CapsuleShape)
-            .border(Theme.borderWidth, if (stat.active) Theme.blue else Theme.blue.copy(alpha = 0.55f), CapsuleShape)
+            .background(if (stat.active) Theme.heroOutline else Theme.surface, CapsuleShape)
+            .border(Theme.borderWidth, if (stat.active) Theme.heroOutline else Theme.heroOutline.copy(alpha = 0.4f), CapsuleShape)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(8.dp).background(tone, CircleShape))
-        Text(stat.label, style = brandText(12, FontWeight.Bold), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stat.label, style = brandText(12, FontWeight.Bold), color = if (stat.active) Color.White else Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            stat.value, style = brandText(14, FontWeight.ExtraBold).copy(fontFeatureSettings = "tnum"), color = if (stat.attention) Color.White else Theme.inkStrong,
+            stat.value, style = brandText(14, FontWeight.ExtraBold).copy(fontFeatureSettings = "tnum"), color = if (stat.active || stat.attention) Color.White else Theme.inkStrong,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = if (stat.attention) Modifier.background(Theme.destructive, CapsuleShape).padding(horizontal = 6.dp) else Modifier,
+            modifier = if (stat.attention) Modifier.background(Theme.coral, CapsuleShape).padding(horizontal = 6.dp) else Modifier,
         )
+    }
+}
+
+@Composable
+private fun StatTiles(stats: List<ModuleStat>) {
+    val style = brandText(10.5, FontWeight.ExtraBold).copy(letterSpacing = 1.05.sp)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val words = stats.flatMap { it.label.uppercase(appLocale).split(' ') }
+    val longest = words.maxOf { measurer.measure(it, style).size.width }
+    val minimum = with(androidx.compose.ui.platform.LocalDensity.current) { maxOf(124.dp, 70.dp + longest.toDp()) }
+    FilledGrid(minimum, spacing = 1.dp, stretch = true, modifier = Modifier.background(Theme.borderSoft)) {
+        stats.forEach { stat ->
+            val action = stat.action
+            Column(
+                Modifier.background(if (stat.active) Theme.surfaceMuted else Theme.surface)
+                    .then(if (action == null) Modifier else Modifier.plainButton(onClick = action))
+                    .alpha(if (stat.muted) 0.55f else 1f),
+            ) {
+                Box(Modifier.fillMaxWidth().height(3.dp).background(if (stat.active) stat.tone else Color.Transparent))
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(26.dp).background(Theme.wash(stat.tone, 30.0), CircleShape), contentAlignment = Alignment.Center) {
+                            Glyph(stat.icon, 14.dp, tint = Theme.inkStrong)
+                        }
+                        Text(stat.label.uppercase(appLocale), style = style, color = Theme.inkSoft)
+                    }
+                    Text(stat.value, style = Theme.heading(24), color = if (stat.attention) Theme.destructive else Theme.inkStrong)
+                    stat.hint?.takeIf { it.isNotBlank() }?.let { Text(it, style = Theme.text(12), color = Theme.inkSoft) }
+                }
+            }
+        }
     }
 }

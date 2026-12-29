@@ -86,6 +86,11 @@ fun DepositSheet(
     }
 
     fun submit() {
+        if (working) return
+        if (device.stale) {
+            Toast.error(L("Close yesterday’s register first."))
+            return
+        }
         if (!form.check(listOf("amount" to (if ((amount.value ?: 0) <= 0) L("Enter the deposit amount") else null)))) return
         if (method.value == "cash" && device.sessionId == null) {
             Toast.error(L("Open the register to take a cash deposit"))
@@ -95,7 +100,7 @@ fun DepositSheet(
             "amount" to (amount.value ?: 0),
             "method" to method.value,
             "reference" to (if (method.value == "cash") null else reference.value.nonEmpty),
-            "registerSessionId" to device.sessionId,
+            "registerSessionId" to device.sessionId.takeUnless { device.stale },
             "clientRequestId" to (if (takeWith != null) null else requestId),
         )
         working = true

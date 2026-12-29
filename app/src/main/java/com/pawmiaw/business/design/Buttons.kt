@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -275,20 +275,20 @@ fun PMButtonStyle(
         ButtonVariant.primary -> if (inHeader) Theme.navy else Theme.onBlue
         ButtonVariant.outline -> tint ?: Theme.blue
         ButtonVariant.link -> tint ?: Theme.blue
-        ButtonVariant.destructive -> Theme.coral
+        ButtonVariant.destructive -> if (LocalHeaderButtons.current) Color.White else Theme.coralText
         ButtonVariant.ghost -> tint ?: Theme.inkStrong
     }
     val background = when (variant) {
         ButtonVariant.primary -> if (inHeader) Color(0xFFFFB000) else Theme.blue
         ButtonVariant.outline -> Theme.surface
-        ButtonVariant.destructive -> Theme.coral.copy(alpha = 0.1f)
+        ButtonVariant.destructive -> if (inHeader) Theme.coral else Theme.coralWash
         ButtonVariant.ghost, ButtonVariant.link -> Color.Transparent
     }
     // On the blue hero every filled button has the hero's own edge, as its card and chips (the owner, 15 Dec 2026).
     val edge = when (variant) {
         ButtonVariant.primary -> if (inHeader) Theme.blue else null
         ButtonVariant.outline -> if (inHeader) Theme.blue else (tint ?: Theme.blue)
-        ButtonVariant.destructive -> if (inHeader) Theme.blue else Theme.coral
+        ButtonVariant.destructive -> if (inHeader) Theme.heroOutline else Theme.destructive
         else -> null
     }
     val shape = RoundedCornerShape(Theme.buttonRadius)
@@ -299,7 +299,7 @@ fun PMButtonStyle(
             .offset(y = pressOffset)
             .graphicsLayer { alpha = (if (isEnabled) 1f else 0.5f) * pressAlpha }
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
-            .height(height)
+            .heightIn(min = height)
             .background(background, shape)
             .then(if (edge != null) Modifier.border(Theme.borderWidth, edge, shape) else Modifier)
             .then(
@@ -358,7 +358,7 @@ fun PMButtonContent(
     val spinnerTint = when (variant) {
         ButtonVariant.primary -> if (LocalHeaderButtons.current) Theme.navy else Theme.onBlue
         ButtonVariant.outline, ButtonVariant.link -> Theme.blue
-        ButtonVariant.destructive -> Theme.coral
+        ButtonVariant.destructive -> if (LocalHeaderButtons.current) Color.White else Theme.coralText
         ButtonVariant.ghost -> tint ?: Theme.inkStrong
     }
     val glyph = if (size == ButtonSize.small) 14.dp else 16.dp

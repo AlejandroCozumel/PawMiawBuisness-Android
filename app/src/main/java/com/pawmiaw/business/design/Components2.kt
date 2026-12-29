@@ -185,7 +185,7 @@ private fun NoticeCardBody(
         NoticeCard.Look.inline -> Column(
             modifier
                 .fillMaxWidth()
-                .background(Theme.wash(color, 10.0), box)
+                .background(if (tone == NoticeCard.Tone.problem) Theme.coralWash else Theme.wash(color, 10.0), box)
                 .border(Theme.borderWidth, Theme.mix(color, 55.0, Theme.borderSoft), box)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -239,7 +239,7 @@ private fun NoticeCardBody(
             Row(
                 modifier
                     .fillMaxWidth()
-                    .background(Theme.wash(color, 10.0), card)
+                    .background(if (tone == NoticeCard.Tone.problem) Theme.coralWash else Theme.wash(color, 10.0), card)
                     .border(Theme.borderWidth, Theme.mix(color, 45.0, Theme.borderSoft), card)
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -655,14 +655,14 @@ fun SectionCard(
             .cardShadow(shape)
             .clip(shape)
             .background(Theme.surface, shape)
-            .border(Theme.borderWidth, Theme.cardBorder, shape),
+            .border(Theme.borderWidth, Theme.cardEdge(accent) ?: Theme.cardBorder, shape),
     ) {
         Row(
-            Modifier.fillMaxWidth().background(Theme.wash(accent, 45.0)).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().background(Theme.cardBand(accent)).padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) IconBadge(icon = icon, accent = accent, size = 32.dp, iconSize = 16.dp, ink = IconBadge.Ink.strong, washPercent = 35.0)
+            if (icon != null) BandIcon(icon, accent)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = Theme.heading(18), color = Theme.inkStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 subtitle.nonEmpty?.let { Text(it, style = Theme.text(13), color = Theme.inkSoft) }
@@ -670,7 +670,7 @@ fun SectionCard(
             Spacer(Modifier.width(8.dp))
             trailing()
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(accent))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.cardRule(accent)))
         content()
     }
 }
@@ -718,8 +718,8 @@ fun NeedsCard(
         modifier
             .fillMaxWidth()
             .cardShadow(shape)
-            .background(attentionColor?.let { Theme.wash(it, 12.0) } ?: Theme.surface, shape)
-            .border(Theme.borderWidth, attentionColor ?: Theme.cardBorder, shape)
+            .background(if (Theme.isUrgent(attentionColor)) Theme.coralWash else Theme.surface, shape)
+            .border(Theme.borderWidth, Theme.cardEdge(attentionColor) ?: Theme.cardBorder, shape)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -786,27 +786,25 @@ fun NeedsRow(
 
 /** A one-line card that opens a page (web `LinkLine`): a 32 disc, a 14 bold title, a 12 hint (red and bold when it needs someone). */
 @Composable
-fun LinkLine(title: String, icon: String, hint: String? = null, attention: Boolean = false, modifier: Modifier = Modifier) {
+fun LinkLine(title: String, icon: String, hint: String? = null, attention: Boolean = false, modifier: Modifier = Modifier, missing: String? = null, iconTone: Color = Theme.blue) {
     val shape = RoundedCornerShape(Theme.cardRadius)
     Row(
         modifier
             .fillMaxWidth()
             .cardShadow(shape)
-            .background(Theme.surface, shape)
-            .border(Theme.borderWidth, Theme.borderSoft, shape)
+            .background(if (attention) Theme.coralWash else Theme.surface, shape)
+            .border(Theme.borderWidth, if (attention) Theme.destructive else Theme.borderSoft, shape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(32.dp).background(if (attention) Theme.wash(Theme.destructive, 12.0) else Theme.surfaceMuted, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { Glyph(icon, 16.dp, tint = if (attention) Theme.destructive else Theme.blue) }
+        BandIcon(icon, if (attention) Theme.destructive else iconTone)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
             hint.nonEmpty?.let {
                 Text(it, style = Theme.text(12, if (attention) FontWeight.Bold else FontWeight.Normal), color = if (attention) Theme.destructive else Theme.inkSoft)
             }
+            missing.nonEmpty?.let { Chip.missing(it) }
         }
     }
 }
@@ -824,6 +822,7 @@ fun BoardStrip(
     link: (() -> Unit)? = null,
     folded: MutableState<Boolean>? = null,
     modifier: Modifier = Modifier,
+    icon: String? = null,
 ) {
     val turn by animateFloatAsState(if (folded?.value == true) -90f else 0f, tween(200), label = "strip chevron")
     val style = Theme.heading(17)
@@ -831,13 +830,14 @@ fun BoardStrip(
         modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .background(Theme.wash(dot, 21.0))
+            .background(Theme.cardBand(dot))
             .then(if (folded != null) Modifier.plainButton { folded.value = !folded.value } else Modifier)
             .padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(LocalContentColor provides Theme.inkStrong, LocalTextStyle provides style) {
+            icon.nonEmpty?.let { BandIcon(it, dot) }
             Text(title, style = style, modifier = Modifier.weight(1f, fill = false))
             if (count != null) Text("$count", Modifier.background(dot, CapsuleShape).padding(horizontal = 9.dp, vertical = 2.dp), style = style.monospacedDigit(), color = if (dot == Theme.blue) Theme.onBlue else Theme.navy)
             if (linkTitle != null && link != null) {
@@ -865,12 +865,13 @@ fun BoardSectionCard(
     link: (() -> Unit)? = null,
     folded: MutableState<Boolean>? = null,
     modifier: Modifier = Modifier,
+    icon: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ListCard(modifier = modifier) {
-        BoardStrip(title, count, tone, linkTitle, link, folded)
+        BoardStrip(title, count, tone, linkTitle, link, folded, icon = icon)
         if (folded?.value != true) {
-            RowDivider(color = tone)
+            RowDivider(color = Theme.cardRule(tone))
             content()
         }
     }
@@ -898,6 +899,7 @@ fun EdgeRow(
         modifier
             .fillMaxWidth()
             .alpha(if (dimmed) 0.75f else 1f)
+            .background(if (Theme.isUrgent(edge)) Theme.coralWash else Theme.surface)
             .drawWithContent {
                 drawContent()
                 drawRect(edge, size = Size(3.dp.toPx(), size.height))
@@ -1028,5 +1030,15 @@ fun EdgeRowBody(
             facts()
             step()
         }
+    }
+}
+
+@Composable
+fun BandIcon(icon: String, tone: Color = Theme.blue, size: Dp = 34.dp) {
+    val shape = RoundedCornerShape(Theme.chipRadius)
+    Box(Modifier.size(size).background(Theme.wash(tone, 24.0), shape)
+        .border(Theme.borderWidth, Theme.mix(tone, 50.0, Theme.borderSoft), shape),
+        contentAlignment = Alignment.Center) {
+        Glyph(icon, size * 0.47f, tint = if (Theme.isUrgent(tone)) Theme.destructive else Theme.inkStrong)
     }
 }

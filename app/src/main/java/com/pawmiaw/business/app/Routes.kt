@@ -87,6 +87,7 @@ fun RouteView(route: ProviderRoute, modifier: Modifier = Modifier) {
                 is ProviderRoute.storeRegister -> StoreScreen(opensRegister = true, registerLocationId = route.locationId)
                 is ProviderRoute.invoicesToCharge -> InvoicesScreen(opensOnCharging = true, chargingLocationId = route.locationId)
                 ProviderRoute.recordsToComplete -> RecordsScreen(initialView = RecordsListView.toComplete)
+                is ProviderRoute.groupSession -> com.pawmiaw.business.services.SvcSessionScreen(sessionId = route.id)
                 is ProviderRoute.bookVisit -> BookVisitScreen(prefill = route.prefill)
                 is ProviderRoute.storeCheckout -> StoreCheckoutScreen(prefill = route.prefill)
                 is ProviderRoute.schedule -> ScheduleScreen(filter = route.filter)

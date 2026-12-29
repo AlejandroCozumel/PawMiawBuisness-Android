@@ -134,13 +134,14 @@ enum class WorkspaceRole(val rawValue: String) {
 
 /** The kinds of business a workspace runs (`enabledCategories`). */
 enum class BusinessCategory(val rawValue: String) {
-    vet("vet"), emergency("emergency"), groomer("groomer"), boarding("boarding"), daycare("daycare"),
+    vet("vet"), emergency("emergency"), pharmacy("pharmacy"), groomer("groomer"), boarding("boarding"), daycare("daycare"),
     sitter("sitter"), walker("walker"), trainer("trainer"), other("other");
 
     val label: String
         get() = when (this) {
             vet -> L("Veterinary clinic")
             emergency -> L("Emergency")
+            pharmacy -> L("Pharmacy")
             groomer -> L("Grooming")
             boarding -> L("Boarding")
             daycare -> L("Daycare")
@@ -153,4 +154,28 @@ enum class BusinessCategory(val rawValue: String) {
     companion object {
         fun from(raw: String?): BusinessCategory? = entries.firstOrNull { it.rawValue == raw }
     }
+}
+
+val Permission.isReadOnly: Boolean get() = when (this) {
+    Permission.appointmentsView,
+    Permission.staysView,
+    Permission.hospitalView,
+    Permission.catalogView,
+    Permission.inventoryView,
+    Permission.clientsView,
+    Permission.recordsView,
+    Permission.followupsView,
+    Permission.inboxView,
+    Permission.staffView,
+    Permission.billingView,
+    Permission.financeDesk,
+    Permission.financeView,
+    Permission.olfatoChat,
+    Permission.notificationsAppointments,
+    Permission.notificationsProviderFollowups,
+    Permission.notificationsRecordsDocumentation,
+    Permission.notificationsBilling,
+    Permission.notificationsClientMessages,
+    Permission.notificationsClientFacingReminders -> true
+    else -> false
 }

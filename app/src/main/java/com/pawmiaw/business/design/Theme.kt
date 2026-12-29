@@ -146,7 +146,13 @@ object Theme {
     // MARK: Shape (styles/radius.css; --organic is 0, so every corner is even)
     val borderWidth = 2.dp
     val cardBorder: Color @Composable @ReadOnlyComposable get() = borderSoft
-    val heroFill: Color @Composable @ReadOnlyComposable get() = mix(blue, 45.0, surface)
+    val heroFill: Color @Composable @ReadOnlyComposable get() = mix(heroOutline, if (LocalIsDark.current) 22.0 else 13.0, surface)
+    val heroOutline = blueFixed
+
+    @Composable fun isUrgent(tone: Color?) = tone == destructive || tone == coral
+    @Composable fun cardBand(tone: Color?) = if (isUrgent(tone)) coralWash else surfaceMuted
+    @Composable fun cardRule(tone: Color?) = if (isUrgent(tone)) destructive else borderSoft
+    @Composable fun cardEdge(tone: Color?): Color? = if (isUrgent(tone)) destructive else null
     val cardRadius: Dp = 28.dp      // --radius-card: cards, panels, modals, the module header
     val boxRadius: Dp = 16.dp       // --radius-box: a bordered box or row inside a card, a menu
     val fieldRadius: Dp = 16.dp     // --radius-field: inputs, selects, switch cards
@@ -176,7 +182,7 @@ enum class ProviderState(val rawValue: String) {
             waiting -> SchemeColor(hex("#fca51f"), hex("#fca51f"))
             active -> scheme(Triple(0, 106, 252), Triple(91, 157, 255))
             done -> scheme(Triple(48, 164, 108), Triple(76, 195, 138))
-            problem -> scheme(Triple(214, 60, 47), Triple(255, 122, 107))
+            problem -> Theme.destructivePair
             closed -> scheme(Triple(102, 117, 138), Triple(139, 150, 168))
         }
 

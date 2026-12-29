@@ -229,6 +229,12 @@ fun PlanReadOnlyStrip(workspace: ProviderWorkspace, modifier: Modifier = Modifie
 @Composable
 fun PlanBanners(workspace: ProviderWorkspace) {
     if (!PlanAccess.managesPlan(workspace)) return
+    var choosingPlan by remember { mutableStateOf(false) }
+    if (choosingPlan) {
+        AppSheet(onDismissRequest = { choosingPlan = false }) {
+            OnboardPlansScreen(workspace = workspace, modifier = Modifier.sheetPresentation(setOf(PresentationDetent.large))) { choosingPlan = false }
+        }
+    }
     val openURL = rememberOpenURL()
     val (working, perform) = rememberPlanAction()
     val r = PlanAccess.of(workspace)
@@ -264,7 +270,7 @@ fun PlanBanners(workspace: ProviderWorkspace) {
                 actionTitle = L("Update card and pay"),
                 isWorking = working,
                 // A new card pays the bill owed and the renewals (PlanAccess.updateCard).
-                action = { perform { PlanAccess.updateCard(openURL) } },
+                action = { perform { if (!PlanAccess.updateCard(openURL)) choosingPlan = true } },
             )
             "cancel_pending" -> if (days in 1..7) {
                 NoticeCard(

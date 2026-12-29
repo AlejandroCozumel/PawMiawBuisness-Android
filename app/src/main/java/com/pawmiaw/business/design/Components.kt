@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -410,6 +409,10 @@ fun HueChip(text: String, hue: Hue = Hue.grey, systemImage: String? = null, modi
 
 /** `Chip.Tone`, `Chip.Size`. */
 object Chip {
+    @Composable fun missing(text: String, size: Size = Size.small) {
+        Chip(text, tone = Tone.danger, icon = "circle-alert", size = size)
+    }
+
     sealed class Tone {
         data object muted : Tone()
         data object danger : Tone()
@@ -480,7 +483,7 @@ fun Chip(
     }
     val fill = when (tone) {
         Chip.Tone.muted -> Theme.surfaceMuted
-        Chip.Tone.danger -> Theme.wash(Theme.destructive, 12.0)
+        Chip.Tone.danger -> Theme.coralWash
         Chip.Tone.warn -> Theme.wash(Theme.mango, 25.0)
         Chip.Tone.good -> Theme.wash(Theme.lime, 30.0)
         Chip.Tone.info -> Theme.wash(Theme.aqua, 22.0)
@@ -489,7 +492,7 @@ fun Chip(
     }
     val defaultInk = when (tone) {
         Chip.Tone.muted -> Theme.inkSoft
-        Chip.Tone.danger -> Theme.destructive
+        Chip.Tone.danger -> Theme.coralText
         is Chip.Tone.custom -> if ((percent ?: 24.0) >= 100) Theme.inkOnBright else Theme.inkStrong
         else -> Theme.inkStrong
     }
@@ -499,9 +502,9 @@ fun Chip(
         size == Chip.Size.header && inHeader -> Modifier.border(Theme.borderWidth, Theme.blue, CapsuleShape)
         outlined -> Modifier.border(Theme.borderWidth, Theme.borderSoft, CapsuleShape)
         ring -> Modifier.border(Theme.borderWidth, color, CapsuleShape)
-        border != null -> Modifier.border(
+        border != null || tone == Chip.Tone.danger -> Modifier.border(
             if (size == Chip.Size.large || size == Chip.Size.header) 1.5.dp else 1.dp,
-            Theme.mix(color, border, Theme.borderSoft),
+            Theme.mix(color, border ?: 55.0, Theme.borderSoft),
             CapsuleShape,
         )
         else -> Modifier
@@ -550,7 +553,7 @@ fun Chip(
                     tint = iconInk ?: Color.Unspecified,
                 )
             }
-            Text(if (ring) text.uppercase() else text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (ring) text.uppercase() else text, maxLines = if (tone == Chip.Tone.danger) 3 else 1, overflow = TextOverflow.Ellipsis)
             if (count != null) Text("$count", style = style.monospacedDigit())
         }
     }
@@ -646,7 +649,7 @@ fun CountBadge(count: Int, color: Color = Theme.destructive, cap: Int = 99, modi
         modifier.background(color, CapsuleShape).sizeIn(minWidth = 20.dp, minHeight = 20.dp).padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (count > cap) "$cap+" else "$count", style = brandText(10.9, FontWeight.ExtraBold), color = Color.White)
+        Text(if (count > cap) "$cap+" else "$count", style = brandText(10.9, FontWeight.ExtraBold), color = if (LocalIsDark.current) Theme.inkOnBright else Color.White)
     }
 }
 
@@ -751,11 +754,12 @@ fun ToneIcon(
     glyph: Dp = 14.dp,
     dot: Boolean = false,
     modifier: Modifier = Modifier,
+    selectedInk: Color = Color.White,
 ) {
     val quiet = if (LocalIsDark.current) Theme.mix(tone.color, 70.0, Theme.inkStrong) else tone.fill
-    val ink = if (selected) Color.White else quiet
+    val ink = if (selected) selectedInk else quiet
     Box(
-        modifier.size(size).background(if (selected) Color.White.copy(alpha = 0.2f) else Theme.wash(tone.color, 24.0), CircleShape),
+        modifier.size(size).background(if (selected) selectedInk.copy(alpha = 0.2f) else Theme.wash(tone.color, 24.0), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (dot) Box(Modifier.size(8.dp).background(ink, CircleShape)) else Glyph(icon, glyph, tint = ink)
@@ -1020,7 +1024,7 @@ fun EmptyState(
         Text(cleanTitle, Modifier.padding(top = 12.dp), style = Theme.heading(20), color = Theme.inkStrong, textAlign = TextAlign.Center)
         val shown = message.nonEmpty
         if (shown != null) {
-            Text(shown, Modifier.widthIn(max = 512.dp).padding(top = 4.dp), style = brandText(14), color = Theme.inkSoft, textAlign = TextAlign.Center)
+            Text(shown, Modifier.padding(top = 4.dp), style = brandText(14), color = Theme.inkSoft, textAlign = TextAlign.Center)
         }
         if ((actionTitle != null && action != null) || extraActions != null) {
             FlowLayout(spacing = 10.dp, centered = true, modifier = Modifier.padding(top = 16.dp)) {
@@ -1041,7 +1045,7 @@ fun ErrorState(message: String, modifier: Modifier = Modifier, retry: (suspend (
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Glyph("triangle-alert", 24.dp, tint = Theme.coral)
+        Glyph("triangle-alert", 24.dp, tint = Theme.destructive)
         Text(message, style = Theme.bodyFont, color = Theme.inkStrong, textAlign = TextAlign.Center)
         if (retry != null) {
             PMButton(L("Try again"), variant = ButtonVariant.outline, size = ButtonSize.compact) { scope.launch { retry() } }

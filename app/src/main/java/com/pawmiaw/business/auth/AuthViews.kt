@@ -135,7 +135,7 @@ fun AuthScaffold(screen: Any, back: (() -> Unit)?, modifier: Modifier = Modifier
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Column(Modifier.padding(32.dp).widthIn(max = 440.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.padding(32.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                         if (back != null) AuthBackButton(tint = Theme.inkStrong, action = back)
                         form()
                     }
@@ -166,7 +166,7 @@ fun AuthScaffold(screen: Any, back: (() -> Unit)?, modifier: Modifier = Modifier
                         .navigationBarsPadding(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 28.dp)) { form() }
+                    Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 28.dp)) { form() }
                 }
             }
             // The same header over the status bar: what scrolls up never shows under the clock.
@@ -495,7 +495,7 @@ fun AuthCodeField(code: MutableState<String>, form: FormState, modifier: Modifie
                 )
             }
         }
-        if (error != null) Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+        if (error != null) FieldError(error)
     }
 }
 
@@ -503,7 +503,7 @@ fun AuthCodeField(code: MutableState<String>, form: FormState, modifier: Modifie
 private fun CodeBox(digit: Char?, current: Boolean, invalid: Boolean) {
     val shape = RoundedCornerShape(16.dp)
     val edge by animateColorAsState(
-        if (invalid) Theme.coral else if (current) Theme.blue else Theme.borderSoft, tween(150, easing = EaseOut), label = "edge",
+        if (invalid) Theme.destructive else if (current) Theme.blue else Theme.borderSoft, tween(150, easing = EaseOut), label = "edge",
     )
     Box(
         Modifier

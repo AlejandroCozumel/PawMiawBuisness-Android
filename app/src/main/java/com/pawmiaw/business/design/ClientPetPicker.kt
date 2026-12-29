@@ -450,7 +450,7 @@ private fun ClientList(
                 systemImage = "user-round-plus", variant = ButtonVariant.outline, size = ButtonSize.compact, fullWidth = true, action = onAdd,
             )
         }
-        if (clientError != null) Text(clientError, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+        if (clientError != null) FieldError(clientError)
     }
 }
 
@@ -477,7 +477,7 @@ private fun ChosenRow(chosen: PickedClient, key: String, form: FormState?, onOpe
 /** "Words *" with the coral mark. */
 @Composable
 private fun requiredLabel(text: String, required: Boolean = true) = buildAnnotatedString {
-    val coral = Theme.coral
+    val coral = Theme.destructive
     append(text)
     if (required) withStyle(SpanStyle(color = coral)) { append(" *") }
 }
@@ -531,7 +531,7 @@ private fun PetChoice(
                 }
             }
         }
-        if (petError != null) Text(petError, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+        if (petError != null) FieldError(petError)
     }
 }
 

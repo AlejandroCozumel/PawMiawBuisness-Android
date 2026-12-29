@@ -259,9 +259,9 @@ fun PhoneField(
     )
 
     val motion = tween<Color>(160, easing = EaseOut)
-    val edge by animateColorAsState(if (error != null) Theme.coral else if (typing) Theme.mango else Theme.borderSoft, motion, label = "edge")
+    val edge by animateColorAsState(if (error != null) Theme.destructive else if (typing) Theme.mango else Theme.borderSoft, motion, label = "edge")
     val ringShown by animateFloatAsState(if (typing || error != null) 1f else 0f, tween(160, easing = EaseOut), label = "ring")
-    val ring = if (error != null) Theme.coral.copy(alpha = 0.2f) else Theme.mango.copy(alpha = 0.5f)
+    val ring = if (error != null) Theme.destructive.copy(alpha = 0.2f) else Theme.mango.copy(alpha = 0.5f)
 
     Column(modifier.formScrollTarget(key ?: label, form), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FieldLabel(label, required = required, optional = optional, modifier = Modifier.padding(bottom = 2.dp))
@@ -321,7 +321,7 @@ fun PhoneField(
                 }
             }
         }
-        if (error != null) Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+        if (error != null) FieldError(error)
         hint.nonEmpty?.let { Text(it, style = Theme.text(12), color = Theme.inkSoft) }
     }
     if (choosing) {

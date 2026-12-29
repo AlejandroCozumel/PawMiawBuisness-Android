@@ -236,6 +236,8 @@ data class BookingPrefill(
     val notes: String? = null,
     /** "Sin cita": the pet is here now. */
     val walkIn: Boolean = false,
+    val onTheWayId: String? = null,
+    val emergency: Boolean = false,
     /** The visit this is booked again from: it says who they are when the client's page doesn't open. */
     val visitId: String? = null,
 )
@@ -299,6 +301,7 @@ sealed class ProviderRoute {
     data class invoicesToCharge(val locationId: String?) : ProviderRoute()
     data object recordsToComplete : ProviderRoute()
     /** Book a visit with what the asking screen knows (Schedule's booking). */
+    data class groupSession(val id: String) : ProviderRoute()
     data class bookVisit(val prefill: BookingPrefill) : ProviderRoute()
     /** The Store's counter with a client, pet and lines already in the cart. */
     data class storeCheckout(val prefill: StorePrefill) : ProviderRoute()

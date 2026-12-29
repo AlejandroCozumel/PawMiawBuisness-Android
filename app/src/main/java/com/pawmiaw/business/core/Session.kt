@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -162,19 +163,36 @@ class SessionStore private constructor() {
     }
 
     /** Checks the stored session once with the server; signs out when it ended. */
-    suspend fun revalidate() {
+    private var revalidatingTask: kotlinx.coroutines.Deferred<Unit>? = null
+
+    suspend fun revalidate() = kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+        val task = revalidatingTask ?: scope.async {
+            try { validateCurrent() } finally { revalidatingTask = null }
+        }.also { revalidatingTask = it }
+        task.await()
+    }
+
+    private suspend fun validateCurrent() {
+        val token = SessionToken.current
+        val wasSignedIn = user != null
+        fun expire() {
+            clear()
+            if (wasSignedIn) Toast.error(L("Your session expired. Please sign in again."))
+        }
         if (SessionToken.current == null) { phase = Phase.signedOut; return }
         try {
             val body: ValidateBody = API.get("/auth/validate-session")
+            if (SessionToken.current != token) return
             val user = body.user
             if (body.valid && user != null) {
                 remember(user)
                 phase = Phase.signedIn(user)
             } else {
-                clear()
+                expire()
             }
         } catch (e: APIError) {
-            if (e.status == 401) clear()
+            if (SessionToken.current != token) return
+            if (e.status == 401) expire()
             // Offline: keep the person signed in with what we know.
             else if (phase == Phase.checking) phase = user?.let { Phase.signedIn(it) } ?: Phase.signedOut
         }

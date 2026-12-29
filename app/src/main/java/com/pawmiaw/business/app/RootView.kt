@@ -24,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -122,6 +123,7 @@ private fun SystemBarsFollow(dark: Boolean) {
         val activity = view.context.findActivity() as? ComponentActivity ?: return@LaunchedEffect
         val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        activity.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Theme.canvasPair.resolve(dark).toArgb()))
         activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
 }

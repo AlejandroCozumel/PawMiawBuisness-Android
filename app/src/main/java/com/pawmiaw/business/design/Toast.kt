@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -215,18 +214,18 @@ private fun ToastCard(item: ToastCenter.Item, onTap: () -> Unit) {
     Row(
         Modifier
             .padding(horizontal = 20.dp)
-            .widthIn(max = 420.dp)
+
             .fillMaxWidth()
             .softShadow(shape, Theme.navy.copy(alpha = 0.14f), radius = 24.dp, y = 12.dp)
-            .background(Theme.wash(tone, 14.0), shape)
-            .border(Theme.borderWidth, tone.copy(alpha = 0.45f), shape)
+            .background(if (item.isError) Theme.coralWash else Theme.wash(tone, 14.0), shape)
+            .border(Theme.borderWidth, if (item.isError) tone else tone.copy(alpha = 0.45f), shape)
             .plainButton(role = null, onClick = onTap)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Glyph(if (item.isError) "octagon-x" else "circle-check", 16.dp, tint = tone, modifier = Modifier.padding(top = 2.dp))
-        Text(item.text, style = Theme.text(14, FontWeight.SemiBold), color = tone, modifier = Modifier.weight(1f))
+        Glyph(if (item.isError) "octagon-x" else "circle-check", 18.dp, tint = tone, modifier = Modifier.padding(top = 2.dp))
+        Text(item.text, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
     }
 }

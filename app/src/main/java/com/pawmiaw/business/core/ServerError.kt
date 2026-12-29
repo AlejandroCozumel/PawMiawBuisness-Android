@@ -28,7 +28,7 @@ class ServerErrorBody(val error: String, val code: String?, val fields: Map<Stri
             }
             if (text == null) text = obj["message"].string
             if (text.isNullOrEmpty()) return null
-            val message = if (text == "Unauthorized" || text == "No autorizado.") L("Your session expired. Please sign in again.") else text
+            val message = text
             return ServerErrorBody(message, code, fields)
         }
 

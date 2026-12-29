@@ -32,20 +32,27 @@ object PetWeight {
 }
 
 object Money {
+    fun symbol(currency: String? = null): String = when ((currency ?: Workspace.shared.currency).uppercase()) {
+        "EUR" -> "€"
+        "PEN" -> "S/"
+        "GTQ" -> "Q"
+        "CRC" -> "₡"
+        else -> "$"
+    }
     /** "$1,234.50 MXN" — the web's `formatMoney`. */
     fun format(cents: Int?, currency: String? = null): String {
         val value = (cents ?: 0) / 100.0
         val locale = if (LocalizationManager.currentLanguage == AppLanguage.spanish) Locale("es", "MX") else Locale.US
         val formatter = NumberFormat.getNumberInstance(locale).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }
         val code = (currency ?: Workspace.shared.currency).uppercase()
-        return "$" + formatter.format(value) + " " + code
+        return symbol(code) + formatter.format(value) + " " + code
     }
 
     /** "$1,234.50" without the currency, for tight rows. */
-    fun short(cents: Int?): String {
+    fun short(cents: Int?, currency: String? = null): String {
         val value = (cents ?: 0) / 100.0
-        val formatter = NumberFormat.getNumberInstance(Locale.US).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }
-        return "$" + formatter.format(value)
+        val formatter = NumberFormat.getNumberInstance(appLocale).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }
+        return symbol(currency) + formatter.format(value)
     }
 
     /** An amount typed by a person to cents; null when there is none or it can't be read. */

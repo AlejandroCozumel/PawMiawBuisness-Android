@@ -605,7 +605,7 @@ fun ConsentsCard(
             Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), contentAlignment = Alignment.Center) { ConsentSpinner() }
         } else if (problem != null && list == null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(problem, style = Theme.smallFont, color = Theme.inkSoft, modifier = Modifier.weight(1f, fill = false))
+                FieldError(problem, Modifier.weight(1f, fill = false))
                 PMButton(L("Try again"), variant = ButtonVariant.outline, size = ButtonSize.compact) { scope.launch { load() } }
             }
         } else {
@@ -639,7 +639,7 @@ fun ConsentsCard(
                     Glyph("signature", 18.dp, tint = Theme.inkStrong)
                     Text(L("Consents"), style = Theme.sectionFont, color = Theme.inkStrong)
                 }
-                if (missing > 0) StatusChip(text = if (missing == 1) L("1 missing") else LF("%d missing", missing), state = ProviderState.waiting)
+                if (missing > 0) StatusChip(text = if (missing == 1) L("1 missing") else LF("%d missing", missing), state = ProviderState.problem)
             }
             content()
             if (canManage) {
@@ -732,8 +732,8 @@ private fun ConsentRequirementBox(lines: List<ConsentLine>, missing: Int) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background((if (missing > 0) Theme.mango else ProviderState.done.color).copy(alpha = 0.12f), shape)
-            .border(Theme.borderWidth, (if (missing > 0) Theme.mango else Theme.borderSoft).copy(alpha = 0.6f), shape)
+            .background(if (missing > 0) Theme.coralWash else Theme.surfaceMuted, shape)
+            .border(Theme.borderWidth, if (missing > 0) Theme.destructive.copy(alpha = 0.55f) else Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -741,10 +741,10 @@ private fun ConsentRequirementBox(lines: List<ConsentLine>, missing: Int) {
         for (line in lines) {
             val signed = line.satisfied == true
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph(if (signed) "checkmark.seal.fill" else "exclamationmark.circle.fill", 13.dp, tint = if (signed) ProviderState.done.color else Theme.goldText)
+                Glyph(if (signed) "checkmark.seal.fill" else "exclamationmark.circle.fill", 13.dp, tint = if (signed) ProviderState.done.color else Theme.destructive)
                 Text(line.title ?: "", style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(6.dp))
-                Text(if (signed) L("Signed") else L("Missing"), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
+                if (signed) Text(L("Signed"), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft) else Chip.missing(L("Missing"))
             }
         }
     }

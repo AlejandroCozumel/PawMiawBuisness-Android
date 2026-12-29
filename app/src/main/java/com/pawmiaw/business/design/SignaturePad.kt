@@ -2,7 +2,6 @@ package com.pawmiaw.business
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import android.content.res.Resources
 import android.graphics.Bitmap
@@ -73,7 +72,7 @@ fun SignaturePad(
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             Modifier
-                .widthIn(max = 480.dp)
+
                 .fillMaxWidth()
                 .aspectRatio(SignaturePad.size.width / SignaturePad.size.height)
                 // The ink stays in the box, as it does in the image that is saved.

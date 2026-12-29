@@ -60,6 +60,10 @@ object LocalizationManager {
     /** Every table but the shared one, merged: the last resort for a key. */
     private var merged: Map<String, String> = emptyMap()
 
+    // Module LF wrappers pass the translated template to format(). Preserve its table
+    // even when two tables translate different keys to identical plural text.
+    private var singularTemplates = java.util.IdentityHashMap<String, String>()
+
     val locale: Locale get() = currentLanguage.locale
 
     fun init() {
@@ -104,6 +108,16 @@ object LocalizationManager {
         }
         tables = loaded
         merged = all
+        singularTemplates = java.util.IdentityHashMap<String, String>().apply {
+            for ((name, table) in loaded) for ((key, template) in table) {
+                if (key.startsWith("%d ")) singular(key, name)?.let { put(template, it) }
+            }
+        }
+    }
+
+    fun singular(key: String, table: String?): String? {
+        val one = "$key@one"
+        return table?.let { tables[it]?.get(one) } ?: tables["Localizable"]?.get(one) ?: merged[one]
     }
 
     fun localizedString(key: String, table: String?): String {
@@ -126,8 +140,13 @@ object LocalizationManager {
     fun javaFormat(format: String): String =
         format.replace(Regex("%(\\d+\\$)?@"), "%$1s").replace(Regex("%(\\d+\\$)?l+([dui])"), "%$1d").replace(Regex("%(\\d+\\$)?u"), "%$1d")
 
+    fun formatted(key: String, table: String?, args: Array<out Any?>): String {
+        val one = if (key.startsWith("%d ") && args.firstOrNull() == 1) singular(key, table) else null
+        return format(one ?: localizedString(key, table), args)
+    }
+
     fun format(format: String, args: Array<out Any?>): String =
-        runCatching { String.format(locale, javaFormat(format), *args) }.getOrElse { format }
+        runCatching { String.format(locale, javaFormat(if (args.firstOrNull() == 1) singularTemplates[format] ?: format else format), *args) }.getOrElse { format }
 }
 
 /** A sentence from a module's table first ("Schedule"), then the shared one. */
@@ -137,7 +156,7 @@ fun localized(key: String, table: String?): String = LocalizationManager.localiz
 fun L(key: String): String = LocalizationManager.localizedString(key, null)
 
 /** A sentence with `%@` / `%d` arguments, in the app's language. */
-fun LF(key: String, vararg arguments: Any?): String = LocalizationManager.format(L(key), arguments)
+fun LF(key: String, vararg arguments: Any?): String = LocalizationManager.formatted(key, null, arguments)
 
 /** "1 visit" / "3 visits": the key's `one` and `other` forms, each with `%d`. */
 fun LP(count: Int, one: String, other: String): String = LocalizationManager.format(L(if (count == 1) one else other), arrayOf(count))
