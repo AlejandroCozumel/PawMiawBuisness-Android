@@ -90,10 +90,13 @@ data class StaysUnit(
     val dayRateCents: Int? = null,
     val notes: String? = null,
     val photoUrl: String? = null,
+    /** Every photo in order; `photoUrl` is the first. None from an older server. */
+    val photos: List<String>? = null,
     val sortOrder: Int? = null,
     val status: String? = null,
     val locationId: String? = null,
 ) {
+    val allPhotos: List<String> get() = PhotoSet.of(photos, photoUrl)
     val unitKind: String get() = kind ?: "kennel"
     val seats: Int get() = maxOf(1, capacity ?: 1)
 }
@@ -156,10 +159,14 @@ data class StaysUpdate(
     val message: String? = null,
     val mood: String? = null,
     val photoUrl: String? = null,
+    /** Every photo in order; `photoUrl` is the first. None from an older server. */
+    val photos: List<String>? = null,
     val authorName: String? = null,
     val visitId: String? = null,
     val createdAt: String? = null,
-)
+) {
+    val allPhotos: List<String> get() = PhotoSet.of(photos, photoUrl)
+}
 
 @Serializable
 data class StaysContact(
@@ -506,9 +513,13 @@ data class StaysVisitReport(
     val message: String? = null,
     val mood: String? = null,
     val photoUrl: String? = null,
+    /** Every photo in order; `photoUrl` is the first. None from an older server. */
+    val photos: List<String>? = null,
     val stayPetId: String? = null,
     val createdAt: String? = null,
-)
+) {
+    val allPhotos: List<String> get() = PhotoSet.of(photos, photoUrl)
+}
 
 /** What a visit's detail adds to the visit (`/provider-homestays/{id}/visits/{visitId}`). */
 @Serializable

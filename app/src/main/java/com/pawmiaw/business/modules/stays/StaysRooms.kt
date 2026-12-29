@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -139,6 +141,22 @@ fun StaysRoomsView(canManage: Boolean, modifier: Modifier = Modifier) {
                 APIConfig.assetURL(unit.photoUrl)?.let { url ->
                     Box(Modifier.fillMaxWidth().height(120.dp).background(Theme.surfaceMuted)) {
                         AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                        if (unit.allPhotos.size > 1) {
+                            val words = LF("%d photos", unit.allPhotos.size)
+                            Row(
+                                Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(10.dp)
+                                    .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(50))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .clearAndSetSemantics { contentDescription = words },
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Glyph("images", 13.dp, tint = Color.White)
+                                Text("${unit.allPhotos.size}", style = Theme.text(12, FontWeight.Bold), color = Color.White)
+                            }
+                        }
                     }
                 }
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -399,12 +417,12 @@ private fun StaysRoomSheet(
     val daily = remember { mutableStateOf<Int?>(null) }
     val notes = remember { mutableStateOf("") }
     val active = remember { mutableStateOf(true) }
-    val draft = remember { mutableStateOf(PhotoDraft()) }
+    val photos = remember { mutableStateOf(emptyList<PhotoSetItem>()) }
     val shareWithKind = remember { mutableStateOf(true) }
     var working by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
 
-    val hasPhoto = draft.value.data != null || (unit?.photoUrl != null && !draft.value.removed)
+    val hasPhoto = photos.value.isNotEmpty()
     /** Ten identical kennels, one upload: the other rooms of this type still without a photo. */
     val bare = rooms.filter { it.id != unit?.id && it.unitKind == kind.value && it.photoUrl == null && (unit == null || it.locationId == unit.locationId) }
 
@@ -432,14 +450,15 @@ private fun StaysRoomSheet(
                     workspace.locationId?.let { values["locationId"] = it }
                     API.post("/provider-stays/units", body = values)
                 }
-                // The photo goes up (or comes off) once the room itself is saved; a photo that fails never loses the rest.
+                // The photos go up (or come off) once the room itself is saved; one that fails never loses the rest.
                 try {
-                    val photo = draft.value.data
-                    if (photo != null) {
-                        ImageUpload.upload<StaysUnit>(photo, to = "/provider-stays/units/${saved.id}/photo")
-                    } else if (unit?.photoUrl != null && draft.value.removed) {
-                        API.send("DELETE", "/provider-stays/units/${saved.id}/photo")
-                    }
+                    val path = "/provider-stays/units/${saved.id}/photos"
+                    PhotoSet.save(
+                        before = unit?.allPhotos ?: emptyList(),
+                        items = photos.value,
+                        add = { files -> API.multipart<StaysUnit>(path, files = files).allPhotos },
+                        order = { urls -> API.put<StaysUnit>(path, body = mapOf("photos" to urls)).allPhotos },
+                    )
                     if (hasPhoto && shareWithKind.value && bare.isNotEmpty()) {
                         API.send("POST", "/provider-stays/units/${saved.id}/photo/share", body = mapOf("onlyEmpty" to true))
                     }
@@ -448,7 +467,8 @@ private fun StaysRoomSheet(
                         when (api.code) {
                             "invalid_image" -> L("The photo must be a JPG, PNG or WebP image.")
                             "image_too_large" -> L("The photo must be 5 MB or smaller.")
-                            else -> L("The room was saved, but the photo couldn’t be. Try again.")
+                            "photo_unknown" -> L("The room’s photos changed meanwhile. Open it again.")
+                            else -> L("The room was saved, but the photos couldn’t be. Try again.")
                         },
                     )
                 }
@@ -471,7 +491,7 @@ private fun StaysRoomSheet(
         subtitle = L("Rooms appear on the board in the order you add them."),
         systemImage = "bed-double",
         accent = ModalAccent.aqua,
-        isDirty = started && (name.value != (unit?.name ?: "") || !draft.value.isEmpty),
+        isDirty = started && (name.value != (unit?.name ?: "") || photos.value.map { it.id } != (unit?.allPhotos ?: emptyList<String>())),
         form = form,
         primaryTitle = L("Save room"),
         isWorking = working,
@@ -510,11 +530,8 @@ private fun StaysRoomSheet(
             FormBlock(question = FormQuestion.notes, title = L("Notes")) {
                 PMTextField(L("Notes"), text = notes, prompt = L("e.g. Heated floor, garden view, for dogs under 15 kg"), multiline = true, icon = "notebook-pen")
             }
-            FormBlock(question = FormQuestion.settings, title = L("Photo"), systemImage = "camera") {
-                PhotoField(
-                    label = L("Photo"), hint = L("The room as a family would see it: the bed, the space, the view. Optional."),
-                    currentURL = unit?.photoUrl, draft = draft, optional = false, removedNote = L("The photo is removed when you save."),
-                )
+            FormBlock(question = FormQuestion.settings, title = L("Photos"), hint = L("The room as a family would see it: the bed, the space, the view. The first one is the cover. Optional."), systemImage = "camera") {
+                PhotoSetField(photos, disabled = working)
                 if (hasPhoto && bare.isNotEmpty()) {
                     ToggleRow(
                         title = if (bare.size == 1) L("Also use it for the other room of this type") else LF("Also use it for the %d other rooms of this type", bare.size),
@@ -538,6 +555,7 @@ private fun StaysRoomSheet(
         nightly.value = if ((unit?.nightlyRateCents ?: 0) > 0) unit?.nightlyRateCents else null
         daily.value = if ((unit?.dayRateCents ?: 0) > 0) unit?.dayRateCents else null
         notes.value = unit?.notes ?: ""
+        photos.value = (unit?.allPhotos ?: emptyList()).map { PhotoSetItem(it) }
         active.value = unit?.let { it.status != "archived" } ?: true
         started = true
     }

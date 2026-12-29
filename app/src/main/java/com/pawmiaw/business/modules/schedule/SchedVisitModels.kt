@@ -135,9 +135,13 @@ data class SchedVisitUpdate(
     val message: String? = null,
     val mood: String? = null,
     val photoUrl: String? = null,
+    /** Every photo in order; `photoUrl` is the first. None from an older server. */
+    val photos: List<String>? = null,
     val authorName: String? = null,
     val createdAt: String? = null,
-)
+) {
+    val allPhotos: List<String> get() = PhotoSet.of(photos, photoUrl)
+}
 
 // MARK: - The owner's grooming request (`/provider-appointments/{id}/groom-request`)
 

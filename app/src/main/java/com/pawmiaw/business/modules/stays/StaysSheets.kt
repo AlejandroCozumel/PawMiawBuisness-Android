@@ -188,7 +188,7 @@ fun StaysReportCardSheet(
     var petId by remember { mutableStateOf<String?>(null) }
     var mood by remember { mutableStateOf<String?>(null) }
     val message = remember { mutableStateOf("") }
-    val photo = remember { mutableStateOf(PhotoDraft()) }
+    val photos = remember { mutableStateOf(emptyList<PhotoSetItem>()) }
     var known by remember { mutableStateOf<StaysStay?>(null) }
     var working by remember { mutableStateOf(false) }
     var recordingIncident by remember { mutableStateOf(false) }
@@ -217,7 +217,7 @@ fun StaysReportCardSheet(
                 petId?.let { fields["stayPetId"] = it }
                 mood?.let { fields["mood"] = it }
                 visitId?.let { fields["visitId"] = it }
-                val files = photo.value.data?.let { listOf(API.UploadFile(field = "photo", fileName = "photo.jpg", mimeType = "image/jpeg", data = it)) } ?: emptyList()
+                val files = PhotoSet.files(photos.value)
                 API.multipart<StaysUpdate>("/provider-stays/$stayId/updates", fields = fields.toList(), files = files)
                 when (onApp()) {
                     null -> Toast.show(L("Report card saved."))
@@ -242,7 +242,7 @@ fun StaysReportCardSheet(
         subtitle = shownOnApp?.let { if (it) L("Goes to the family in their PawMiaw app, with a notification.") else L("The family isn’t on PawMiaw: the report card stays on the stay.") },
         systemImage = "send",
         accent = ModalAccent.aqua,
-        isDirty = message.value.isNotEmpty() || photo.value.data != null,
+        isDirty = message.value.isNotEmpty() || photos.value.isNotEmpty(),
         form = form,
         primaryTitle = if (shownOnApp == false) L("Save the report card") else L("Send to the family"),
         isWorking = working,
@@ -295,8 +295,8 @@ fun StaysReportCardSheet(
                     multiline = true, icon = "message-square-heart",
                 )
             }
-            FormBlock(question = FormQuestion.notes, title = L("Photo"), systemImage = "camera") {
-                PhotoField(label = L("Photo"), hint = L("Owners love seeing their pet mid-stay."), draft = photo, allowsRemove = false)
+            FormBlock(question = FormQuestion.notes, title = L("Photos"), hint = L("Owners love seeing their pet mid-stay."), systemImage = "camera") {
+                PhotoSetField(photos, disabled = working)
             }
         }
     }

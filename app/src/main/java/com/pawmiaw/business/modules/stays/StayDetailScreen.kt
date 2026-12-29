@@ -543,9 +543,7 @@ fun StaysReportCardView(
             .background(Theme.surface, shape)
             .border(Theme.borderWidth, if (incident) Theme.destructive else Theme.borderSoft, shape),
     ) {
-        update.photoUrl.nonEmpty?.let { url ->
-            PhotoThumb(url) { PhotoPicture(url = url, fills = true, modifier = Modifier.fillMaxWidth().height(220.dp).background(Theme.surfaceMuted)) }
-        }
+        SavedPhotos(update.allPhotos)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowLayout(spacing = 6.dp) {
                 Text(

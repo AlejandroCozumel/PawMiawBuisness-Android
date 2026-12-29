@@ -750,23 +750,36 @@ fun SchedVisitUpdatesCard(appointment: SchedAppointment, canSend: Boolean, modif
                 }
                 updates.forEach { update ->
                     val shape = RoundedCornerShape(Theme.boxRadius)
-                    Row(
-                        Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, shape).padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        update.photoUrl.nonEmpty?.let { url ->
-                            PhotoThumb(url, among = updates.mapNotNull { it.photoUrl.nonEmpty }) {
-                                PhotoPicture(url = url, fills = true, modifier = Modifier.size(60.dp).clip(RoundedCornerShape(Theme.chipRadius)).background(Theme.surfaceMuted))
-                            }
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    val photos = update.allPhotos
+
+                    @Composable
+                    fun Words(modifier: Modifier) {
+                        Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(update.message ?: "", style = Theme.text(14), color = Theme.inkStrong)
                             Text(
                                 listOf(StaysWords.mood(update.mood)?.let { "${it.emoji} ${it.label}" }, update.authorName, DateText.dayTime(update.createdAt))
                                     .mapNotNull { it.nonEmpty }.joinToString(" · "),
                                 style = Theme.captionFont, color = Theme.inkSoft,
                             )
+                        }
+                    }
+                    // One photo beside the words; several above them.
+                    val box = Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, shape).padding(10.dp)
+                    if (photos.size > 1) {
+                        Column(box, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.clip(RoundedCornerShape(Theme.chipRadius))) {
+                                SavedPhotos(photos, among = updates.flatMap { it.allPhotos }, height = 180.dp)
+                            }
+                            Words(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(box, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                            photos.firstOrNull()?.let { url ->
+                                PhotoThumb(url, among = updates.flatMap { it.allPhotos }) {
+                                    PhotoPicture(url = url, fills = true, modifier = Modifier.size(60.dp).clip(RoundedCornerShape(Theme.chipRadius)).background(Theme.surfaceMuted))
+                                }
+                            }
+                            Words(Modifier.weight(1f))
                         }
                     }
                 }
@@ -785,14 +798,14 @@ private fun SchedVisitUpdateSheet(appointmentId: String, petName: String) {
     val form = remember { FormState() }
     var mood by remember { mutableStateOf<String?>(null) }
     val message = remember { mutableStateOf("") }
-    val photo = remember { mutableStateOf(PhotoDraft()) }
+    val photos = remember { mutableStateOf(emptyList<PhotoSetItem>()) }
     var working by remember { mutableStateOf(false) }
 
     fun send() {
         if (!form.check(listOf("message" to if (message.value.nonEmpty == null) L("Write a line for the family.") else null))) return
         val fields = mutableListOf("message" to message.value.trim())
         mood?.let { fields.add("mood" to it) }
-        val files = photo.value.data?.let { listOf(API.UploadFile(field = "photo", fileName = "update.jpg", mimeType = "image/jpeg", data = it)) } ?: emptyList()
+        val files = PhotoSet.files(photos.value)
         val parts = fields.toList()
         working = true
         scope.launch {
@@ -814,7 +827,7 @@ private fun SchedVisitUpdateSheet(appointmentId: String, petName: String) {
     ProviderModal(
         title = L("Update for the family"), subtitle = L("Goes to the family in their PawMiaw app, with a notification."),
         systemImage = "send", accent = ModalAccent.aqua,
-        isDirty = message.value.isNotEmpty() || photo.value.data != null || mood != null, form = form,
+        isDirty = message.value.isNotEmpty() || photos.value.isNotEmpty() || mood != null, form = form,
         primaryTitle = L("Send to the family"), isWorking = working, primaryIcon = "send",
         onPrimary = { send() },
     ) {
@@ -836,8 +849,8 @@ private fun SchedVisitUpdateSheet(appointmentId: String, petName: String) {
                     prompt = LF("e.g. Bath done, drying now — %@ is being a star", petName), multiline = true, icon = "message-circle",
                 )
             }
-            FormBlock(question = FormQuestion.notes, title = L("Photo"), systemImage = "camera") {
-                PhotoField(label = L("Photo"), hint = L("Families love a photo mid-visit."), draft = photo, allowsRemove = false)
+            FormBlock(question = FormQuestion.notes, title = L("Photos"), hint = L("Families love a photo mid-visit."), systemImage = "camera") {
+                PhotoSetField(photos, disabled = working)
             }
         }
     }

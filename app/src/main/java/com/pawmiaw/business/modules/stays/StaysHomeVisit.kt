@@ -501,11 +501,7 @@ private fun StaysHomeVisitSheetBody(
                                     .clip(shape)
                                     .border(Theme.borderWidth, Theme.borderSoft, shape),
                             ) {
-                                report.photoUrl.nonEmpty?.let { url ->
-                                    PhotoThumb(url, among = reports.mapNotNull { it.photoUrl.nonEmpty }) {
-                                        PhotoPicture(url = url, fills = true, modifier = Modifier.fillMaxWidth().height(180.dp).background(Theme.surfaceMuted))
-                                    }
-                                }
+                                SavedPhotos(report.allPhotos, among = reports.flatMap { it.allPhotos }, height = 180.dp)
                                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     StaysWords.mood(report.mood)?.let { Text(it.emoji) }
                                     Text(report.message ?: "", style = Theme.text(14), color = Theme.inkStrong)
