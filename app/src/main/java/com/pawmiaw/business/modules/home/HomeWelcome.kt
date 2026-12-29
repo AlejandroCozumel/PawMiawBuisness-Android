@@ -205,7 +205,7 @@ object HomeWelcomeText {
         when (role) {
             "owner" -> return L("Owner")
             "admin" -> return L("Admin")
-            "receptionist" -> return L("Front desk")
+            "receptionist" -> return L("Receptionist")
             "care_staff" -> return L("Grooming, walking and care")
         }
         val clinic = categories.contains("vet") || categories.contains("emergency")

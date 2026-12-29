@@ -389,7 +389,7 @@ private fun OnboardOffers(model: OnboardSetupModel, form: FormState) {
     val cards = model.catalog?.categories ?: emptyList()
     val roomy = LocalConfiguration.current.screenWidthDp >= 600
     // Large text: one a row, so no word is cut in two.
-    val minimum = if (LocalDensity.current.fontScale >= 1.6f) 260.dp else if (roomy) 200.dp else 140.dp
+    val minimum = if (LocalDensity.current.fontScale >= 1.6f) 260.dp else if (roomy) 170.dp else 140.dp
     FilledGrid(minimum = minimum, stretch = true, modifier = Modifier.formScrollTarget("categories", form)) {
         cards.forEach { card ->
             key(card.id) {
