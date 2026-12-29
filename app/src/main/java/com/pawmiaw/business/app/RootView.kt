@@ -153,8 +153,10 @@ fun RootView() {
                     session.revalidate()
                     // The plan may have paused or reopened while the app was away.
                     if (session.phase is SessionStore.Phase.signedIn && workspace.phase == Workspace.Phase.ready) {
-                        // A plan in trouble asks Stripe first (back from its page, a payment may be in).
-                        if (PlanAccess.inTrouble(workspace.current)) PlanAccess.askStripe()
+                        // A plan in trouble asks Stripe or the store first (back from its page, a payment may be in);
+                        // so does one whose page in Google Play was just opened from here.
+                        if (PlanAccess.inTrouble(workspace.current) || PlanPurchase.managing) PlanAccess.askStore()
+                        PlanPurchase.managing = false
                         workspace.refresh()
                     } else if (session.phase is SessionStore.Phase.signedIn && workspace.phase == Workspace.Phase.none) {
                         // A business may have been made, or joined, meanwhile.

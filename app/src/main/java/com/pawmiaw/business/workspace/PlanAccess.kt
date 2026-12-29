@@ -125,6 +125,28 @@ object PlanAccess {
         return DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(appLocale).withZone(zone(w)).format(date)
     }
 
+    /** "4 de noviembre" (this year, or near: a week of free days over New Year) or "4 de noviembre de 2027", on the business's clock. */
+    fun day(date: Instant): String {
+        val zone = zone(Workspace.shared.current)
+        val now = Instant.now()
+        val near = date.atZone(zone).year == now.atZone(zone).year || ChronoUnit.DAYS.between(minOf(now, date), maxOf(now, date)) < 90
+        return DateText.format(date, if (near) "dMMMM" else "dMMMMyyyy", zone)
+    }
+
+    /** Paid on the web (Stripe), or in a store. */
+    fun onStripe(w: ProviderWorkspace): Boolean = w.billingProvider == "stripe"
+    fun onAppStore(w: ProviderWorkspace): Boolean = w.billingProvider == "apple_iap"
+    fun onGooglePlay(w: ProviderWorkspace): Boolean = w.billingProvider == "google_play"
+    fun inStore(w: ProviderWorkspace): Boolean = onAppStore(w) || onGooglePlay(w)
+    fun storeName(w: ProviderWorkspace): String = if (onAppStore(w)) "App Store" else "Google Play"
+
+    /** Days left of the free days (the last one reads 1), or null outside them. */
+    fun trialDaysLeft(w: ProviderWorkspace): Int? {
+        val r = of(w)
+        if (r.phase != "trial") return null
+        return (r.until ?: DateText.parse(w.trialEndsAt))?.let { daysLeft(it, zone(w)) }
+    }
+
     /** The plan's name as the plans page shows it: Free, Starter, Business, Clínica. */
     fun planName(plan: String?): String? = when (plan) {
         "free" -> L("Free@plan")
@@ -134,7 +156,7 @@ object PlanAccess {
         else -> null
     }
 
-    /** The plan's page on the web (plans, card, keeping a cancelled plan). */
+    /** The web's Subscription page: a plan paid with Stripe is changed there. */
     fun billingURL(): String = APIConfig.webURL("provider/billing").toString()
 
     // MARK: The locked screen's words (whoever manages the plan)
@@ -143,9 +165,9 @@ object PlanAccess {
     fun lockedTitle(w: ProviderWorkspace): String? {
         val r = of(w)
         return when (r.reason) {
-            "trial_ended" -> r.since?.let { LF("Your trial ended on %@", longDate(it, w)) } ?: L("Your trial ended")
+            "trial_ended" -> r.since?.let { LF("Your free days ended on %@", day(it)) } ?: L("Your free days ended")
             "payment_failed" -> L("We couldn’t charge your plan")
-            "plan_ended" -> r.since?.let { LF("Your plan ended on %@", longDate(it, w)) } ?: L("Your plan ended")
+            "plan_ended" -> r.since?.let { LF("Your plan ended on %@", day(it)) } ?: L("Your plan ended")
             "refunded" -> L("Your plan was refunded")
             else -> null
         }
@@ -154,9 +176,10 @@ object PlanAccess {
     fun lockedText(w: ProviderWorkspace): String? {
         val r = of(w)
         return when (r.reason) {
-            "trial_ended" -> LF("Everything you added is saved. Choose a plan to keep using %@.", w.name)
+            "trial_ended" -> LF("Everything you added is saved. Choose a plan, or continue on Free, and %@ opens again.", w.name)
+            "payment_failed" -> if (inStore(w)) LF("The store couldn’t charge it and %1\$@ is paused. Update how you pay in %2\$@ and it opens again, just as you left it.", w.name, storeName(w))
             // The day the payment failed (`paymentFailedAt`), never when it closed; no date from an older server.
-            "payment_failed" -> r.paymentFailedAt?.let { LF("The payment of %1\$@ didn’t go through and %2\$@ is paused. Update the card or pay the bill, and it opens right away, just as you left it.", longDate(it, w), w.name) }
+            else r.paymentFailedAt?.let { LF("The payment of %1\$@ didn’t go through and %2\$@ is paused. Update the card or pay the bill, and it opens right away, just as you left it.", day(it), w.name) }
                 ?: LF("The last payment didn’t go through and %@ is paused. Update the card or pay the bill, and it opens right away, just as you left it.", w.name)
             "plan_ended" -> LF("Everything is saved. Choose a plan and %@ opens again.", w.name)
             "refunded" -> LF("Choose a plan to open %@ again.", w.name)
@@ -174,7 +197,7 @@ object PlanAccess {
     }
 
     /** The locked screen's button: pay what is owed, or choose a plan. */
-    fun paysNow(w: ProviderWorkspace): Boolean = of(w).reason == "payment_failed"
+    fun paysNow(w: ProviderWorkspace): Boolean = of(w).reason == "payment_failed" && !inStore(w)
 
     fun primaryTitle(w: ProviderWorkspace): String = if (paysNow(w)) L("Update card and pay") else L("Choose a plan")
 
@@ -199,11 +222,6 @@ object PlanAccess {
             "checkout" -> openURL(billingURL())
             else -> Workspace.shared.refresh()
         }
-    }
-
-    /** The locked screen's or strip's button: a new card that pays the bill, or the plans on the web. */
-    suspend fun primaryAction(w: ProviderWorkspace, openURL: (String) -> Unit) {
-        if (paysNow(w)) updateCard(openURL) else openURL(billingURL())
     }
 
     /**
@@ -233,11 +251,11 @@ object PlanAccess {
     }
 
     /**
-     * "Revisar otra vez", and coming back to the app: Stripe is asked about the plan now, so a
-     * payment its webhook hasn't brought yet opens the business at once. Never fails: an older
-     * server, or Stripe being slow, only means the saved status is read after it.
+     * "Revisar otra vez", and coming back to the app: Stripe or the store is asked about the plan
+     * now, so a payment its webhook hasn't brought yet opens the business at once. Never fails: an
+     * older server, or a store being slow, only means the saved status is read after it.
      */
-    suspend fun askStripe() {
+    suspend fun askStore() {
         try {
             API.send("POST", "/provider-subscriptions/stripe/refresh")
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -247,7 +265,7 @@ object PlanAccess {
         }
     }
 
-    /** A plan worth asking Stripe about on returning: paused, or a payment being retried. */
+    /** A plan worth asking about on returning: paused, or a payment being retried. */
     fun inTrouble(w: ProviderWorkspace?): Boolean {
         val r = w?.let { of(it) } ?: return false
         return r.fromServer && (r.locked || r.phase == "payment_retrying")

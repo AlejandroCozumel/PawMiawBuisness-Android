@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
 
 //
 //  The setup's page (iOS SetupView.swift): the same short header and one big button as every
-//  drawer (`ProviderModal` as a page), its bars Plan · Money · Business · Services · Location ·
+//  drawer (`ProviderModal` as a page), its bars Money · Business · Services · Location ·
 //  Spaces, and what is still missing said where the button will be. Shown by the gate in place
 //  of the workspace until the server says setup is done; then the ready page (ReadyPage.kt).
 //  Someone who can't edit the workspace reads "Your workspace is almost ready".
@@ -170,7 +170,7 @@ private fun OnboardSetupPage(model: OnboardSetupModel, form: FormState, pickZone
     if (leaving) OnboardLeaveSheet { leaving = false }
 }
 
-internal fun setupSteps(index: Int) = ModalSteps(listOf(L("Plan"), L("Money"), L("Business"), L("Services"), L("Location"), L("Spaces")), index)
+internal fun setupSteps(index: Int) = ModalSteps(listOf(L("Money"), L("Business"), L("Services"), L("Location"), L("Spaces")), index)
 
 /** "Finish later?": what is saved stays; the ways out are signing out or another business. */
 @Composable

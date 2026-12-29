@@ -163,7 +163,7 @@ enum class OnboardStep(val rawValue: String) {
 enum class OnboardPage {
     money, business, services, location, spaces;
 
-    val bar: Int get() = ordinal + 1
+    val bar: Int get() = ordinal
     val step: OnboardStep
         get() = when (this) {
             money -> OnboardStep.region

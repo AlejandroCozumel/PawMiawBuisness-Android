@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 
 //
 //  "Continue on Free" (paw-miaw-backend routes/provider-billing.ts `previewFreePlanRoute`,
@@ -56,11 +56,15 @@ data class FreePlanPreview(
     data class Limits(val users: Int? = null, val locations: Int? = null, val storageBytes: Long? = null, val olfatoMonthlyQuestions: Int? = null)
 }
 
+/** `POST /provider-subscriptions/free`: who and what waits for a bigger plan. */
+@Serializable
+private data class FreePlanAnswer(val pausedMembers: Int? = null, val pausedLocations: Int? = null)
+
 /** The Free plan's storage when the server doesn't say: 1 GB. */
 private const val freeStorageFallback: Long = 1L shl 30
 
 @Composable
-fun ContinueOnFreeSheet(modifier: Modifier = Modifier) {
+fun ContinueOnFreeSheet(modifier: Modifier = Modifier, doneTitle: String = L("Done"), onMoved: () -> Unit = {}) {
     val dismiss = LocalDismiss.current
     val scope = rememberCoroutineScope()
     var preview by remember { mutableStateOf<FreePlanPreview?>(null) }
@@ -68,6 +72,7 @@ fun ContinueOnFreeSheet(modifier: Modifier = Modifier) {
     var refusal by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     val keep = remember { mutableStateOf<String?>(null) }
+    var done by remember { mutableStateOf<PlanDone?>(null) }
 
     suspend fun load() {
         try {
@@ -95,14 +100,8 @@ fun ContinueOnFreeSheet(modifier: Modifier = Modifier) {
                 val body = mutableMapOf<String, Any?>()
                 // Only a choice to make with more than one location; left out, the server keeps the main one.
                 if (shown.locations.size > 1) keep.value?.let { body["keepLocationId"] = it }
-                API.post<JsonElement>("/provider-subscriptions/free", body)
-                dismiss()
-                // The business opens on Free: read it again, as "Check again" does. The paused screen
-                // (and this sheet with it) goes, so what follows runs in Workspace's own scope.
-                Workspace.shared.launch {
-                    val failed = Workspace.shared.load()
-                    if (failed != null) Toast.error(failed) else Toast.show(L("Your business is on the Free plan"))
-                }
+                val moved: FreePlanAnswer = API.post("/provider-subscriptions/free", body)
+                done = PlanDone.Free(moved.pausedMembers ?: 0, moved.pausedLocations ?: 0)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -112,6 +111,25 @@ fun ContinueOnFreeSheet(modifier: Modifier = Modifier) {
                 working = false
             }
         }
+    }
+
+    // The business is on Free: read it again however the last page is left. The paused screen (and this
+    // sheet with it) goes, so it runs in Workspace's own scope.
+    fun readAgain() {
+        done = null
+        Workspace.shared.launch {
+            Workspace.shared.load(showLoading = false)?.let { Toast.error(it) }
+            announceDataChanged()
+        }
+    }
+    DisposableEffect(Unit) { onDispose { if (done != null) readAgain() } }
+    done?.let {
+        PlanDonePage(it, modifier, doneTitle = doneTitle) {
+            readAgain()
+            onMoved()
+            dismiss()
+        }
+        return
     }
 
     val storage = PlanLimit.bytes(preview?.limits?.storageBytes ?: freeStorageFallback, appLocale)

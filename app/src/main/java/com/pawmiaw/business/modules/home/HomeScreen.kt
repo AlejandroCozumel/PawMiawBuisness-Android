@@ -96,8 +96,29 @@ class HomeModel {
     var welcome: HomeWelcomeState? by mutableStateOf(null)
     /** The grooming settings' "simple stages". */
     var simpleStages: Boolean by mutableStateOf(false)
+    /** What a Free business may be offered (its card, HomeOfferCard); read now and then, not every 30 s. */
+    var offer: PlanOffer? by mutableStateOf(null)
+    private var offerRead: Pair<String, Long>? = null
     var loading: Boolean by mutableStateOf(false)
         private set
+
+    /** Whoever pays for the plan: the card, and Google Play listening for a payment that arrives later. */
+    suspend fun loadOffer(w: Workspace) {
+        val current = w.current ?: return
+        if (current.setupCompletedAt == null || !PlanAccess.managesPlan(current) || !PlanAccess.of(current).open) {
+            offer = null
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        val last = offerRead
+        val stale = last == null || last.first != current.clinicId || now - last.second > 600_000 || (offer?.card != null && PlanAccess.of(current).phase != "free")
+        if (!stale) return
+        val read = PlanOffer.readOrNull() ?: return
+        if (w.current?.clinicId != current.clinicId) return
+        offer = read
+        offerRead = current.clinicId to now
+        PlanPurchase.listen(read, current.organizationId)
+    }
 
     /** The place each reading is of: a late one never replaces the board of the place chosen since. */
     private val answers = LatestAnswer<Pair<String, String?>>()
@@ -249,7 +270,7 @@ private fun HomeContent() {
                     HomeWebNotice(
                         systemImage = "lock",
                         title = PlanAccess.lockedTitle(current) ?: HomeAccess.lockedTitle(current),
-                        message = PlanAccess.lockedText(current) ?: L("Provider tools are paused until billing is connected. Plans are chosen on the web."),
+                        message = PlanAccess.lockedText(current) ?: L("Provider tools are paused until a plan is chosen."),
                         actionTitle = L("Open the plan on the web"),
                         path = "/provider/billing",
                         tone = NoticeCard.Tone.warning,
@@ -275,6 +296,12 @@ private fun HomeContent() {
         }
     }
     ReloadsOnScope { model.load(workspace) }
+    LaunchedEffect(workspace.scopeVersion, current?.plan, current?.access?.phase) {
+        while (isActive) {
+            model.loadOffer(workspace)
+            delay(60_000)
+        }
+    }
     LaunchedEffect(dayModel.asked, workspace.scopeVersion) { dayModel.load(workspace) }
     LaunchedEffect(workspace.scopeVersion) {
         // The board is a live screen at the front desk.
@@ -305,6 +332,13 @@ private fun ColumnScope.HomeContentBody(
     val scope = rememberCoroutineScope()
     // Before anything closes: the trial's last days, a payment retried, a plan ending or getting smaller.
     PlanBanners(workspace = current)
+    model.offer?.let { offer ->
+        val card = offer.card ?: return@let
+        HomeOfferCard(offer) {
+            model.offer = null
+            Workspace.shared.launch { runCatching { PlanOffer.dismiss(card) } }
+        }
+    }
     // A workspace set up before onboarding asked confirms its clock and money once.
     if (workspace.can(Permission.workspaceEdit)) {
         if (current.needsRegionConfirmation == true) {

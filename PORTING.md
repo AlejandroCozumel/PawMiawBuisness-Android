@@ -164,9 +164,8 @@ Known differences on purpose (platform): Google Maps first in map links; Materia
 the app's sheet; CameraX + ML Kit for barcodes; Canvas charts where iOS uses Swift Charts.
 
 Plans and setup (iOS bed2c2a): a business that never paid shows whoever manages the plan the plans
-(`onboarding/PlansScreen.kt`, placeholder USD prices in `workspace/PlanCatalog.kt`); the paused screen's
-"Choose a plan", the read-only strip and "Create my business" open them as a sheet. The purchase is still
-the web's Stripe checkout (`PlanPurchase.start`, the one place Google Play Billing / RevenueCat goes later).
+(`onboarding/PlansScreen.kt`, list prices in `workspace/PlanCatalog.kt`); the paused screen's
+"Choose a plan" and the read-only strip open them as a sheet. Bought on Google Play (below).
 Once paid, setup's four steps run natively (`onboarding/Setup*.kt`) on the same `/provider-setup` endpoints
 as the web. Not in it yet (as on iOS): closed days, several stay spaces, the Olfato card.
 
@@ -176,7 +175,14 @@ lib/provider-free-plan.ts): `access.phase == "free"` is open with no banners; Su
 codes, `storage_limit_reached`, Olfato's `olfato_plan_required` / `olfato_plan_quota`) open one sheet,
 `workspace/PlanLimitSheet.kt` (`PlanLimitCenter.show`, hosted on the root; uploads past the storage open it
 from `API.data` itself). The owner of a paused business can "Continue on Free" (`app/FreePlanSheet.kt`).
-Not ported yet: **TODO(free-plan)** a Free card on the plans screen (`onboarding/PlansScreen.kt`).
+
+Free first, 7 days, paid on Google Play (iOS 4d2697e; PawMiawIos `docs/plans.md`): "Open my business"
+makes it on Free, setup ends on "… is ready" (`onboarding/ReadyPage.kt`: try Business for the free days, or
+stay on Free). `workspace/PlanOffer.kt` is the server's answer (free days left, Home's card, files, stores
+open); `workspace/PlanPurchase.kt` buys through RevenueCat, whose public key comes from the server (App User ID =
+the organization's id), and the server reads the purchase (`store/sync`). The pages with the corgis are
+`app/PlanPages.kt` (`PlanHeroPage`, `PlanTile`, `PlanDonePage`). A debug build pointed at the backend's lab
+buys in a pretend store (`goog_pretend`); `PAWMIAW_DEBUG_PLAN_LIMIT=<refusal code>` opens a limit's sheet.
 
 Team invitations sent to the account are joined from the app (`WorkspaceInvitations`, in
 `auth/WorkspaceChooserView.kt`): with no business yet, in the chooser, and from the account menu.

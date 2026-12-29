@@ -1081,7 +1081,11 @@ data class CashBillingSummary(
 }
 
 @Serializable
-data class CashMember(val id: String)
+data class CashMember(
+    val id: String,
+    /** "suspended" for someone paused (by hand, or because the business moved to Free). */
+    val status: String? = null,
+)
 
 @Serializable
 data class CashInvitation(val id: String, val status: String? = null, val expiresAt: String? = null)

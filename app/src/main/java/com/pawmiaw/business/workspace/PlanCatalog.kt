@@ -10,16 +10,12 @@ import kotlin.math.roundToInt
 //  The business plans as the app shows them (iOS PlanCatalog.swift): Starter, Business and
 //  Clínica, what each includes, and their prices — the web's table
 //  (pawmiaw-web src/lib/provider-plan-catalog.ts, its words in provider-plans-copy.ts;
-//  PawMiawIos docs/plans.md). Every plan has the whole workspace: the server only limits
-//  locations and users, and it is the one that enforces them. The Free plan (`free`: one
-//  person, one location, 1 GB, no card) is not a card here yet (onboarding/PlansScreen.kt).
-//  Limits (paw-miaw-backend lib/provider-plans.ts PROVIDER_PLAN_LIMITS): Starter 1 location ·
-//  3 users; Business 2 locations · 10 users (up to 4 with add-ons); Clínica 4 · 30 (up to 10).
+//  PawMiawIos docs/plans.md). Every plan has the whole workspace: the paid plans differ in
+//  locations and users, and the Free plan (`free`: 1 user, 1 location, 1 GB of files, no
+//  Olfato AI, no card and no end date) is `freePlan`. The server enforces every limit.
 //
-//  PLACEHOLDER PRICES. The amounts below are the web catalog's list prices in USD, copied by
-//  hand. The real Google Play prices (localized, from Play Billing) replace them once the
-//  in-app purchase exists; until then the purchase itself happens in the web's checkout
-//  (`PlanPurchase.start`).
+//  The amounts below are the web catalog's list prices in USD, shown until Google Play
+//  answers with its own (PlanPurchase.prices).
 //
 
 /** Monthly or annual (annual is ten months). */
@@ -31,14 +27,12 @@ data class PlanCatalogEntry(
     val plan: String,
     /** The web's plans-page key (`starter`, `business`, `clinic`), also its `?plan=` value. */
     val key: String,
-    /** PLACEHOLDER: the web's USD list price a month. Google Play's price replaces it. */
+    /** The web's USD list price a month. Google Play's price replaces it. */
     val monthly: Int,
-    /** PLACEHOLDER: the web's USD list price a year (ten months). Google Play's price replaces it. */
+    /** The web's USD list price a year (ten months). Google Play's price replaces it. */
     val annual: Int,
     val seats: Int,
     val locations: Int,
-    /** Most active locations with add-ons; past it is Enterprise. */
-    val selfServeMaxLocations: Int,
     /** English keys, translated where shown. */
     val summary: String,
     val badge: String,
@@ -49,6 +43,21 @@ data class PlanCatalogEntry(
 
     val name: String get() = PlanAccess.planName(plan) ?: key
 
+    /** Its mark wherever the plans are listed. */
+    val icon: String
+        get() = when (key) {
+            "starter" -> "sparkles"
+            "business" -> "users-round"
+            else -> "badge-check"
+        }
+
+    val hue: Hue
+        get() = when (key) {
+            "starter" -> Hue.mint
+            "business" -> Hue.lavender
+            else -> Hue.sky
+        }
+
     val accent: Color
         @Composable get() = when (key) {
             "starter" -> Theme.lime
@@ -56,7 +65,7 @@ data class PlanCatalogEntry(
             else -> Theme.pink
         }
 
-    /** PLACEHOLDER: the price for a cycle, in whole USD. */
+    /** The list price for a cycle, in whole USD. */
     fun price(cycle: PlanCycle): Int = if (cycle == PlanCycle.annual) annual else monthly
 
     /** What a year costs paid monthly, less the annual price: two months. */
@@ -67,33 +76,42 @@ data class PlanCatalogEntry(
 }
 
 object PlanCatalog {
-    /** PLACEHOLDER PRICES (web provider-plan-catalog.ts): replaced by Google Play's. */
+    /** List prices (web provider-plan-catalog.ts): Google Play's are shown instead once it answers. */
     val plans: List<PlanCatalogEntry> = listOf(
         PlanCatalogEntry(
-            plan = "basic", key = "starter", monthly = 19, annual = 190, seats = 3, locations = 1, selfServeMaxLocations = 1,
-            summary = "1 location · 3 users",
+            plan = "basic", key = "starter", monthly = 19, annual = 190, seats = 3, locations = 1,
+            summary = "3 people, 1 location",
             badge = "Small team",
-            description = "Starter is for up to 3 people at one place.",
-            highlights = listOf("Up to 3 people, one location", "The whole workspace for you and two more", "Move up to Business when your team grows"),
+            description = "For up to 3 people at one place: clients, pets, appointments, notes and invoices together.",
+            highlights = listOf("Olfato AI", "Your own brand on what you send"),
         ),
         PlanCatalogEntry(
-            plan = "pro", key = "business", monthly = 99, annual = 990, seats = 10, locations = 2, selfServeMaxLocations = 4,
-            summary = "2 locations · 10 users · extra locations",
+            plan = "pro", key = "business", monthly = 99, annual = 990, seats = 10, locations = 2,
+            summary = "10 people, 2 locations",
             badge = "Care team",
             description = "For care teams — groomers, walkers, sitters, daycare and boarding — sharing one workspace.",
-            highlights = listOf("Roles and permissions for each person", "Extra locations, up to 4 in total", "Extra users in packs of 5"),
+            highlights = listOf("Olfato AI", "Your own brand on what you send", "Roles and permissions for each person"),
         ),
         PlanCatalogEntry(
-            plan = "enterprise", key = "clinic", monthly = 249, annual = 2490, seats = 30, locations = 4, selfServeMaxLocations = 10,
-            summary = "4 locations · 30 users",
+            plan = "enterprise", key = "clinic", monthly = 249, annual = 2490, seats = 30, locations = 4,
+            summary = "30 people, 4 locations",
             badge = "Veterinary",
             description = "For veterinary clinics with several vets or branches, and room to grow.",
-            highlights = listOf("Chart, hospital and prescriptions across branches", "Extra locations, up to 10 in total", "Extra users in packs of 10"),
+            highlights = listOf("Everything in Business", "Hospital and prescriptions across locations"),
         ),
     )
 
     /** The card that stands out. */
     const val featuredKey = "business"
+
+    /**
+     * The Free plan (`free`): no price, no card, no end date. Chosen with
+     * `POST /provider-subscriptions/free`: a tile of the plans (PlansScreen), and "Continue on Free".
+     */
+    object freePlan {
+        const val summary = "1 person, 1 location"
+        val highlights = listOf("Your calendar, clients and payments", "1 GB for files")
+    }
 
     /** Enterprise is a quote, never a purchase. */
     object enterprise {
@@ -114,6 +132,12 @@ object PlanCatalog {
         "Links to family profiles",
     )
 
+    /** The plans with more room than `plan` for people, or for locations. */
+    fun bigger(than: String?, locations: Boolean = false): List<PlanCatalogEntry> {
+        val now = entry(than) ?: return plans.filter { !locations || it.locations > 1 }
+        return plans.filter { if (locations) it.locations > now.locations else it.seats > now.seats }
+    }
+
     fun entry(plan: String?): PlanCatalogEntry? = plans.firstOrNull { it.plan == plan }
 
     /** "$1,990": the viewer's number format; the unit always says USD. */
@@ -122,32 +146,4 @@ object PlanCatalog {
         val format = NumberFormat.getIntegerInstance(locale).apply { isGroupingUsed = true }
         return "$" + format.format(amount)
     }
-}
-
-/** Buying a plan: the one way in, so the store purchase can replace it in one place. */
-object PlanPurchase {
-    // TODO: Google Play Billing / RevenueCat — buy the plan in the app (Play prices, the
-    // purchase, restore) once the server's Google path for business plans opens. Today the
-    // server refuses it, so this opens the web's checkout in the browser with the plan and the
-    // cycle chosen; the app checks the workspace again when the person comes back.
-
-    /** Opens the purchase for a plan and a cycle. */
-    fun start(plan: PlanCatalogEntry, cycle: PlanCycle, openURL: (String) -> Unit) {
-        openURL(checkoutURL(plan, cycle))
-    }
-
-    /**
-     * `<web>/provider?plan=<key>&billing=<cycle>`: the web's plans page with the plan marked and
-     * the cycle chosen (pawmiaw-web lib/provider-plan-selection.ts reads the card keys —
-     * starter, business, clinic — and ignores any other value).
-     */
-    fun checkoutURL(plan: PlanCatalogEntry, cycle: PlanCycle): String =
-        APIConfig.webURL("provider").buildUpon()
-            .appendQueryParameter("plan", plan.key)
-            .appendQueryParameter("billing", cycle.rawValue)
-            .build()
-            .toString()
-
-    /** Enterprise: the public business page, where the team is contacted. */
-    val salesURL: String get() = APIConfig.webURL("providers").toString()
 }

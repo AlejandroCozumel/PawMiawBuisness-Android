@@ -1,5 +1,15 @@
 package com.pawmiaw.business
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -74,7 +84,7 @@ data class PlanLimit(
         get() = when (kind) {
             Kind.seatsFree, Kind.seatsPaid -> "users-round"
             Kind.locations -> "map-pin"
-            Kind.storage -> "cloud-upload"
+            Kind.storage -> "folder"
             Kind.olfatoPlan, Kind.olfatoQuota -> "sparkles"
         }
 
@@ -90,10 +100,11 @@ data class PlanLimit(
             "Your plan is full",
             "The Free plan is for one person. Choose a plan to bring your team in: Starter has room for 3, Business for 10.",
         )
-        Kind.seatsPaid -> if (limit != null) {
-            Words("Your plan is full", "Your plan includes %d users. Move to a bigger plan, or add users from Subscription.", listOf(limit))
+        // Someone on the team may not know the number.
+        Kind.seatsPaid -> if (limit != null && limit > 1) {
+            Words("Your plan is full", "Your plan includes %d users. Move to a bigger plan to add someone.", listOf(limit))
         } else {
-            Words("Your plan is full", bodyText = message)
+            Words("Your plan is full", "Every place on the plan is taken.")
         }
         Kind.locations -> if (plan == "free") {
             Words("Your plan has no room for another location", "The Free plan has one location. Move to Business to add another.")
@@ -223,58 +234,236 @@ fun rememberPlanOwnerName(workspace: ProviderWorkspace?, enabled: Boolean = true
 /** On the root, after everything else: the limit sheet over whatever is open. */
 @Composable
 fun PlanLimitHost() {
+    val opened = Workspace.shared.current != null
+    LaunchedEffect(opened) {
+        val code = DebugLaunch.planLimit ?: return@LaunchedEffect
+        if (!opened) return@LaunchedEffect
+        DebugLaunch.planLimit = null
+        PlanLimitCenter.show(PlanLimit(code = code, plan = Workspace.shared.current?.plan, limit = if (code.startsWith("storage")) 1L shl 30 else null))
+    }
     val limit = PlanLimitCenter.shown ?: return
     AppSheet(onDismissRequest = { PlanLimitCenter.shown = null }) {
         PlanLimitSheet(limit)
     }
 }
 
-/** The sheet itself: the plan's limit, and the way on for whoever may take it. */
+/** A quote, or anything the plans don't answer: our team's email. */
+internal fun writeToUs(openURL: (String) -> Unit) =
+    openURL("mailto:contact@pawmiaw.com?subject=${Uri.encode(L("A bigger plan for my business"))}")
+
+/**
+ * The sheet itself (iOS PlanLimitSheet.swift): what ran out, the plans that fix it with one picked,
+ * and the way on. Someone who still has their free days starts them right here; anyone else buys the
+ * plan picked. A person who doesn't manage the plan reads who to ask.
+ */
 @Composable
 fun PlanLimitSheet(limit: PlanLimit, modifier: Modifier = Modifier) {
-    val workspace = Workspace.shared.current
+    val store = Workspace.shared
+    val workspace = store.current
     val manages = !limit.foreign && (workspace?.let { PlanAccess.managesPlan(it) } ?: false)
     val owner = if (limit.foreign) limit.askName.nonEmpty else rememberPlanOwnerName(workspace, enabled = !manages)
+    val askWho = owner?.let { LF("Ask %@ to choose a plan.", it) } ?: L("Ask the owner to choose a plan.")
     val openURL = rememberOpenURL()
+    val activity = LocalContext.current.findActivity()
     val dismiss = LocalDismiss.current
-    val words = limit.words(appLocale) { PlanAccess.longDate(DateText.parse(it), workspace) }
-    val body = words.bodyText ?: words.body?.let { key -> if (words.arguments.isEmpty()) L(key) else LF(key, *words.arguments.toTypedArray()) }
-    val ask = if (manages) null else owner?.let { LF("Ask %@ to choose a plan.", it) } ?: L("Ask the workspace owner to choose a plan.")
-    // Past the self-serve maximum, Enterprise is a quote: "Talk to us", as the locations page says.
-    val talks = limit.talkToSales && limit.kind == PlanLimit.Kind.locations
-    ProviderModal(
-        title = L(words.title),
-        subtitle = listOfNotNull(body.nonEmpty, ask).joinToString("\n\n"),
-        systemImage = limit.icon,
-        accent = ModalAccent.pink,
-        primaryTitle = when {
-            talks -> L("Talk to us")
-            manages -> L("See plans")
-            else -> L("OK@plan")
-        },
-        primaryIcon = when {
-            talks -> "mail"
-            manages -> "sparkles"
-            else -> null
-        },
-        cancelTitle = L("Not now"),
-        showsCancel = manages || talks,
-        showsBody = false,
-        onPrimary = {
-            when {
-                talks -> openURL("mailto:contact@pawmiaw.com?subject=${Uri.encode(L("PawMiaw Enterprise"))}")
-                // Plans are chosen on the web: the business's Subscription page there.
-                manages -> openURL(PlanAccess.billingURL())
+    val scope = rememberCoroutineScope()
+    var offer by remember { mutableStateOf(PlanOffer.known()) }
+    var prices by remember { mutableStateOf(emptyMap<String, String>()) }
+    var chosen by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf(false) }
+    var showsPlans by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf<PlanDone?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (!manages && limit.kind != PlanLimit.Kind.storage) return@LaunchedEffect
+        PlanOffer.readOrNull()?.let {
+            offer = it
+            prices = PlanPurchase.prices(it)
+        }
+    }
+
+    /** The plan changed: the business is read again, however the last page is left. */
+    fun readAgain() {
+        done = null
+        store.launch {
+            store.refresh()
+            announceDataChanged()
+        }
+    }
+    DisposableEffect(Unit) { onDispose { if (done != null) readAgain() } }
+
+    val finished = done
+    if (finished != null) {
+        PlanDonePage(finished, modifier) { dismiss() }
+        return
+    }
+    if (showsPlans) {
+        OnboardPlansScreen(workspace = workspace, picks = PlanCatalog.featuredKey, modifier = modifier) { dismiss() }
+        return
+    }
+    if (limit.kind == PlanLimit.Kind.storage) {
+        PlanStoragePage(limit, offer?.storage, manages, askWho, modifier) { showsPlans = true }
+        return
+    }
+
+    val forLocations = limit.kind == PlanLimit.Kind.locations
+    val forOlfato = limit.kind == PlanLimit.Kind.olfatoPlan || limit.kind == PlanLimit.Kind.olfatoQuota
+    // The plans with room for it (two at most: the next one and the one after).
+    val picks = PlanCatalog.bigger(limit.plan ?: workspace?.plan, locations = forLocations).take(2)
+    val plan = picks.firstOrNull { it.key == chosen } ?: picks.firstOrNull { it.key == PlanCatalog.featuredKey } ?: picks.firstOrNull()
+    // Past the self-serve maximum: a quote from our team, whoever asks.
+    val sales = (limit.talkToSales && forLocations) || (manages && picks.isEmpty())
+    val trial = offer?.freeDays
+    val closed = offer != null && trial == null && offer?.payments?.playStore == null
+    fun price(entry: PlanCatalogEntry) = offer?.product(entry.plan, PlanCycle.monthly)?.let { prices[it.playId] } ?: PlanCatalog.usd(entry.monthly)
+
+    val words = limit.words(appLocale) { iso -> DateText.parse(iso)?.let { PlanAccess.day(it) } ?: "—" }
+    val said = words.bodyText ?: words.body?.let { key -> if (words.arguments.isEmpty()) L(key) else LF(key, *words.arguments.toTypedArray()) }
+    val asks = manages && !sales
+    val title = if (!asks) L(words.title) else when (limit.kind) {
+        PlanLimit.Kind.seatsFree -> L("Bring your team in")
+        PlanLimit.Kind.seatsPaid -> L("Your team is growing")
+        PlanLimit.Kind.locations -> L("Open another location")
+        PlanLimit.Kind.olfatoQuota -> L(words.title)
+        else -> L("Meet Olfato AI")
+    }
+    val message = if (!asks) said else when (limit.kind) {
+        PlanLimit.Kind.seatsFree -> L("Free is for one person.")
+        PlanLimit.Kind.seatsPaid -> LF("Your plan is for %d people and it is full.", limit.limit?.toInt() ?: workspace?.seatLimit ?: 1)
+        PlanLimit.Kind.locations -> LP(limit.limit?.toInt() ?: workspace?.locationLimit ?: 1, "Your plan has %d location.", "Your plan has %d locations.")
+        PlanLimit.Kind.olfatoQuota -> said
+        else -> L("Your helper, on every paid plan.")
+    }
+
+    fun go() {
+        val known = offer
+        when {
+            sales -> { writeToUs(openURL); dismiss() }
+            !manages -> dismiss()
+            known == null || plan == null || (forOlfato && trial == null) -> showsPlans = true
+            !working -> {
+                working = true
+                scope.launch {
+                    try {
+                        if (trial != null) {
+                            val started = PlanOffer.startTrial(plan.plan)
+                            done = PlanDone.Trial(plan.plan, DateText.parse(started.trialEndsAt), trial.days)
+                        } else when (PlanPurchase.buy(activity, plan, PlanCycle.monthly, known)) {
+                            PlanPurchase.Outcome.bought -> done = PlanDone.Bought(plan.plan)
+                            PlanPurchase.Outcome.settling -> { Toast.show(L("Google Play has your payment. Your plan opens in a moment.")); dismiss() }
+                            PlanPurchase.Outcome.waiting -> { Toast.show(L("Google Play is waiting for your payment. Your plan opens as soon as it arrives.")); dismiss() }
+                            PlanPurchase.Outcome.cancelled -> Unit
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Toast.error(e)
+                        PlanOffer.readOrNull()?.let { offer = it }
+                    } finally {
+                        working = false
+                    }
+                }
             }
-            dismiss()
+        }
+    }
+
+    PlanHeroPage(
+        art = if (forOlfato) PlanArt.vet else PlanArt.crew,
+        hue = if (forOlfato) Hue.sky else if (forLocations) Hue.mint else Hue.lavender,
+        title = title, message = message, modifier = modifier,
+        primaryTitle = when {
+            sales -> L("Write to us")
+            !manages -> L("OK@plan")
+            trial != null -> if (forOlfato) LF("Try it %d days free", trial.days) else LF("Start %d days free", trial.days)
+            forOlfato -> L("See the plans")
+            else -> LF("Choose %@", plan?.name.orEmpty())
         },
-        modifier = modifier,
-    )
+        isWorking = working,
+        primaryHint = if (asks && closed) L("Plans can’t be bought in the app yet. We’re finishing it.") else null,
+        note = when {
+            !asks || offer == null || closed -> null
+            trial != null -> LF("%d days free. No card.", trial.days)
+            forOlfato || plan == null -> null
+            else -> LF("%@. It renews on its own until you cancel it in Google Play.", LF("%@ a month", price(plan)))
+        },
+        linkTitle = if (manages || sales) L("Not now") else null,
+        onLink = { dismiss() },
+        onPrimary = { go() },
+    ) {
+        if (forOlfato) {
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                PlanStep("file-text", Hue.lavender, L("Sums up a patient"), L("The whole history in a few lines."))
+                PlanStep("calendar-plus", Hue.mint, L("Knows your day"), L("Ask who comes next, or who is late."))
+                PlanStep("badge-check", Hue.butter, L("Shows its sources"), L("You always see where it comes from."))
+            }
+        } else if (asks) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                picks.forEach { entry ->
+                    PlanTile(
+                        icon = entry.icon, hue = entry.hue, title = entry.name,
+                        detail = if (forLocations) LP(entry.locations, "Room for %d location", "Room for %d locations") else LF("Room for %d people", entry.seats),
+                        price = price(entry), unit = L("a month@price"), on = plan == entry,
+                    ) { if (!working) chosen = entry.key }
+                }
+            }
+        }
+        if (!manages && !sales) Text(askWho, style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong)
+    }
+}
+
+/** "Files": how much of the Free plan's room is used, by what, and the way to more. */
+@Composable
+private fun PlanStoragePage(limit: PlanLimit, storage: PlanOffer.Storage?, manages: Boolean, askWho: String, modifier: Modifier, onMore: () -> Unit) {
+    val dismiss = LocalDismiss.current
+    val room = storage?.limitBytes ?: limit.limit ?: (1L shl 30)
+    val used = storage?.usedBytes ?: limit.current ?: room
+    val locale = appLocale
+    ProviderModal(
+        L("Files"), cancelTitle = L("Close"), primaryTitle = if (manages) L("Get more space") else L("OK@plan"),
+        onPrimary = { if (manages) onMore() else dismiss() }, modifier = modifier,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().background(Theme.wash(Theme.mango, 24.0), RoundedCornerShape(Theme.cardRadius)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                FormMark("folder", hue = Hue.butter, size = 48.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(LF("%1\$@ of %2\$@", PlanLimit.bytes(used, locale), PlanLimit.bytes(room, locale)), style = Theme.heading(22), color = Theme.inkStrong)
+                    Text(if (used >= room * 0.99) L("There is no room for another file") else L("You have a little room left"), style = Theme.text(15), color = Theme.inkMuted)
+                }
+            }
+            ProgressBar(value = used.toDouble() / maxOf(1, room), height = 12.dp, track = Theme.surface, fill = Theme.mango)
+            Text(L("Nothing you have is deleted when it fills up."), style = Theme.text(14), color = Theme.inkMuted)
+        }
+        val photos = storage?.photoBytes
+        val documents = storage?.documentBytes
+        if (photos != null && documents != null) {
+            FilledGrid(minimum = 280.dp, stretch = true) {
+                PlanStoragePart("image", Hue.peach, L("Photos"), PlanLimit.bytes(photos, locale))
+                PlanStoragePart("file-text", Hue.sky, L("Documents"), PlanLimit.bytes(documents, locale))
+            }
+        }
+        if (manages) Text(L("Every paid plan has room for all your files."), style = Theme.text(15), color = Theme.inkSoft)
+        else Text(askWho, style = Theme.text(15, FontWeight.SemiBold), color = Theme.inkStrong)
+    }
+}
+
+@Composable
+private fun PlanStoragePart(icon: String, hue: Hue, title: String, size: String) {
+    Row(
+        Modifier.fillMaxWidth().border(Theme.borderWidth, Theme.borderSoft, RoundedCornerShape(Theme.boxRadius)).padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FormMark(icon, hue = hue, size = 44.dp)
+        Text(title, Modifier.weight(1f), style = Theme.heading(18), color = Theme.inkStrong)
+        Text(size, style = Theme.heading(17), color = Theme.inkStrong)
+    }
 }
 
 /**
  * The plan's limit said in a page rather than a sheet (Olfato AI's gate and its locked bar): the
- * body's words, then "See plans" for whoever manages the plan, or whom to ask. `centered`: a
+ * body's words, then "See the plans" for whoever manages the plan, or whom to ask. `centered`: a
  * whole-page gate; `compact`: the small button of a bar.
  */
 @Composable
@@ -282,8 +471,7 @@ fun PlanLimitInline(limit: PlanLimit, modifier: Modifier = Modifier, centered: B
     val workspace = Workspace.shared.current
     val manages = workspace?.let { PlanAccess.managesPlan(it) } ?: false
     val owner = rememberPlanOwnerName(workspace, enabled = !manages)
-    val openURL = rememberOpenURL()
-    val words = limit.words(appLocale) { PlanAccess.longDate(DateText.parse(it), workspace) }
+    val words = limit.words(appLocale) { iso -> DateText.parse(iso)?.let { PlanAccess.day(it) } ?: "—" }
     val body = words.bodyText ?: words.body?.let { key -> if (words.arguments.isEmpty()) L(key) else LF(key, *words.arguments.toTypedArray()) }
     val align = if (centered) TextAlign.Center else TextAlign.Start
     Column(
@@ -294,13 +482,13 @@ fun PlanLimitInline(limit: PlanLimit, modifier: Modifier = Modifier, centered: B
         body.nonEmpty?.let { Text(it, style = Theme.text(14), color = Theme.inkSoft, textAlign = align) }
         if (manages) {
             PMButton(
-                L("See plans"),
+                L("See the plans"),
                 systemImage = "sparkles",
                 variant = if (compact) ButtonVariant.outline else ButtonVariant.primary,
                 size = if (compact) ButtonSize.compact else ButtonSize.regular,
-            ) { openURL(PlanAccess.billingURL()) }
+            ) { PlanLimitCenter.show(limit) }
         } else {
-            val ask = owner?.let { LF("Ask %@ to choose a plan.", it) } ?: L("Ask the workspace owner to choose a plan.")
+            val ask = owner?.let { LF("Ask %@ to choose a plan.", it) } ?: L("Ask the owner to choose a plan.")
             Text(ask, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong, textAlign = align)
         }
     }

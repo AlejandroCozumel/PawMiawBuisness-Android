@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -74,6 +75,7 @@ private fun rememberPlanAction(): Pair<Boolean, (suspend () -> Unit) -> Unit> {
 fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) {
     val store = Workspace.shared
     val session = SessionStore.shared
+    val context = LocalContext.current
     val openURL = rememberOpenURL()
     val scope = rememberCoroutineScope()
     val (working, perform) = rememberPlanAction()
@@ -123,7 +125,7 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
                 Text(
                     when {
                         !manages -> PlanAccess.pausedText(workspace, ownerName)
-                        legacy -> L("Provider tools are paused until billing is connected. Plans are chosen on the web.")
+                        legacy -> L("Provider tools are paused until a plan is chosen.")
                         else -> text!!
                     },
                     style = Theme.text(15),
@@ -131,7 +133,12 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
                 )
                 if (manages) {
                     if (legacy) {
-                        PMButton(L("Open the plan on the web"), systemImage = "external-link", fullWidth = true) { openURL(PlanAccess.billingURL()) }
+                        PMButton(L("Choose a plan"), systemImage = "sparkles", fullWidth = true) { choosingPlan = true }
+                    } else if (PlanAccess.of(workspace).reason == "payment_failed" && PlanAccess.inStore(workspace)) {
+                        // Paid in a store: how it is paid is fixed on its page.
+                        if (PlanAccess.onGooglePlay(workspace)) {
+                            PMButton(L("Open Google Play"), systemImage = "smartphone", fullWidth = true) { PlanPurchase.manage(context) }
+                        }
                     } else {
                         PMButton(
                             PlanAccess.primaryTitle(workspace),
@@ -160,9 +167,9 @@ fun PlanLockedView(workspace: ProviderWorkspace, modifier: Modifier = Modifier) 
                 }
                 // "I already did" fits only whoever can pay or choose the plan.
                 PMButton(if (manages) L("I already did: check again") else L("Check again"), variant = ButtonVariant.outline, fullWidth = true) {
-                    // Stripe first, so a payment its webhook hasn't brought yet opens the business now.
+                    // Stripe or the store first, so a payment its webhook hasn't brought yet opens the business now.
                     scope.launch {
-                        if (PlanAccess.of(workspace).fromServer) PlanAccess.askStripe()
+                        if (PlanAccess.of(workspace).fromServer) PlanAccess.askStore()
                         store.load()
                     }
                 }
@@ -223,8 +230,8 @@ fun PlanReadOnlyStrip(workspace: ProviderWorkspace, modifier: Modifier = Modifie
 
 /**
  * Home's warnings before something closes, for whoever manages the plan (the web's shell
- * banner): the trial's last 3 days, a payment being retried, a cancelled plan's last 7 days,
- * and a smaller plan booked.
+ * banner): the last 3 free days, a payment being retried, a cancelled plan's last 7 days, and a
+ * smaller plan booked.
  */
 @Composable
 fun PlanBanners(workspace: ProviderWorkspace) {
@@ -235,52 +242,70 @@ fun PlanBanners(workspace: ProviderWorkspace) {
             OnboardPlansScreen(workspace = workspace, modifier = Modifier.sheetPresentation(setOf(PresentationDetent.large))) { choosingPlan = false }
         }
     }
+    val context = LocalContext.current
     val openURL = rememberOpenURL()
     val (working, perform) = rememberPlanAction()
+    val apple = PlanAccess.onAppStore(workspace)
+    val google = PlanAccess.onGooglePlay(workspace)
+    // The plan, where it is paid: the store's page, the web's, or the plans here. An App Store plan is changed on the iPhone.
+    val review: (() -> Unit)? = when {
+        apple -> null
+        google -> { { PlanPurchase.manage(context) } }
+        PlanAccess.onStripe(workspace) -> { { openURL(PlanAccess.billingURL()) } }
+        else -> { { choosingPlan = true } }
+    }
     val r = PlanAccess.of(workspace)
     val until = r.until
     // A date is shown only while it is still ahead: the server keeps a phase up to 48 h past
-    // it while Stripe reports the renewal. The trial's and a cancelled plan's warnings then go;
+    // it while the renewal is reported. The trial's and a cancelled plan's warnings then go;
     // a payment still owed keeps its button, without the date.
     if (r.open && r.fromServer && until != null) {
         val ahead = PlanAccess.isAhead(until)
         val days = PlanAccess.daysLeft(until, PlanAccess.zone(workspace))
+        val day = PlanAccess.day(until)
         when (r.phase) {
             "trial" -> if (days in 1..3) {
-                // A trial started with no card: nothing is charged, and it moves to Free (or pauses) unless one is added.
+                // The free days have no card: nothing is charged, and the business moves to Free (or pauses).
                 val noCard = workspace.billingHasPaymentMethod == false
                 NoticeCard(
-                    tone = NoticeCard.Tone.info,
-                    title = if (noCard) LF("Your free trial ends on %@. Add a card before then to keep your plan; if you don't, nothing is charged and the business moves to the Free plan (one person and one location), or pauses if your team is bigger.", PlanAccess.longDate(until, workspace))
-                    else LF("Your free trial ends on %@.", PlanAccess.longDate(until, workspace)),
-                    message = if (noCard) null else L("Then the plan is charged to your card."),
-                    icon = "clock",
+                    tone = NoticeCard.Tone.custom(Theme.mango),
+                    title = if (noCard) LF("Your free days end on %@.", day) else LF("Your free trial ends on %@.", day),
+                    message = if (noCard) L("Nothing is charged. Choose a plan, or continue on Free.") else L("Then the plan is charged to your card."),
+                    icon = "calendar-clock",
                     look = NoticeCard.Look.banner,
-                    actionTitle = L("Review plan"),
-                    action = { openURL(PlanAccess.billingURL()) },
+                    actionTitle = if (noCard) L("Choose a plan") else L("Review plan"),
+                    action = if (noCard) ({ choosingPlan = true }) else review,
                 )
             }
-            "payment_retrying" -> NoticeCard(
-                tone = NoticeCard.Tone.warning,
-                title = L("Your last payment didn’t go through."),
-                message = if (ahead) LF("Update your card by %1\$@ or %2\$@ pauses.", PlanAccess.longDate(until, workspace), workspace.name)
-                else LF("Update your card or %@ pauses.", workspace.name),
-                icon = "credit-card",
-                look = NoticeCard.Look.banner,
-                actionTitle = L("Update card and pay"),
-                isWorking = working,
-                // A new card pays the bill owed and the renewals (PlanAccess.updateCard).
-                action = { perform { if (!PlanAccess.updateCard(openURL)) choosingPlan = true } },
-            )
+            "payment_retrying" -> {
+                val store = PlanAccess.storeName(workspace)
+                NoticeCard(
+                    tone = NoticeCard.Tone.problem,
+                    title = L("Your last payment didn’t go through."),
+                    message = when {
+                        apple || google -> if (ahead) LF("Update how you pay in %1\$@ by %2\$@ or %3\$@ pauses.", store, day, workspace.name)
+                        else LF("Update how you pay in %1\$@ or %2\$@ pauses.", store, workspace.name)
+                        ahead -> LF("Update your card by %1\$@ or %2\$@ pauses.", day, workspace.name)
+                        else -> LF("Update your card or %@ pauses.", workspace.name)
+                    },
+                    icon = "credit-card",
+                    look = NoticeCard.Look.banner,
+                    actionTitle = if (apple) null else if (google) L("Open Google Play") else L("Update card and pay"),
+                    actionVariant = ButtonVariant.primary,
+                    isWorking = working,
+                    // A new card pays the bill owed and the renewals (PlanAccess.updateCard).
+                    action = if (apple || google) review else ({ perform { if (!PlanAccess.updateCard(openURL)) choosingPlan = true } }),
+                )
+            }
             "cancel_pending" -> if (days in 1..7) {
                 NoticeCard(
-                    tone = NoticeCard.Tone.warning,
-                    title = LF("Your plan ends on %@.", PlanAccess.longDate(until, workspace)),
+                    tone = NoticeCard.Tone.custom(Theme.mango),
+                    title = LF("Your plan ends on %@.", day),
                     message = L("Everything stays saved."),
                     icon = "calendar-x",
                     look = NoticeCard.Look.banner,
-                    actionTitle = L("Keep my plan"),
-                    action = { openURL(PlanAccess.billingURL()) },
+                    actionTitle = if (review != null) L("Keep my plan") else null,
+                    action = review,
                 )
             }
         }
@@ -291,12 +316,12 @@ fun PlanBanners(workspace: ProviderWorkspace) {
     if (r.open && pending != null && (at == null || PlanAccess.isAhead(at))) {
         NoticeCard(
             tone = NoticeCard.Tone.info,
-            title = at?.let { LF("On %1\$@ %2\$@ moves to %3\$@.", PlanAccess.longDate(it, workspace), workspace.name, pending) }
+            title = at?.let { LF("On %1\$@ %2\$@ moves to %3\$@.", PlanAccess.day(it), workspace.name, pending) }
                 ?: LF("%1\$@ moves to %2\$@ at the end of the period.", workspace.name, pending),
             icon = "repeat",
             look = NoticeCard.Look.banner,
-            actionTitle = L("Review@plan"),
-            action = { openURL(PlanAccess.billingURL()) },
+            actionTitle = if (review != null) L("Review@plan") else null,
+            action = review,
         )
     }
 }

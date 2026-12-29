@@ -43,6 +43,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 //
 //  Choose a business, join a team, or start setting up a new business.
@@ -100,19 +101,42 @@ fun NoWorkspaceView(modifier: Modifier = Modifier) {
     val workspace = Workspace.shared
     val session = SessionStore.shared
     val scope = rememberCoroutineScope()
+    // The plans, for someone whose Free business is already another one.
     var choosingPlan by remember { mutableStateOf(false) }
-    LaunchedEffect(SetupSession.linkPlan) { if (SetupSession.linkPlan != null) choosingPlan = true }
+    var opening by remember { mutableStateOf(false) }
     // Bumped by "Check again": the invitations are read again.
     val checks = remember { mutableIntStateOf(0) }
     var checking by remember { mutableStateOf(false) }
     if (choosingPlan) AppSheet(onDismissRequest = { choosingPlan = false }) {
         OnboardPlansScreen(workspace = null) { choosingPlan = false }
     }
-    CompositionLocalProvider(LocalOnboarding provides true, LocalModalAsPage provides true, LocalDismiss provides { scope.launch { session.signOut() }; Unit }) {
-        ProviderModal(L("Let's get you set up"), cancelTitle = L("Sign out"), modifier = modifier) {
+
+    /** The business opens on Free, and setup starts; what else it may have is asked once it is ready. */
+    fun openBusiness() {
+        if (opening) return
+        opening = true
+        // Opening it takes this screen away, so the work is the workspace's.
+        workspace.launch {
+            try {
+                API.post<JsonElement>("/provider-subscriptions/free", mapOf("newWorkspace" to true))
+                workspace.load(showLoading = false)?.let { Toast.error(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if ((e as? APIError)?.code == "free_plan_used") choosingPlan = true else Toast.error(e)
+            } finally {
+                opening = false
+            }
+        }
+    }
+    CompositionLocalProvider(LocalOnboarding provides true, LocalModalAsPage provides true) {
+        PlanHeroPage(
+            art = PlanArt.crew, title = L("Let's get you set up"), modifier = modifier,
+            linkTitle = L("Sign out"), onLink = { scope.launch { session.signOut() } },
+        ) {
             WorkspaceInvitations(reload = checks.intValue)
             FilledGrid(minimum = 320.dp, stretch = true) {
-                OnboardTile(L("Open my business"), "store", Hue.sky, detail = L("14 days free, no card.")) { choosingPlan = true }
+                OnboardTile(L("Open my business"), "store", Hue.sky, detail = L("Start free. No card."), isWorking = opening) { openBusiness() }
                 val shape = RoundedCornerShape(Theme.boxRadius)
                 Row(
                     Modifier.fillMaxWidth().background(Theme.surface, shape).border(Theme.borderWidth, Theme.borderSoft, shape).padding(14.dp),

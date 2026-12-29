@@ -90,6 +90,7 @@ dependencies {
     implementation(libs.camerax.view)
     implementation(libs.mlkit.barcode)
     implementation(libs.play.services.location)
+    implementation(libs.revenuecat.purchases)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
 }

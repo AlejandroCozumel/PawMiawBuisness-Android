@@ -44,6 +44,7 @@ object DebugLaunch {
     var section: String? = null
     var apiBaseUrl: String? = null
     var webOrigin: String? = null
+    var planLimit: String? = null
 
     fun read(extras: android.os.Bundle?) {
         if (!BuildConfig.DEBUG || extras == null) return
@@ -51,6 +52,8 @@ object DebugLaunch {
         AppLanguage.from(extras.getString("PAWMIAW_DEBUG_LANGUAGE"))?.let { LocalizationManager.setLanguage(it) }
         extras.getString("PAWMIAW_DEBUG_SESSION_TOKEN")?.takeIf { it.isNotBlank() }?.let { sessionToken = it }
         extras.getString("PAWMIAW_DEBUG_SECTION")?.takeIf { it.isNotBlank() }?.let { section = it }
+        // Opens a plan-limit sheet over the page (`seat_limit_reached`, `storage_limit_reached`…).
+        extras.getString("PAWMIAW_DEBUG_PLAN_LIMIT")?.takeIf { it in PlanLimit.codes }?.let { planLimit = it }
         extras.getString("PAWMIAW_API_BASE_URL")?.takeIf { it.isNotBlank() }?.let { apiBaseUrl = it }
         extras.getString("PAWMIAW_WEB_ORIGIN")?.takeIf { value ->
             val uri = Uri.parse(value)

@@ -23,7 +23,7 @@ class PlanLimitTest {
 
         val paid = PlanLimit.from(refusal(403, "seat_limit_reached", """{"code":"seat_limit_reached","limit":10,"plan":"pro"}"""))!!
         assertEquals(PlanLimit.Kind.seatsPaid, paid.kind)
-        assertEquals("Your plan includes %d users. Move to a bigger plan, or add users from Subscription.", paid.words().body)
+        assertEquals("Your plan includes %d users. Move to a bigger plan to add someone.", paid.words().body)
         assertEquals(listOf<Any?>(10L), paid.words().arguments)
 
         // No plan in the refusal: the open business's.

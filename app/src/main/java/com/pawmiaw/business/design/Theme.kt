@@ -55,6 +55,7 @@ object Theme {
     val inkStrongPair = scheme(Triple(16, 34, 59), Triple(242, 242, 247))
     val inkSoftPair = scheme(Triple(102, 117, 138), Triple(174, 174, 184))
     val inputFillPair = scheme(Triple(255, 255, 255), Triple(34, 34, 37))
+    val inkMutedPair = scheme(Triple(74, 90, 113), Triple(190, 190, 202))
     val switchOnPair = scheme(Triple(5, 150, 105), Triple(16, 185, 129))
     val switchOffPair = scheme(Triple(203, 213, 225), Triple(71, 85, 105)) // slate: red is for what is missing
     val destructivePair = scheme(Triple(214, 60, 47), Triple(255, 138, 111))
@@ -72,6 +73,8 @@ object Theme {
     val borderSoft: Color @Composable @ReadOnlyComposable get() = borderSoftPair.resolve()
     val borderStrong: Color @Composable @ReadOnlyComposable get() = borderStrongPair.resolve()
     val inkStrong: Color @Composable @ReadOnlyComposable get() = inkStrongPair.resolve()
+    /** Between strong and soft: words on a colour (iOS `inkMuted`). */
+    val inkMuted: Color @Composable @ReadOnlyComposable get() = inkMutedPair.resolve()
     val inkSoft: Color @Composable @ReadOnlyComposable get() = inkSoftPair.resolve()
     /** = --border-soft (inputs are grey). */
     val inputBorder: Color @Composable @ReadOnlyComposable get() = borderSoftPair.resolve()

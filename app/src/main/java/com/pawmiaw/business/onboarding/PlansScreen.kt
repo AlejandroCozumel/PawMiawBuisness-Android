@@ -2,163 +2,257 @@ package com.pawmiaw.business
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.pawmiaw.business.money.CashBillingSummary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
 
 //
-//  Choose the plan, setup's first bar (iOS PlansScreen.swift; web components/app/
-//  provider-activation-panel.tsx): the same header and one big button as every drawer. Monthly /
-//  Annual, the plans as tiles with one chosen (Business to start with), Enterprise as a quote,
-//  and what every plan has. The free days are for someone who never had a plan
-//  (`access.hadPlan == false`). Choosing a plan goes through `PlanPurchase.start`, which for
-//  now opens the web's checkout; coming back, "Check again" reads the workspace again (the app
-//  also does on returning from the background).
+//  The plans (iOS PlansScreen.swift): Free, Starter, Business and Clínica as tiles, one picked, and
+//  one button. Someone who still has their free days starts them on the plan picked (our server
+//  gives them, no card); anyone else buys it on Google Play (PlanPurchase). A plan bought in the
+//  App Store, or paid on the web, is changed where it is paid.
 //
-//  Shown in place of the workspace for a business that never paid, and as a sheet from the
-//  paused screen ("Choose a plan"), the read-only strip and "Create my business".
+//  A sheet from the ready page, the paused screen, Subscription, Home's banners and the limits; the
+//  whole page for a business that never had a plan.
+//
 
 @Composable
 fun OnboardPlansScreen(
-    /** The business, or null for someone who has none yet (the web's checkout makes it). */
+    /** The business, or null for someone who has none yet (it is made with the plan). */
     workspace: ProviderWorkspace?,
     modifier: Modifier = Modifier,
-    /** Presented as a sheet: the way out, instead of the account buttons. */
-    onClose: (() -> Unit)? = null,
+    /** The plan marked when it opens: a key of PlanCatalog, or "free". */
+    picks: String? = null,
+    /** The last page's button; the ready page goes to Home. */
+    doneTitle: String = L("Done"),
+    /** "Invite your team" on the last page (the ready page's). */
+    onInvite: (() -> Unit)? = null,
+    /** Presented as a sheet: the way out, instead of the account buttons. `true` once a plan started. */
+    onClose: ((changed: Boolean) -> Unit)? = null,
 ) {
     val store = Workspace.shared
-    val session = SessionStore.shared
     val openURL = rememberOpenURL()
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val cycle = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlanCycle.monthly) }
-    var opened by remember { mutableStateOf<PlanCatalogEntry?>(null) }
-    var startingFree by remember { mutableStateOf(false) }
-    var movingToFree by remember { mutableStateOf(false) }
-    var checking by remember { mutableStateOf(false) }
-
-    // Free days only for someone who never had a plan (the server says so in `access.hadPlan`).
-    val offersTrial = when {
-        workspace == null -> true
-        workspace.access?.hadPlan != null -> workspace.access.hadPlan != true
-        else -> workspace.billingProvider == null
+    val creates = workspace == null
+    val phase = workspace?.let { PlanAccess.of(it).phase ?: if (PlanAccess.of(it).open) null else "locked" }
+    val cycle = rememberSaveable { mutableStateOf(PlanCycle.monthly) }
+    /** How often the plan running is paid. */
+    var paidCycle by remember { mutableStateOf<PlanCycle?>(null) }
+    /** A plan's key, or "free". */
+    var chosen by rememberSaveable {
+        mutableStateOf(picks ?: PlanCatalog.entry(workspace?.plan)?.key?.takeIf { phase != "locked" } ?: PlanCatalog.featuredKey)
     }
+    var offer by remember { mutableStateOf(PlanOffer.known(creates)) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var prices by remember { mutableStateOf(emptyMap<String, String>()) }
+    var working by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    /** Paid, and not opened yet: "Check again". */
+    var settling by remember { mutableStateOf(false) }
+    var movingToFree by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf<PlanDone?>(null) }
+
     // Only the owner or whoever manages billing buys the plan.
     val canChoose = workspace?.let { PlanAccess.managesPlan(it) } ?: true
+    val isFree = chosen == "free"
+    val plan = PlanCatalog.plans.firstOrNull { it.key == chosen }
+    /** A plan being paid: Free waits until it ends. */
+    val pays = phase in listOf("active", "payment_retrying", "cancel_pending")
+    val onStripe = pays && workspace?.billingProvider == "stripe"
+    val trial = offer?.freeDays
 
-    // Reads the business again: paid, the gate opens setup (or the workspace) on its own.
-    suspend fun check() {
-        checking = true
+    suspend fun load() {
         try {
-            // Stripe first, so a plan just paid there opens without waiting for its webhook.
-            if (workspace != null) PlanAccess.askStripe()
-            // The plans stay open when it fails, so it says why here.
-            store.load(showLoading = false)?.let {
-                if (it !is kotlinx.coroutines.CancellationException) Toast.error(it)
-                return
+            val read = PlanOffer.read(creates)
+            offer = read
+            loadError = null
+            if (pays && paidCycle == null) {
+                val summary = try {
+                    API.get<CashBillingSummary>("/provider-subscriptions/summary")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                PlanCycle.entries.firstOrNull { it.rawValue == summary?.billingCycle }?.let { paidCycle = it; cycle.value = it }
             }
-            val current = store.current
-            if (current != null && !PlanAccess.of(current).locked) onClose?.invoke()
-            else if (opened != null) Toast.show(L("No active plan found yet. If you just paid, wait a moment and try again."))
-        } finally {
-            checking = false
+            prices = PlanPurchase.prices(read)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loadError = errorText(e)
+        }
+    }
+    LaunchedEffect(Unit) { load() }
+
+    /** The plan changed: the workspace is read again, and this closes. */
+    fun readAgain() {
+        done = null
+        store.launch {
+            store.load(showLoading = false)?.let { Toast.error(it) }
+            announceDataChanged()
+        }
+    }
+    // Swiped away on the last page: the plan already changed.
+    DisposableEffect(Unit) { onDispose { if (done != null) readAgain() } }
+
+    val finished = done
+    if (finished != null) {
+        CompositionLocalProvider(LocalModalAsPage provides (onClose == null)) {
+            PlanDonePage(
+                finished, modifier, doneTitle = if (onClose == null) L("Continue") else doneTitle,
+                linkTitle = if (onInvite != null) L("Invite your team") else null, onLink = onInvite?.let { invite -> { done = null; invite() } },
+            ) {
+                readAgain()
+                onClose?.invoke(true)
+            }
+        }
+        return
+    }
+
+    fun price(entry: PlanCatalogEntry): String? = offer?.product(entry.plan, cycle.value)?.let { prices[it.playId] }
+    fun per(text: String) = if (cycle.value == PlanCycle.annual) LF("%@ a year", text) else LF("%@ a month", text)
+
+    // Google Play changes to a smaller plan, or to another cycle, when the paid time ends.
+    fun waitsForRenewal(entry: PlanCatalogEntry): Boolean {
+        val now = PlanCatalog.entry(workspace?.plan)
+        return pays && now != null && entry.seats <= now.seats
+    }
+
+    fun run(action: suspend () -> Unit) {
+        if (working) return
+        working = true
+        scope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.error(e)
+                // The free days or Free were used meanwhile: the page says what is left.
+                PlanOffer.readOrNull(creates)?.let { offer = it }
+            } finally {
+                working = false
+            }
         }
     }
 
-    var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlanCatalog.featuredKey) }
-    androidx.compose.runtime.LaunchedEffect(SetupSession.linkPlan) {
-        SetupSession.linkPlan?.let { selected = it; SetupSession.linkPlan = null }
-    }
-    val picked = PlanCatalog.plans.find { it.key == selected }
-    val label = when {
-        picked == null -> if (workspace == null) L("Start on Free") else L("Continue on Free")
-        offersTrial -> L("Start 14 days free")
-        else -> LF("Choose %@", picked.name)
-    }
-    var leaving by remember { mutableStateOf(false) }
-    fun purchase() {
-        if (startingFree || movingToFree || !canChoose) return
-        if (picked != null) {
-            startingFree = true
-            scope.launch {
-                kotlinx.coroutines.delay(750)
-                startingFree = false
+    fun start() {
+        val known = offer ?: return
+        when {
+            isFree && workspace != null -> movingToFree = true
+            isFree -> run {
+                API.post<JsonElement>("/provider-subscriptions/free", mapOf("newWorkspace" to true))
+                store.load(showLoading = false)?.let { throw it }
+                onClose?.invoke(true)
             }
-            opened = picked
-            PlanPurchase.start(picked, cycle.value, openURL)
-            return
-        }
-        if (workspace != null) movingToFree = true
-        else if (!startingFree) {
-            startingFree = true
-            store.launch {
-                try {
-                    API.post<kotlinx.serialization.json.JsonElement>("/provider-subscriptions/free", mapOf("newWorkspace" to true))
-                    store.load(showLoading = false)?.let { throw it }
-                    onClose?.invoke()
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Toast.error(e, fallback = L("Could not start the Free plan."))
-                } finally {
-                    startingFree = false
+            onStripe -> openURL(PlanAccess.billingURL())
+            plan == null -> Unit
+            trial != null -> run {
+                val started = PlanOffer.startTrial(plan.plan, creates)
+                done = PlanDone.Trial(plan.plan, DateText.parse(started.trialEndsAt), trial.days)
+            }
+            else -> run {
+                when (PlanPurchase.buy(context.findActivity(), plan, cycle.value, known, creates)) {
+                    PlanPurchase.Outcome.bought -> if (waitsForRenewal(plan)) {
+                        Toast.show(LF("Your plan changes to %@ on the next renewal.", plan.name))
+                        store.load(showLoading = false)
+                        onClose?.invoke(true)
+                    } else done = PlanDone.Bought(plan.plan)
+                    PlanPurchase.Outcome.settling -> settling = true
+                    PlanPurchase.Outcome.waiting -> Toast.show(L("Google Play is waiting for your payment. Your plan opens as soon as it arrives."))
+                    PlanPurchase.Outcome.cancelled -> Unit
                 }
             }
         }
     }
-    CompositionLocalProvider(LocalOnboarding provides true, LocalModalAsPage provides (onClose == null), LocalDismiss provides (onClose ?: { leaving = true })) {
+
+    fun check(work: suspend () -> Unit) {
+        if (checking) return
+        checking = true
+        scope.launch {
+            try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.error(e)
+            } finally {
+                checking = false
+            }
+        }
+    }
+
+    // MARK: Words
+
+    val line = when {
+        trial != null -> LF("%d days free on the one you pick. No card.", trial.days)
+        phase == "trial" -> workspace?.let { PlanAccess.of(it).until }?.let { LF("You are in your free days until %@.", PlanAccess.day(it)) }
+        phase == "locked" && PlanAccess.of(workspace!!).reason != "never_paid" -> L("Everything you had is saved.")
+        else -> null
+    }
+    val button = when {
+        offer == null -> null
+        isFree -> if (creates) L("Start on Free") else L("Continue on Free")
+        trial != null -> LF("Start %d days free", trial.days)
+        onStripe -> L("Change it on the web")
+        phase == "trial" && workspace?.plan == plan?.plan -> LF("Stay on %@", plan?.name.orEmpty())
+        else -> LF("Choose %@", plan?.name.orEmpty())
+    }
+    // Why the plan picked can't start here.
+    val hint = when {
+        offer == null -> null
+        !canChoose -> L("Only the owner, or whoever manages the plan, can change it.")
+        isFree -> if (phase == "free") L("This is your plan now.") else if (creates && offer?.free?.available == false) L("You already have a business on Free. Pick a plan for this one.") else null
+        trial != null || onStripe -> null
+        pays && workspace?.billingProvider == "apple_iap" -> L("This plan was bought in the App Store. Change it there, on the iPhone that bought it.")
+        pays && workspace?.plan == plan?.plan && paidCycle == cycle.value -> L("This is your plan now.")
+        offer?.payments?.playStore == null -> L("Plans can’t be bought in the app yet. We’re finishing it.")
+        else -> null
+    }
+    val note = if (offer == null || hint != null || isFree || trial != null || onStripe || plan == null) null
+    else LF("%@. It renews on its own until you cancel it in Google Play.", per(price(plan) ?: (PlanCatalog.usd(plan.price(cycle.value)) + " USD")))
+
+    CompositionLocalProvider(LocalOnboarding provides true, LocalModalAsPage provides (onClose == null), LocalDismiss provides ({ if (onClose != null) onClose(false) else leaving = true })) {
         ProviderModal(
-            if (offersTrial) L("Choose your plan") else L("Choose a plan to reopen your workspace"),
-            modifier = modifier, steps = if (offersTrial) setupSteps(0) else null,
+            L("Choose your plan"), modifier = modifier,
             cancelTitle = if (onClose != null) L("Cancel") else L("Leave"),
-            primaryTitle = label, isWorking = startingFree, onPrimary = { purchase() },
-            primaryHint = if (canChoose) null else L("Your role can view this workspace, but only a billing manager can activate the subscription."),
+            primaryTitle = button, isWorking = working, primaryHint = hint, primaryNote = note, onPrimary = { start() },
         ) {
-            OnboardLine(if (offersTrial) L("14 days free. No card.") else L("Everything you had is saved."))
-            opened?.let { plan ->
+            val failed = loadError
+            if (offer == null) {
+                if (failed != null) ErrorState(message = failed) { load() } else LoadingState()
+                return@ProviderModal
+            }
+            if (line != null) OnboardLine(line)
+            if (settling) {
                 NoticeCard(
-                    tone = NoticeCard.Tone.info,
-                    title = LF("Finish %@ in the browser, then come back here.", plan.name),
-                    message = L("Once you finish there, this business opens here on its own. If it doesn’t, check again."),
-                    icon = "external-link",
-                    look = NoticeCard.Look.banner,
-                    actionTitle = L("Check again"),
-                    actionVariant = ButtonVariant.primary,
-                    isWorking = checking,
-                    action = { scope.launch { check() } },
+                    tone = NoticeCard.Tone.info, title = L("Google Play has your payment"), message = L("Your plan opens here in a moment."), icon = "smartphone",
+                    look = NoticeCard.Look.banner, actionTitle = L("Check again"), actionVariant = ButtonVariant.primary, isWorking = checking,
+                    action = {
+                        check {
+                            if (PlanPurchase.sync() && plan != null) { settling = false; done = PlanDone.Bought(plan.plan) }
+                            else Toast.show(L("Not yet. Wait a moment and check again."))
+                        }
+                    },
                 )
             }
             Segmented(
@@ -172,23 +266,26 @@ fun OnboardPlansScreen(
                 fill = true,
             )
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val wide = maxWidth >= 512.dp
-                FilledGrid(minimum = 250.dp, stretch = true) {
-                    // PLACEHOLDER prices (PlanCatalog): Google Play's replace them.
-                    PlanCatalog.plans.forEach { plan ->
-                        key(plan.key) {
+                val wide = maxWidth >= 612.dp
+                Disabled(!canChoose || working) {
+                    FilledGrid(minimum = 300.dp, stretch = true) {
+                        if (!pays) {
                             PlanTile(
-                                name = plan.name, summary = L(plan.summary), price = PlanCatalog.usd(plan.price(cycle.value)),
-                                unit = if (cycle.value == PlanCycle.annual) L("USD / year") else L("USD / month"), highlights = plan.highlights,
-                                on = selected == plan.key, wide = wide, enabled = canChoose,
-                            ) { selected = plan.key }
+                                icon = "store", hue = Hue.butter, title = L("Free@plan"), detail = L(PlanCatalog.freePlan.summary), price = PlanCatalog.usd(0), unit = L("always@price"),
+                                badge = if (phase == "free") L("Your plan") else null, highlights = PlanCatalog.freePlan.highlights.map { L(it) }, on = isFree, open = wide,
+                            ) { chosen = "free" }
+                        }
+                        PlanCatalog.plans.forEach { entry ->
+                            key(entry.key) {
+                                PlanTile(
+                                    icon = entry.icon, hue = entry.hue, title = entry.name, detail = L(entry.summary),
+                                    price = price(entry) ?: PlanCatalog.usd(entry.price(cycle.value)), unit = if (cycle.value == PlanCycle.annual) L("a year@price") else L("a month@price"),
+                                    badge = if (workspace?.plan != entry.plan) null else if (pays) L("Your plan") else if (phase == "trial") L("Your free days") else null,
+                                    highlights = entry.highlights.map { L(it) }, on = chosen == entry.key, open = wide,
+                                ) { chosen = entry.key }
+                            }
                         }
                     }
-                    PlanTile(
-                        name = L("Free"), summary = L("1 user · 1 location · 1 GB"), price = PlanCatalog.usd(0), unit = L("No card, no end date"),
-                        highlights = listOf("The whole workspace for one person", "No Olfato AI", "Move up when your team grows"),
-                        on = picked == null, wide = wide, enabled = canChoose,
-                    ) { selected = "free" }
                 }
             }
             Row(
@@ -197,69 +294,39 @@ fun OnboardPlansScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(L("Enterprise"), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
-                    Text(L("Groups and chains"), style = Theme.text(13), color = Theme.inkSoft)
+                    Text(L("Bigger than that?"), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
+                    Text(L("Groups, hospitals and chains"), style = Theme.text(13), color = Theme.inkSoft)
                 }
-                OnboardLink(L("Talk to sales")) { openURL(PlanPurchase.salesURL) }
+                OnboardLink(L("Write to us")) { writeToUs(openURL) }
             }
             StitchedDivider()
             Text(L("Every plan has the whole workspace"), style = Theme.heading(18), color = Theme.inkStrong)
-            FilledGrid(minimum = 230.dp, spacing = 8.dp) { PlanCatalog.everyPlanIncludes.forEach { PlanBullet(it) } }
-            if (opened == null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                    OnboardLink(L("Already paid on the web? Check again")) { if (!checking) scope.launch { check() } }
-                    if (checking) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Theme.inkSoft)
+            FilledGrid(minimum = 230.dp, spacing = 8.dp) { PlanCatalog.everyPlanIncludes.forEach { PlanPoints(listOf(L(it))) } }
+            val known = offer
+            if (trial == null && known?.payments?.playStore != null) {
+                FlowLayout(spacing = 18.dp) {
+                    if (workspace != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OnboardLink(L("Restore purchases")) {
+                                check {
+                                    if (PlanPurchase.restore(known, workspace.organizationId)) {
+                                        store.load(showLoading = false)
+                                        Toast.show(L("Your plan is back"))
+                                        onClose?.invoke(true)
+                                    } else Toast.show(L("This Google account has no plan for this business."))
+                                }
+                            }
+                            if (checking) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Theme.inkSoft)
+                        }
+                    }
+                    OnboardLink(L("Terms")) { openURL("https://www.pawmiaw.com/terms") }
+                    OnboardLink(L("Privacy")) { openURL("https://www.pawmiaw.com/privacy") }
                 }
             }
         }
     }
-    if (movingToFree) AppSheet(onDismissRequest = { movingToFree = false }) { ContinueOnFreeSheet() }
+    if (movingToFree) AppSheet(onDismissRequest = { movingToFree = false }) { ContinueOnFreeSheet(doneTitle = doneTitle) { movingToFree = false; onClose?.invoke(true) } }
     if (leaving) OnboardLeaveSheet { leaving = false }
-}
-
-/** A plan as a tile: one is chosen. On a phone what it has shows for the chosen one. */
-@Composable
-private fun PlanTile(
-    name: String, summary: String, price: String, unit: String, highlights: List<String>,
-    on: Boolean, wide: Boolean, enabled: Boolean, choose: () -> Unit,
-) {
-    val shape = RoundedCornerShape(Theme.boxRadius)
-    val cost: @Composable () -> Unit = {
-        Column(horizontalAlignment = if (wide) Alignment.Start else Alignment.End) {
-            Text(price, style = Theme.heading(if (wide) 28 else 22), color = Theme.inkStrong)
-            Text(unit, style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft, textAlign = if (wide) TextAlign.Start else TextAlign.End)
-        }
-    }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 68.dp)
-            .background(if (on) Theme.wash(Hue.sky.color, 14.0) else Theme.surface, shape)
-            .border(Theme.borderWidth, if (on) Theme.blue else Theme.borderSoft, shape)
-            .plainButton(enabled = enabled, role = Role.RadioButton, onClick = choose)
-            .semantics { selected = on }
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChoiceTick(on = on)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(name, style = Theme.heading(19), color = Theme.inkStrong)
-                Text(summary, style = Theme.text(13, FontWeight.Medium), color = Theme.inkSoft)
-            }
-            if (!wide) cost()
-        }
-        if (wide) cost()
-        if (wide || on) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { highlights.forEach { PlanBullet(it) } }
-    }
-}
-
-@Composable
-private fun PlanBullet(text: String, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-        Glyph("check", 15.dp, tint = Theme.blue, modifier = Modifier.padding(top = 2.dp))
-        Text(L(text), style = Theme.text(14), color = Theme.inkStrong)
-    }
 }
 
 /** The PawMiaw wordmark, centred (iOS `Image("Wordmark")` on the gate's screens). */
