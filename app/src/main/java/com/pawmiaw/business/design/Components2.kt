@@ -540,7 +540,8 @@ fun SearchField(
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val drawer = shape == SearchField.Shape.drawer
+    // Every search inside a drawer is a drawer's.
+    val drawer = shape == SearchField.Shape.drawer || LocalModalStage.current != null
     val outline = CapsuleShape
     val used = focused || text.value.isNotEmpty()
     val edge by animateColorAsState(
@@ -558,7 +559,7 @@ fun SearchField(
     Row(
         modifier
             .fillMaxWidth()
-            .height(height)
+            .height(if (drawer) maxOf(height, 52.dp) else height)
             .drawWithContent {
                 drawContent()
                 if (ring > 0f) {
