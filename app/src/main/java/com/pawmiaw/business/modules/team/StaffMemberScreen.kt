@@ -17,6 +17,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,6 +102,8 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
     var removed by remember { mutableStateOf(false) }
     /** "See them in the Schedule" from a sheet: the sheet closes, then the Schedule opens with this person. */
     var scheduleAfterSheet by remember { mutableStateOf(false) }
+    /** The cards on this page with changes that aren't saved (their titles). */
+    val unsavedKey = remember { TeamUnsavedKey() }
 
     val clinicId = workspace.current?.clinicId
     val canEdit = workspace.can(Permission.staffEditRoles)
@@ -274,6 +277,8 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
 
     providerPage(member?.shownName ?: L("Team member"), modifier = modifier) {
         ReloadsOnScope { load() }
+        val unsaved = unsavedKey.value
+        TeamLeaveGuard(dirty = unsaved.isNotEmpty(), message = LF("Your changes to %@ are not saved yet.", unsaved.joinToString(", ")))
         val current = member
         if (!workspace.can(Permission.staffView)) {
             PageScroll { NoAccessState(message = L("Ask the workspace owner to let your role see staff.")) }
@@ -299,7 +304,7 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
             val credentialsShown = if (prescribes) (current.roleKey == "vet" || current.roleKey == "support_staff" || signs) else current.roleKey != "receptionist"
             val locations = workspace.activeLocations
 
-            PageScroll(refresh = { load() }) {
+            CompositionLocalProvider(LocalTeamUnsaved provides unsavedKey) { PageScroll(refresh = { load() }) {
                 StaffMemberHeader(
                     member = current,
                     suspended = suspended,
@@ -419,7 +424,7 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
                     collapsible = false,
                     emptyText = L("No changes yet."),
                 )
-            }
+            } }
 
             if (accessOpen) {
                 AppSheet(onDismissRequest = { accessOpen = false }) {

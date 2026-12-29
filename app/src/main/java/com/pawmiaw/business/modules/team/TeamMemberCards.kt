@@ -674,7 +674,9 @@ fun TeamMemberLocationsCard(
         scope.launch {
             try {
                 // Every one ticked is the same as none: say "everywhere", so a new location includes them too.
-                onSave(if (value.value.size == locations.size) emptyList() else value.value)
+                val everywhere = value.value.size == locations.size
+                onSave(if (everywhere) emptyList() else value.value)
+                if (everywhere) value.value = emptyList()
                 flash.mark()
             } catch (e: CancellationException) {
                 throw e
