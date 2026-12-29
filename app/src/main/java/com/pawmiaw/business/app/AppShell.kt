@@ -888,6 +888,8 @@ private fun ProviderPageBar(title: String, pushed: Boolean, inSheet: Boolean, do
                 val header = bar.header
                 if (docked) {
                     val shown by animateFloatAsState(if (bar.passed) 1f else 0f, tween(180), label = "name in the bar")
+                    // Never an empty bar: the wordmark until the name takes its place.
+                    if (shown < 1f) Wordmark(height = 26.dp, modifier = Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = 1f - shown })
                     if (header != null && shown > 0f) Box(Modifier.graphicsLayer { alpha = shown }) { header() }
                 } else if (header != null) {
                     header()
