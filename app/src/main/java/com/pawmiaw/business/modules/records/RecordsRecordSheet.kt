@@ -83,7 +83,6 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.zIndex
 import com.pawmiaw.business.*
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -335,8 +334,7 @@ private fun RecordsRecordSheetBody(
             if (nameKey != null && typed != null) fresh[nameKey] = typed
             values = fresh
         }
-        // A short beat on the chosen card before the record slides in, as the web's confirm blink.
-        scope.launch { delay(220); step = RecordsSheetStep.details }
+        step = RecordsSheetStep.details
     }
 
     // MARK: The record's bindings
@@ -624,6 +622,7 @@ private fun RecordsRecordSheetBody(
                 OptionCards(
                     options = RecordsKind.allCases.map { OptionCard(it, title = it.formLabel, description = it.summaryText, icon = it.systemImage, hue = FormQuestion.what.hue) },
                     selection = stateOf<RecordsKind>({ kind }, { choose(it) }),
+                    confirms = true,
                 )
             }
         }

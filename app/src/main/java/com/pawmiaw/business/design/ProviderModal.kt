@@ -170,7 +170,15 @@ private val stepEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
  * A drawer's steps (web `ProviderModalSteps`): one bar each, blue up to the current one, with its
  * name under it. Past three there is no room for every name: the current one is said with its number.
  */
-class ModalSteps(val steps: List<String>, val current: Int)
+class ModalSteps(
+    val steps: List<String>,
+    val current: Int,
+    /** A step in two screens (the kind of service, then the service): the second slides in as a step does, under the same bar. */
+    val part: Int = 0,
+) {
+    /** What the drawer slides by: the step and its part. */
+    val stage: Int get() = current * 10 + part
+}
 
 @Composable
 private fun ModalStepBars(model: ModalSteps) {
@@ -312,7 +320,7 @@ fun ProviderModal(
     // Each step starts at its top.
     val scroll = rememberScrollState()
     val stage = remember { ModalStage(scroll) }
-    val step = steps?.current
+    val step = steps?.stage
     val seenStep = remember { arrayOf(step) }
     LaunchedEffect(step) {
         if (seenStep[0] != step) {
@@ -377,7 +385,7 @@ fun ProviderModal(
                         .verticalScroll(scroll),
                 ) {
                     FormScroll(shown) {
-                        StepSlide(steps?.current ?: 0) {
+                        StepSlide(steps?.stage ?: 0) {
                             Column(
                                 Modifier
                                     .fillMaxWidth()

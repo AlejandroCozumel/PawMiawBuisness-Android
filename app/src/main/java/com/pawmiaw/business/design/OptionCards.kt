@@ -44,8 +44,10 @@ fun <Value> OptionCards(
     selection: MutableState<Value?>,
     invalid: Boolean = false,
     modifier: Modifier = Modifier,
+    /** Picking moves the drawer on by itself (`FormChoices`). */
+    confirms: Boolean = false,
 ) {
-    FormChoices(options = options, selection = selection, invalid = invalid, modifier = modifier)
+    FormChoices(options = options, selection = selection, invalid = invalid, modifier = modifier, confirms = confirms)
 }
 
 /** A choice that always has a value (iOS `OptionCards(options:selection:invalid:)` over a non-optional binding). */
@@ -56,7 +58,8 @@ fun <Value : Any> OptionCards(
     selection: MutableState<Value>,
     invalid: Boolean = false,
     modifier: Modifier = Modifier,
+    confirms: Boolean = false,
 ) {
     val optional = stateOf<Value?>({ selection.value }, { value -> if (value != null) selection.value = value })
-    OptionCards(options, optional, invalid, modifier)
+    OptionCards(options, optional, invalid, modifier, confirms)
 }

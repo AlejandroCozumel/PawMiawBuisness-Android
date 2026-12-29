@@ -1,7 +1,10 @@
 package com.pawmiaw.business
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,15 +39,22 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -71,6 +81,8 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import coil.compose.AsyncImage
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 //
 //  What goes inside a sheet (iOS FormKit.swift; web form-kit.tsx / form-kit.css). Every sheet
@@ -492,10 +504,41 @@ private fun <Value> FormChoicesGrid(
     stacked: Boolean,
     modifier: Modifier,
     clears: Boolean = false,
+    confirms: Boolean = false,
 ) {
+    // Picking moves the drawer on by itself: the chosen card shows it was chosen first, and the
+    // selection is only set after that beat (web `useSelectionConfirm`).
+    var confirming by remember { mutableStateOf<OptionCard<Value>?>(null) }
+    val scale = remember { Animatable(1f) }
+    val ring = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val blue = Theme.blue
+    val passedOver by animateFloatAsState(if (confirming == null) 1f else 0.4f, tween(180, easing = EaseOut), label = "passed over")
+    fun choose(option: OptionCard<Value>) {
+        if (!confirms) return pick(option.value)
+        // The first tap counts: another card can't be picked while this one is being shown.
+        if (confirming != null) return
+        confirming = option
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        scope.launch {
+            scale.animateTo(0.965f, tween(90))
+            scale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 500f))
+        }
+        scope.launch {
+            ring.animateTo(1f, tween(140))
+            ring.animateTo(0f, tween(320))
+        }
+        scope.launch {
+            delay(450)
+            pick(option.value)
+            confirming = null
+        }
+    }
     FilledGrid(minimum = if (stacked) Dp.Infinity else minimum, stretch = true, modifier = modifier) {
         options.forEach { option ->
-            val on = isOn(option.value)
+            val picked = confirming?.value == option.value && confirming != null
+            val on = if (confirming != null) picked else isOn(option.value)
             val reason = option.unavailableReason.nonEmpty
             val footer: (@Composable RowScope.() -> Unit)? = when {
                 reason != null -> { { Glyph("info", 13.dp); Text(reason, Modifier.weight(1f)) } }
@@ -515,13 +558,31 @@ private fun <Value> FormChoicesGrid(
                 multiple = multiple,
                 disabled = reason != null && !on,
                 invalid = invalid && !on,
-                onSelect = { pick(option.value) },
+                onSelect = { choose(option) },
                 footer = footer,
-                modifier = if (hint != null) Modifier.semantics { stateDescription = hint } else Modifier,
+                modifier = (if (hint != null) Modifier.semantics { stateDescription = hint } else Modifier)
+                    .then(if (confirms) Modifier.pickedPulse(picked, blue, { scale.value }, { ring.value }, { passedOver }) else Modifier),
             )
         }
     }
 }
+
+/**
+ * The card just picked: it gives under the finger, comes back with a soft blue ring, and the others
+ * step back (web `.selection-confirm-blink`). With the phone's animations off, only the choice shows.
+ */
+private fun Modifier.pickedPulse(picked: Boolean, blue: Color, scale: () -> Float, ring: () -> Float, passedOver: () -> Float): Modifier = this
+    .graphicsLayer {
+        if (picked) { scaleX = scale(); scaleY = scale() } else alpha = passedOver()
+    }
+    .drawBehind {
+        if (!picked || ring() <= 0f) return@drawBehind
+        val out = 2.5.dp.toPx()
+        drawRoundRect(
+            blue.copy(alpha = ring() * 0.35f), topLeft = Offset(-out, -out), size = Size(size.width + out * 2, size.height + out * 2),
+            cornerRadius = CornerRadius(Theme.boxRadius.toPx() + out), style = Stroke(5.dp.toPx()),
+        )
+    }
 
 /**
  * Several `FormChoice` cards on the form's grid (web `FormChoices`): exactly one chosen (a
@@ -541,11 +602,13 @@ fun <Value> FormChoices(
     minimum: Dp = 208.dp,
     stacked: Boolean = false,
     modifier: Modifier = Modifier,
+    /** Picking moves the drawer on by itself: the pick is shown for a beat before it is set. */
+    confirms: Boolean = false,
 ) {
     FormChoicesGrid(
         options, false, { selection.value == it },
         { value -> selection.value = if (allowsClear && selection.value == value) null else value },
-        invalid, minimum, stacked, modifier, clears = allowsClear,
+        invalid, minimum, stacked, modifier, clears = allowsClear, confirms = confirms,
     )
 }
 

@@ -27,7 +27,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -371,6 +370,9 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
             if (buffer != null && buffer > 0) text += LF(" · includes %@ buffer after each visit", SchedDay.duration(buffer))
             return text
         }
+
+    /** The service step still asks for the kind of service. */
+    val choosingCategory: Boolean get() = category.isEmpty() || categories.none { it.id == category }
 
     fun pickCategory(value: String) {
         category = value
@@ -837,8 +839,9 @@ fun SchedBookingSheet(
         form = model.form,
         primaryTitle = model.primaryTitle,
         isWorking = model.working,
-        steps = ModalSteps(listOf(L("Client and pet"), L("Service"), if (walkIn) L("Walk-in") else L("Time")), current = step),
-        onBack = if (step > 0) ({ model.step -= 1 }) else null,
+        steps = ModalSteps(listOf(L("Client and pet"), L("Service"), if (walkIn) L("Walk-in") else L("Time")), current = step, part = if (step == 1 && !model.choosingCategory) 1 else 0),
+        // From the services, the arrow goes to the kinds they came from.
+        onBack = if (step > 0) ({ if (step == 1 && !model.choosingCategory && model.categories.size > 1) model.pickCategory("") else model.step -= 1 }) else null,
         primaryHint = if (step == 1 && model.serviceId.isEmpty() && !model.serviceOptional) L("Choose a service to continue") else null,
         onPrimary = { model.primary() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.large)),
@@ -891,7 +894,7 @@ private fun SchedBookingServiceStep(model: SchedBookingModel) {
     val categories = model.categories
     val category = model.category
     val categoryMeta = categories.firstOrNull { it.id == category }
-    val choosingCategory = category.isEmpty() || categoryMeta == null
+    val choosingCategory = model.choosingCategory
     val loaded = model.catalog != null
     FormFlow {
         FormBlock(
@@ -913,6 +916,7 @@ private fun SchedBookingServiceStep(model: SchedBookingModel) {
                         options = categories.map { OptionCard(it.id, title = it.label, description = it.description, icon = Hue.categoryIcon(it.id), hue = Hue.category(it.id)) },
                         selection = stateOf<String?>({ model.category.nonEmpty }, { value -> if (value != null) model.pickCategory(value) }),
                         invalid = form.error("category") != null,
+                        confirms = true,
                     )
                 }
             } else {
@@ -931,14 +935,11 @@ private fun SchedBookingServiceStep(model: SchedBookingModel) {
                                 if (value != null) {
                                     model.serviceId = value
                                     form.clear("service")
-                                    // A short beat on the chosen card before the next step slides in, as the web's confirm blink.
-                                    model.scope.launch {
-                                        delay(220)
-                                        model.step = 2
-                                    }
+                                    model.step = 2
                                 }
                             }),
                             invalid = form.error("service") != null,
+                            confirms = true,
                         )
                     }
                 }
