@@ -52,6 +52,8 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -264,6 +266,8 @@ private class CashCatalogModel(val openItemId: String?) {
     var focusId by mutableStateOf<String?>(null)
 
     var wide = false
+    /** The table's columns fit beside a readable name; an open fold beside the menu is too narrow. */
+    var columns by mutableStateOf(false)
     lateinit var scope: CoroutineScope
 
     private val workspace get() = Workspace.shared
@@ -662,15 +666,8 @@ private fun CatalogPage(m: CashCatalogModel) {
                 )
             }
         }
-        if (m.wide) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.width(336.dp)) { CategoriesPanel(m) }
-                Box(Modifier.weight(1f)) { DefaultsPanel(m) }
-            }
-        } else {
-            CategoriesPanel(m)
-            DefaultsPanel(m)
-        }
+        // The categories first on a phone too.
+        BesideLayout(beside = m.wide, side = 336.dp, sideFirst = true, cards = { CategoriesPanel(m) }) { DefaultsPanel(m) }
     }
 }
 
@@ -765,7 +762,11 @@ private fun ReadOnlyNote() {
 private fun CatalogListCard(m: CashCatalogModel) {
     val nav = LocalNavigator.current
     val rows = m.listed
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val minimum = with(LocalDensity.current) { CashCatalogRow.minimumTableWidth.toPx() }
+    Column(
+        Modifier.fillMaxWidth().onSizeChanged { m.columns = it.width >= minimum },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         if (m.wide) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 KindSwitch(m)
@@ -850,7 +851,7 @@ private fun FilterRow(m: CashCatalogModel) {
                     ToneChip(L("Needs restocking"), icon = "triangle-alert", tone = ChipTone.state(ProviderState.waiting), count = s.restock, isOn = m.lowOnly) { m.toggleRestock() }
                 }
                 if (s.noPrice > 0 || m.noPrice) {
-                    ToneChip(L("No price"), icon = "tag", tone = ChipTone.state(ProviderState.waiting), count = s.noPrice, isOn = m.noPrice) { m.toggleNoPrice() }
+                    ToneChip(L("No price"), icon = "circle-alert", tone = ChipTone.state(ProviderState.problem), count = s.noPrice, isOn = m.noPrice) { m.toggleNoPrice() }
                 }
                 if (s.archived > 0 || m.archived) {
                     ToneChip(L("Archived@filter"), icon = "archive", tone = ChipTone.state(ProviderState.closed), count = s.archived, isOn = m.archived) { m.toggleArchived() }
@@ -946,7 +947,7 @@ private fun RowsList(m: CashCatalogModel, rows: List<CashCatalogItem>) {
     val visits = m.visitsByItem
     val packs = m.packsByItem
     val needle = m.needle
-    if (m.wide) {
+    if (m.wide && m.columns) {
         WideHead(m, allTicked = if (ticked == all) true else if (ticked > 0) null else false, rows = rows)
     } else if (m.ticks) {
         Row(
@@ -970,7 +971,7 @@ private fun RowsList(m: CashCatalogModel, rows: List<CashCatalogItem>) {
                 if (index > 0) RowDivider()
                 val loadsMore = index >= m.shown - 3 && m.shown < rows.size
                 CashCatalogRow(
-                    item = item, settings = m.settings, needle = needle, showKind = m.view == "all", wide = m.wide,
+                    item = item, settings = m.settings, needle = needle, showKind = m.view == "all", wide = m.wide && m.columns,
                     packSourceName = item.stockCatalogItemId?.let { byId[it] },
                     visits = visits[item.id] ?: emptyList(), packs = packs[item.id] ?: 0,
                     selected = if (m.ticks) item.id in m.picked else null,
@@ -1199,6 +1200,9 @@ object CashCatalogRow {
     val categoryWidth: Dp = 170.dp
     val priceWidth: Dp = 152.dp
     val detailWidth: Dp = 220.dp
+
+    /** 180 for the picture and the name beside the fixed columns, the menu, the tick and the gaps. */
+    val minimumTableWidth: Dp = 180.dp + categoryWidth + priceWidth + detailWidth + 40.dp + 20.dp + 80.dp + 32.dp
 }
 
 /**
@@ -1311,19 +1315,19 @@ fun CashCatalogRow(
                 Row(
                     Modifier
                         .height(if (wide) 32.dp else 36.dp)
-                        .background(Theme.wash(Theme.mango, 14.0), CapsuleShape)
-                        .border(Theme.borderWidth, Theme.mix(Theme.mango, 55.0, Theme.borderSoft), CapsuleShape)
+                        .background(Theme.coralWash, CapsuleShape)
+                        .border(Theme.borderWidth, Theme.mix(Theme.destructive, 55.0, Theme.borderSoft), CapsuleShape)
                         .clip(CapsuleShape)
                         .plainButton(label = LF("Set the price of %@", item.name), onClick = onPrice)
                         .padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Glyph("tag", 14.dp, tint = Theme.inkStrong)
-                    Text(L("Set price"), style = Theme.text(12, FontWeight.ExtraBold), color = Theme.inkStrong, maxLines = 1, softWrap = false)
+                    Glyph("circle-alert", 14.dp, tint = Theme.coralText)
+                    Text(L("Set price"), style = Theme.text(12, FontWeight.ExtraBold), color = Theme.coralText, maxLines = 1, softWrap = false)
                 }
             } else {
-                Text(L("No price"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
+                Chip.missing(L("No price"))
                 Text(L("Asked when charging"), style = Theme.text(12), color = Theme.inkSoft)
             }
         } else {
@@ -1531,11 +1535,12 @@ fun CashCatalogStockPill(state: CashCatalogLook.Stock, sourceName: String? = nul
             Text(sourceName?.let { LF("Draws on %@", it) } ?: L("Draws on another product"), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
         }
         else -> {
-            val isOut = state is CashCatalogLook.Stock.out
+            // Red: none left, or its stock was never set up.
+            val isOut = state is CashCatalogLook.Stock.out || state == CashCatalogLook.Stock.setup
             val tone = when (state) {
-                is CashCatalogLook.Stock.out -> ProviderState.problem.color
+                is CashCatalogLook.Stock.out, CashCatalogLook.Stock.setup -> ProviderState.problem.color
                 is CashCatalogLook.Stock.expired -> ChipTone.expired.color
-                is CashCatalogLook.Stock.low, CashCatalogLook.Stock.setup -> ProviderState.waiting.color
+                is CashCatalogLook.Stock.low -> ProviderState.waiting.color
                 else -> ProviderState.done.color
             }
             val label = when (state) {

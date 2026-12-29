@@ -868,7 +868,7 @@ private fun StockSection(m: CashCatalogEditorModel) {
                     },
                 )
             }
-            form.error("trackInventory")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+            form.error("trackInventory")?.let { FieldError(it) }
         }
         if (m.forDelivery && m.tracksOwnStock && !m.canEditInventory) {
             Text(L("Its stock settings are set by someone who can change Inventory. Receiving this delivery starts counting it."), style = Theme.text(12), color = Theme.inkSoft)

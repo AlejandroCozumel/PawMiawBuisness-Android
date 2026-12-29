@@ -296,7 +296,7 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
             val wouldTakeVisits = if (suspended) (waitingAccess?.contains(Permission.appointmentsComplete.rawValue) ?: false) else current.takesVisits
             val prescribes = workspace.offers(BusinessCategory.vet, BusinessCategory.emergency)
             val signs = (if (suspended) (waitingAccess ?: emptyList()) else current.effective).contains(Permission.recordsApprove.rawValue)
-            val credentialsShown = if (prescribes) (current.roleKey == "vet" || signs) else current.roleKey != "receptionist"
+            val credentialsShown = if (prescribes) (current.roleKey == "vet" || current.roleKey == "support_staff" || signs) else current.roleKey != "receptionist"
             val locations = workspace.activeLocations
 
             PageScroll(refresh = { load() }) {
@@ -362,7 +362,7 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
                     TeamMemberOnlineCard(memberId = current.id, name = current.shownName, canEdit = canEdit || workspace.can(Permission.workspaceEdit), settings = online, loaded = onlineLoaded) { online = it }
                     TeamServiceAreaCard(memberId = current.id, name = current.shownName, canEdit = canEdit)
                 }
-                if (locations.size >= 2) {
+                if (locations.size >= 2 && current.roleKey !in setOf("owner", "admin")) {
                     TeamMemberLocationsCard(member = current, locations = locations, canEdit = canEdit) { ids ->
                         save(StaffMemberChanges(locationIds = ids))
                     }

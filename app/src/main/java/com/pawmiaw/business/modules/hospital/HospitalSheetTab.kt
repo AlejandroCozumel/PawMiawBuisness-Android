@@ -356,7 +356,7 @@ private fun HospTickSheet(model: HospDetailModel, detail: HospDetail, order: Hos
                             selection = stateOf({ reason }, { reason = it; form.clear("reason") }),
                             invalid = form.error("reason") != null, minimum = 140.dp, modifier = Modifier.hospLabel(whyName),
                         )
-                        form.error("reason")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+                        form.error("reason")?.let { FieldError(it) }
                     }
                 }
             }

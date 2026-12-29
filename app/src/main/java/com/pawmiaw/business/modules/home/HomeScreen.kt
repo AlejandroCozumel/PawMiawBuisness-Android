@@ -114,7 +114,7 @@ class HomeModel {
                 val setUp = current.setupCompletedAt != null
                 val asksChecklist = setUp && w.can(Permission.workspaceEdit)
                 val asksReminders = setUp && current.role != null && current.role != "owner"
-                val asksRelocations = w.canSeeAllLocations && w.can(Permission.appointmentsView) && w.allLocations.any { it.status == "paused" }
+                val asksRelocations = !w.onlyOwnCare && w.isOwnerOrAdmin && w.can(Permission.appointmentsView) && w.allLocations.any { it.status == "paused" }
                 // The care role answers none: the server refuses to list them.
                 val asksRequests = setUp && !w.onlyOwnCare && w.canAny(Permission.staysView, Permission.appointmentsView)
 
@@ -260,7 +260,7 @@ private fun HomeContent() {
                         title = L("Finish setting up your workspace"),
                         message = L("Your business details, hours and services are set up on the web. Home opens here once they are done."),
                         actionTitle = L("Open setup on the web"),
-                        path = "/provider",
+                        path = "/provider", tone = NoticeCard.Tone.problem,
                     )
                 } else if (!HomeModel.seesAnything(workspace)) {
                     EmptyState(
@@ -438,7 +438,7 @@ fun HomeWebNotice(
         message = message + " " + L("Opens PawMiaw on the web."),
         actionTitle = actionTitle,
         action = { openURL(APIConfig.webURL(path).toString()) },
-        accent = if (tone == NoticeCard.Tone.warning) Theme.mango else Theme.blue,
+        accent = if (tone == NoticeCard.Tone.problem) Theme.destructive else if (tone == NoticeCard.Tone.warning) Theme.mango else Theme.blue,
         panel = true,
         modifier = modifier,
     )

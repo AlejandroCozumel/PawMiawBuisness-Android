@@ -307,16 +307,16 @@ fun TeamCredentialsCard(
     ) {
         if (data == null) {
             if (failed) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(L("Something went wrong. Try again."), style = Theme.text(14), color = Theme.inkSoft)
-                    PMButton(L("Try again"), variant = ButtonVariant.outline, size = ButtonSize.compact) { scope.launch { load() } }
-                }
+                ErrorState(L("Something went wrong. Try again.")) { load() }
+
+
+
             } else TeamProgress(minHeight = 64.dp)
         } else if ((data?.items ?: emptyList()).isEmpty()) {
             EmptyState(
                 systemImage = "id-card",
                 title = if (isSelf && prescribing) L("Add your cédula profesional or license so you can sign prescriptions.") else L("No credentials yet."),
-                accent = Theme.pink,
+                accent = if (isSelf && prescribing) Theme.destructive else Theme.blue,
             )
         } else {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -392,7 +392,7 @@ private fun CredentialRow(
             Text(name, style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong)
             TeamCredentialStatusChip(status = credential.status, verified = credential.verified, registryChecked = credential.registryCheckedAt != null)
             if (credential.prescribesHere ?: false) Chip(text = L("Prescribes here"), tone = Chip.Tone.custom(Theme.blue), icon = "badge-check", percent = 14.0, weight = FontWeight.ExtraBold)
-            if (credential.allowsControlled ?: false) Chip(text = L("Controlled substances"), tone = Chip.Tone.custom(Theme.coral), percent = 14.0, weight = FontWeight.ExtraBold)
+            if (credential.allowsControlled ?: false) Chip(text = L("Controlled substances"), tone = Chip.Tone.custom(Theme.destructive), percent = 14.0, weight = FontWeight.ExtraBold)
         }
         if (credential.number.nonEmpty != null || credential.region.nonEmpty != null) {
             Text(
@@ -442,8 +442,8 @@ fun TeamCredentialStatusChip(
     when (status) {
         "verified" -> declared()
         "unverified" -> chip(L("Not declared yet"), Theme.mango, "circle-dashed")
-        "expired" -> chip(L("Expired@credential"), Theme.coral, "file-warning")
-        "invalid" -> chip(L("Check the number"), Theme.coral, "file-warning")
+        "expired" -> chip(L("Expired@credential"), Theme.destructive, "file-warning")
+        "invalid" -> chip(L("Check the number"), Theme.destructive, "file-warning")
         "removed" -> chip(L("Removed@credential"), Theme.inkSoft, "file-warning")
         else -> if (verified == true) declared() else chip(L("Not declared yet"), Theme.mango, "circle-dashed")
     }

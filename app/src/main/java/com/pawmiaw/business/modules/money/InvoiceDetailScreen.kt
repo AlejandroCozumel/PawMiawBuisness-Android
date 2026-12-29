@@ -855,6 +855,7 @@ fun CashInvoicePaySheet(bill: CashInvoice, modifier: Modifier = Modifier, onSave
     val notes = remember { mutableStateOf("") }
     val email = remember { mutableStateOf("") }
     val sendReceipt = remember { mutableStateOf(false) }
+    var automaticReceipts by remember { mutableStateOf<Boolean?>(null) }
     var working by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf<CashPayDone?>(null) }
     val requestId = remember { cashRequestId() }
@@ -863,11 +864,12 @@ fun CashInvoicePaySheet(bill: CashInvoice, modifier: Modifier = Modifier, onSave
     val balance = bill.balanceDueAmount
     val registerOpen = device.sessionId != null && !device.stale
     val walkIn = CashBillRules.isWalkIn(bill)
-    val firstDay: Instant? = if (workspace.moneyLevel >= MoneyLevel.finances) null else ZonedDateTime.now(zone).minusDays(MoneyLevel.frontDeskDays.toLong()).toInstant()
+    val firstDay: Instant? = if (workspace.moneyLevel >= MoneyLevel.finances) null else ZonedDateTime.now(zone).minusDays(MoneyLevel.frontDeskDays - 1L).toInstant()
 
     CashKeepsRegister(device)
     LaunchedEffect(Unit) {
         device.load()
+        val automatic = attempt { API.get<CashStoreSettings>("/provider-store/settings") }?.emailReceipts != false
         if (!walkIn) {
             account = attempt { API.get<CashAccount>("/provider-finance/clients/${bill.providerClientId}/account") }
             if (workspace.can(Permission.clientsView)) {
@@ -876,13 +878,20 @@ fun CashInvoicePaySheet(bill: CashInvoice, modifier: Modifier = Modifier, onSave
                 clientLinked = client?.let { it.householdId != null }
             }
         }
-        tenders.start(total = balance, credit = account?.credit ?: 0, registerOpen = device.sessionId != null, allowBalance = true, currency = bill.currency)
+        tenders.start(total = balance, credit = account?.credit ?: 0, registerOpen = device.sessionId != null && !device.stale, allowBalance = true, currency = bill.currency)
         amount.value = balance
         seed += 1
         paidOn.value = yesterday
+        // Last: the receipt's switch starts from the store's setting and the client's email.
+        automaticReceipts = automatic
     }
 
     fun chargeToday() {
+        if (working) return
+        if (device.stale) {
+            Toast.error(L("Close yesterday’s register first."))
+            return
+        }
         tenders.problem(registerOpen)?.let { problem ->
             Toast.error(problem)
             return
@@ -904,7 +913,7 @@ fun CashInvoicePaySheet(bill: CashInvoice, modifier: Modifier = Modifier, onSave
                     "ticketDiscount" to null,
                     "discountReason" to null,
                     "payments" to payments,
-                    "registerSessionId" to device.sessionId,
+                    "registerSessionId" to device.sessionId.takeUnless { device.stale },
                     "note" to null,
                 )
                 body.putAll(CashReceiptEmailField.delivery(clientEmail = clientEmail, typed = email.value, send = sendReceipt.value, canSave = !walkIn))
@@ -926,6 +935,7 @@ fun CashInvoicePaySheet(bill: CashInvoice, modifier: Modifier = Modifier, onSave
     }
 
     fun recordEarlier() {
+        if (working) return
         val value = amount.value ?: 0
         val passes = form.check(listOf(
             "amount" to (if (value <= 0) L("Enter the amount paid.") else if (value > balance) LF("That is more than the %@ still owed.", cashMoney(balance, bill.currency)) else null),
@@ -1044,7 +1054,7 @@ fun CashInvoicePaySheet(bill: CashInvoice, modifier: Modifier = Modifier, onSave
                     CashRegisterGate(device = device, wantsCash = tenders.wantsCash)
                 }
             }
-            CashReceiptEmailField(clientEmail = clientEmail, automatic = true, email = email, send = sendReceipt)
+            if (!earlier.value) key(automaticReceipts) { CashReceiptEmailField(clientEmail = clientEmail, automatic = automaticReceipts == true, email = email, send = sendReceipt) }
             ToggleRow(title = L("It was paid on an earlier day"), subtitle = L("A transfer or a card payment that arrived before today."), isOn = earlier, icon = "calendar-clock")
         }
         }
@@ -1076,12 +1086,18 @@ fun CashRefundSheet(bill: CashInvoice, modifier: Modifier = Modifier, onDone: ()
     CashKeepsRegister(device)
 
     fun submit() {
+        if (working) return
         val value = amount.value ?: 0
+        val most = if (moneyBack) bill.amountPaid else bill.balanceDueAmount
         val passes = form.check(listOf(
-            "amount" to (if (value <= 0) L("Enter the amount") else null),
+            "amount" to (if (value <= 0) L("Enter the amount") else if (value > most) LF("That is more than the %@ available.", cashMoney(most, bill.currency)) else null),
             "reason" to (if (reason.value.nonEmpty == null) CashReasonKind.refund.required else null),
         ))
         if (!passes) return
+        if (moneyBack && device.stale) {
+            Toast.error(L("Close yesterday’s register first."))
+            return
+        }
         if (moneyBack && method == "cash" && device.sessionId == null) {
             Toast.error(L("Open the register to give cash back"))
             return
@@ -1094,7 +1110,7 @@ fun CashRefundSheet(bill: CashInvoice, modifier: Modifier = Modifier, onDone: ()
                     "moneyBack" to moneyBack,
                     "method" to (if (moneyBack) method else null),
                     "reason" to reason.value.nonEmpty,
-                    "registerSessionId" to (if (moneyBack) device.sessionId else null),
+                    "registerSessionId" to (if (moneyBack && !device.stale) device.sessionId else null),
                 ))
                 Toast.show(if (moneyBack) LF("%@ given back.", cashMoney(value, bill.currency)) else LF("%@ taken off the bill.", cashMoney(value, bill.currency)))
                 CashDeviceRegister.changed.tryEmit(Unit)
@@ -1104,7 +1120,9 @@ fun CashRefundSheet(bill: CashInvoice, modifier: Modifier = Modifier, onDone: ()
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                if (cashAsksReason(error)) form.check(listOf("reason" to errorText(error))) else form.apply(error, mapOf("amount" to "amount", "reason" to "reason"))
+                if (cashAsksReason(error)) form.check(listOf("reason" to errorText(error)))
+                else if (cashErrorCode(error) == "not_enough_cash") form.check(listOf("amount" to errorText(error)))
+                else form.apply(error, mapOf("amount" to "amount", "reason" to "reason"))
             } finally {
                 working = false
             }
@@ -1178,6 +1196,10 @@ fun CashSendReceiptSheet(bill: CashInvoice, clientEmail: String?, modifier: Modi
         scope.launch {
             try {
                 val sent: CashReceiptSent = API.post("/provider-invoices/${bill.id}/send-receipt", mapOf("email" to to, "save" to (clientEmail.nonEmpty == null && !CashBillRules.isWalkIn(bill))))
+                if (sent.deliveryStatus == "failed") {
+                    Toast.error(L("The receipt couldn’t be sent."))
+                    return@launch
+                }
                 Toast.show(if (sent.deliveryStatus == "queued") LF("Email queued for %@.", sent.sentTo) else LF("Email accepted for delivery to %@.", sent.sentTo))
                 dismiss()
             } catch (cancel: CancellationException) {

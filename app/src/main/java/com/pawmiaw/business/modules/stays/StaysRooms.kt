@@ -124,7 +124,7 @@ fun StaysRoomsView(canManage: Boolean, modifier: Modifier = Modifier) {
         if (cents != null && cents > 0) {
             Chip(text = "${Money.format(cents, currency = currency)} $per", tone = tone, icon = icon)
         } else {
-            Chip(text = missing, tone = Chip.Tone.muted, icon = icon, pending = true)
+            Chip.missing(missing)
         }
     }
 
@@ -197,7 +197,7 @@ fun StaysRoomsView(canManage: Boolean, modifier: Modifier = Modifier) {
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 144.dp)
-                                .dashedBorder(Theme.borderWidth, Theme.blue.copy(alpha = 0.35f), Theme.cardRadius, on = 6.dp, off = 4.dp)
+                                .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.cardRadius, on = 6.dp, off = 4.dp)
                                 .plainButton { editing = StaysRoomEditing(unit = null) },
                             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -234,8 +234,8 @@ fun StaysRoomsView(canManage: Boolean, modifier: Modifier = Modifier) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(Theme.wash(tint, 10.0), shape)
-                .border(Theme.borderWidth, Theme.mix(tint, 55.0, Theme.borderSoft), shape)
+                .background(Theme.cardBand(tint), shape)
+                .border(Theme.borderWidth, Theme.cardEdge(tint) ?: Theme.borderSoft, shape)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -291,7 +291,7 @@ fun StaysRoomsView(canManage: Boolean, modifier: Modifier = Modifier) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(Theme.wash(Theme.butter, 22.0))
+                        .background(Theme.surfaceMuted)
                         .padding(20.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.Top,

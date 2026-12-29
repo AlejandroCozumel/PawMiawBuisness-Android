@@ -72,6 +72,7 @@ fun DueScreen(modifier: Modifier = Modifier) {
 
     val allowed = workspace.can(Permission.followupsView) || workspace.can(Permission.appointmentsCreate)
     val canRemind = workspace.can(Permission.followupsEdit) || workspace.can(Permission.appointmentsCreate)
+    val canCompleteFollowUps = workspace.can(Permission.followupsComplete)
     val canBook = workspace.can(Permission.appointmentsCreate) && workspace.can(Permission.clientsView)
     /** Closing a follow-up, or putting it off, is working on follow-ups. */
     val canWorkFollowUps = workspace.can(Permission.followupsEdit)
@@ -128,11 +129,12 @@ fun DueScreen(modifier: Modifier = Modifier) {
                 val link = result.link.nonEmpty
                 if (channel == "whatsapp" && link != null) {
                     openURL(link)
-                    Toast.show(L("WhatsApp is open with the message."))
+                    Toast.show(L("WhatsApp prepared with the message."))
                 } else {
                     Toast.show(L("Reminder sent in PawMiaw."))
                 }
                 load()
+                announceDataChanged()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -333,6 +335,8 @@ fun DueScreen(modifier: Modifier = Modifier) {
                     item(L("2 weeks")) { snooze(item, days = 14) }
                     item(L("1 month")) { snooze(item, days = 30) }
                 }
+            }
+            if (canCompleteFollowUps && canRemind && item.followUpId != null) {
                 val hint = L("It was done, or it no longer applies: take it off the list.")
                 PMButton(
                     L("Done"), systemImage = "circle-check", variant = ButtonVariant.outline, size = ButtonSize.compact, enabled = working == null,
@@ -350,7 +354,7 @@ fun DueScreen(modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxWidth()
                 // The bucket's colour down the left edge, as on Home: red is late, mango is this week.
-                .clientsLeadingEdge(tone, 6.dp)
+                .then(Theme.cardEdge(tone)?.let { Modifier.clientsLeadingEdge(it, 6.dp) } ?: Modifier)
                 .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

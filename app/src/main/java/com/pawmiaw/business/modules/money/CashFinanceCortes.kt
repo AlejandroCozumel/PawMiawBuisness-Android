@@ -504,7 +504,7 @@ private fun CortesShifts(data: CashDayClose, money: (Int) -> String, expanded: S
         accent = Theme.blue,
         trailing = {
             if (cashCanRunShift(workspace)) {
-                CashFinCardLinkLabel(title = L("Open the register"), modifier = Modifier.clip(CapsuleShape).plainButton { nav.push(ProviderRoute.section(ProviderSection.store)) })
+                CashFinCardLinkLabel(title = L("Open the register"), modifier = Modifier.clip(CapsuleShape).plainButton { nav.push(ProviderRoute.storeRegister(Workspace.shared.locationId)) })
             }
         },
     ) {

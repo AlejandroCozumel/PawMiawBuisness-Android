@@ -42,7 +42,7 @@ sealed class ClientsClosingTarget {
 
     data class archivePet(override val clientId: String, override val petId: String, override val name: String) : ClientsClosingTarget()
     data class petDeath(override val clientId: String, override val petId: String, override val name: String) : ClientsClosingTarget()
-    data class archiveClient(val id: String, override val name: String, val firstName: String, val owed: String?) : ClientsClosingTarget() {
+    data class archiveClient(val id: String, override val name: String, val firstName: String, val owed: String?, val credit: String? = null) : ClientsClosingTarget() {
         override val clientId: String get() = id
     }
 
@@ -320,6 +320,10 @@ private fun ClientsClosingConsequences(target: ClientsClosingTarget, preview: Cl
                 val owed = (target as? ClientsClosingTarget.archiveClient)?.owed
                 if (owed != null) {
                     ClientsConsequence("circle-dollar-sign", LF("They owe %@. It stays on their account.", owed))
+                }
+                val credit = (target as? ClientsClosingTarget.archiveClient)?.credit
+                if (credit != null) {
+                    ClientsConsequence("piggy-bank", LF("They have %@ of unused credit on their account.", credit))
                 }
                 ClientsConsequence(
                     "message-circle-off",

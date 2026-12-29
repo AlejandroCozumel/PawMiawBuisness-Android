@@ -500,7 +500,7 @@ fun StockPrescriptionScreen(prescriptionId: String, modifier: Modifier = Modifie
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         p.items.forEach { item -> MedicineCard(item, p) }
                         val logs = p.isSigned && p.canLogRefill == true
-                        val bills = p.isSigned && p.appointmentId != null && p.canDispenseAtVisit == true
+                        val bills = p.isSigned && p.appointmentId != null && p.canDispenseAtVisit == true && !(p.controlled == true && p.canHandOverControlled == false)
                         if (logs || bills) {
                             FlowLayout(spacing = 8.dp) {
                                 if (logs) {
@@ -548,7 +548,7 @@ fun StockPrescriptionScreen(prescriptionId: String, modifier: Modifier = Modifie
                     }
                 }
 
-                if (p.isSigned) OutsidePharmacy(p)
+                if (p.isSigned && p.state == "active") OutsidePharmacy(p)
 
                 val snapshot = p.snapshot
                 if (snapshot != null) {

@@ -137,7 +137,15 @@ data class RecordsRecord(
     val onPawMiaw: Boolean get() = clientHouseholdId.nonEmpty != null
     /** Nothing written and nothing attached: the only kind of draft the server lets go (discard). */
     val isEmptyDraft: Boolean
-        get() = isDraft && summary.nonEmpty == null && details.nonEmpty == null && internalNote.nonEmpty == null && files.isEmpty()
+        get() = isDraft && summary.nonEmpty == null && details.nonEmpty == null && internalNote.nonEmpty == null &&
+            followUpAt.nonEmpty == null && files.isEmpty() && payload?.values?.any {
+                when (it) {
+                    JsonNull -> false
+                    is JsonPrimitive -> !it.isString || it.content.isNotBlank()
+                    is JsonArray -> it.isNotEmpty()
+                    is JsonObject -> it.isNotEmpty()
+                }
+            } != true
 
     val petFilter: RecordsPetFilter
         get() = RecordsPetFilter(id = providerClientPetId, clientId = providerClientId, name = petText, clientName = clientText, species = petSpecies, photoUrl = petPhotoUrl)

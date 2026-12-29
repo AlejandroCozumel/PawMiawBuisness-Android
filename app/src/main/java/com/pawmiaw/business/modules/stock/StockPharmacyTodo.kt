@@ -312,7 +312,7 @@ fun StockTodoTab(
                     }
                 }
                 val requestId = row.requestId
-                if (requestId != null && canMarkReady) {
+                if (requestId != null && canMarkReady && g != Gate.controlled) {
                     PMButton(L("Mark as picked up"), systemImage = "check", variant = ButtonVariant.outline, size = ButtonSize.modal) {
                         pickingUp = Pair(requestId, listOf(lines.firstOrNull()?.medicineName, row.petName).mapNotNull { it.nonEmpty }.joinToString(" · "))
                     }
@@ -410,7 +410,7 @@ fun StockTodoTab(
                             nav.push(StockHandOver.route(prefill))
                         }
                     }
-                    if (canMarkReady) {
+                    if (canMarkReady && g != Gate.controlled) {
                         PMButton(L("Mark as picked up"), systemImage = "check", variant = ButtonVariant.outline, size = ButtonSize.modal, enabled = !busy) {
                             pickingUp = Pair(request.id, listOf(request.medicineName, request.petName).mapNotNull { it.nonEmpty }.joinToString(" · "))
                         }

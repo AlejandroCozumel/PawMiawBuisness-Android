@@ -354,7 +354,7 @@ fun ProviderTopBar(modifier: Modifier = Modifier) {
                         .matchParentSize()
                         .clip(CircleShape)
                         .background(Theme.surface)
-                        .border(Theme.borderWidth, if (unread > 0) Theme.coral else Theme.borderSoft, CircleShape),
+                        .border(Theme.borderWidth, if (unread > 0) Theme.destructive else Theme.borderSoft, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) { Glyph("bell", 20.dp, tint = Theme.inkSoft) }
                 if (unread > 0) {
@@ -363,7 +363,7 @@ fun ProviderTopBar(modifier: Modifier = Modifier) {
                             .align(Alignment.TopEnd)
                             .offset(x = 6.dp, y = (-6).dp)
                             .border(Theme.borderWidth, Theme.surface, RoundedCornerShape(50))
-                    ) { CountBadge(count = unread, color = Theme.coral, cap = 9) }
+                    ) { CountBadge(count = unread, color = Theme.destructive, cap = 9) }
                 }
             }
         }

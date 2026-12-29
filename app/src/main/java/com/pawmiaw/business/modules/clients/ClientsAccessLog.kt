@@ -184,7 +184,7 @@ fun ClientsAccessLogCard(clientId: String, petId: String, modifier: Modifier = M
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            if (failure != null) Text(failure, style = Theme.text(14), color = Theme.destructive, textAlign = TextAlign.Center)
+                            if (failure != null) Text(failure, style = Theme.text(14), color = Theme.coralText, textAlign = TextAlign.Center)
                             PMButton(
                                 if (failure == null) L("Show more") else L("Try again"),
                                 variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = loading,

@@ -179,13 +179,17 @@ fun StaysBoardView(
             val home = row.home
             val unit = row.unit
             if (home != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Nobody's only when there is a home stay to look after; alone, so it fits the column.
+                val nobody = home.first.isEmpty()
+                if (nobody && row.placed.isNotEmpty()) Chip.missing(L("No sitter yet"))
+                else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Glyph("house", 16.dp, tint = Theme.blue)
                     Text(
-                        if (home.first.isEmpty()) L("No sitter yet") else (home.second ?: L("Sitter")),
-                        style = brandHeading(16), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        if (nobody) L("Home sitting") else home.second ?: L("Sitter"),
+                        style = brandHeading(16), color = Theme.inkStrong, maxLines = if (nobody) 2 else 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (nobody && row.placed.isEmpty()) return@Column
                 Text(L("Home sitting"), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else if (unit != null) {
                 Text(unit.name, style = brandHeading(16), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -194,7 +198,7 @@ fun StaysBoardView(
                     style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             } else {
-                Text(L("No room yet"), style = brandHeading(16), color = Theme.mango)
+                Chip.missing(L("No room yet"))
                 Text(L("Assign one from the stay"), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -339,7 +343,9 @@ private fun StaysBar(stay: StaysStay, modifier: Modifier = Modifier) {
                     Text(stay.petNames, style = Theme.text(12.8, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (late != null) {
+            if (stay.roomStillOccupied == true) {
+                Text(L("A previous guest is still here"), style = Theme.text(10.9, FontWeight.Bold), color = Theme.destructive, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else if (late != null) {
                 Text(
                     if (late == StaysLate.departure) LF("Was due out %@", StaysDay.dayMonth(stay.checkOutDay)) else LF("Was due in %@", StaysDay.dayMonth(stay.checkInDay)),
                     style = Theme.text(10.9, FontWeight.Bold), color = Theme.destructive, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -88,6 +88,7 @@ fun HospDischargeSheet(
     val followUpNote = remember { mutableStateOf("") }
     val rows = remember { mutableStateListOf<HospTakeHomeDraft>() }
     var prescribe by remember { mutableStateOf(false) }
+    var awaitingPickup by remember { mutableStateOf(false) }
     var keepDraft by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf<HospDischargeDone?>(null) }
@@ -143,7 +144,8 @@ fun HospDischargeSheet(
                     "followUpNote" to if (followUp != null) followUpNote.value.nonEmpty else null,
                     "takeHome" to takeHome,
                     "prescribe" to (prescribe && takeHome.isNotEmpty()),
-                    "keepDraft" to keepDraft,
+                    "awaitingPickup" to awaitingPickup,
+                    "keepDraft" to (keepDraft || unpriced),
                 ))
                 Toast.show(if (onApp) LF("%@ is discharged. The family has been told.", detail.petName) else LF("%@ is discharged.", detail.petName))
                 done = HospDischargeDone(
@@ -212,7 +214,7 @@ fun HospDischargeSheet(
                     )
                     FormGrid {
                         PMTextField(L("Diagnosis"), text = diagnosis, prompt = L("e.g. Acute gastroenteritis"), icon = "stethoscope")
-                        val device = ZoneId.systemDefault()
+                        val device = detail.zone
                         OptionalDateField(
                             label = L("Recheck on"), date = followUpAt, placeholder = L("No recheck"), zone = detail.zone,
                             min = LocalDate.now(device).atStartOfDay(device).toInstant(), components = setOf(DatePickerComponent.date),
@@ -256,14 +258,24 @@ fun HospDischargeSheet(
                     }
                 }
                 // Only whoever sees the bill (money level 1) chooses where it goes; a $0 line keeps it a draft.
-                if (detail.bill?.let { it.lines.isNullOrEmpty() && it.dailyFee == null } == true) {
+                FormChoice(title = L("Waiting for pickup"), detail = L("Complete the follow-up at pickup. After two hours the managers get a reminder."),
+                    selected = awaitingPickup, multiple = true, onSelect = { awaitingPickup = !awaitingPickup })
+                val addingBilledMeds = rows.any { it.item != null && it.addToBill }
+                if (detail.bill?.let { it.lines.isNullOrEmpty() && it.dailyFee == null } == true && !addingBilledMeds) {
                     Text(L("No current charges. Any remaining deposit becomes client credit after discharge."), style = Theme.text(14))
                 } else if (detail.bill != null) {
                     FormBlock(question = FormQuestion.price, title = L("The bill")) {
+                        val bill = detail.bill
+                        FormFacts(listOf(
+                            FormFact(L("Total"), Money.format(bill.totalAmount, detail.money), "receipt-text"),
+                            FormFact(L("Deposit"), Money.format(bill.depositsPaid, detail.money), "piggy-bank", Hue.mint),
+                            FormFact(L("Balance"), Money.format(bill.balanceDueAmount, detail.money), "coins", Hue.peach),
+                        ), minimum = 120.dp)
+                        if (unpriced) FormNotice(FormNotice.Tone.danger, message = L("Something has no price yet: it stays a draft until it has one."))
                         Disabled(unpriced) {
                             ToggleRow(
                                 title = L("Keep it a draft to adjust"),
-                                subtitle = if (unpriced) L("Something has no price yet: it stays a draft until it has one.")
+                                subtitle = if (unpriced) null
                                 else if (keepDraft) L("It waits in Invoices › To charge until someone sends it to the front desk.") else L("Off, it goes to the front desk to be charged."),
                                 isOn = stateOf({ keepDraft || unpriced }, { keepDraft = it }),
                             )
@@ -311,7 +323,7 @@ private fun HospTakeHomeRow(row: MutableState<HospTakeHomeDraft>, onRemove: () -
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Theme.wash(Theme.aqua, 8.0), shape)
+            .background(Theme.surfaceMuted, shape)
             .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -551,7 +563,7 @@ fun HospDeathSheet(model: HospDetailModel, detail: HospDetail, canOverride: Bool
                     if (!signed) {
                         FlowLayout(spacing = 8.dp) {
                             PMButton(L("Sign here"), systemImage = "pen-line", size = ButtonSize.compact, isWorking = asking) {
-                                val id = detail.deathConsentId
+                                val id = consent?.id ?: detail.deathConsentId ?: model.detail?.deathConsentId
                                 if (consent?.status == "pending" && id != null) signing = HospSigning(id) else scope.launch { ask(false) }
                             }
                             if (onApp) {
@@ -578,7 +590,7 @@ fun HospDeathSheet(model: HospDetailModel, detail: HospDetail, canOverride: Bool
     }
     signing?.let { item ->
         AppSheet(onDismissRequest = { signing = null }) {
-            ConsentSignSheet(consentId = item.id, successMessage = L("Signed. It is kept with the hospitalization.")) {
+            ConsentSignSheet(consentId = item.id, businessName = Workspace.shared.current?.name, successMessage = L("Signed. It is kept with the hospitalization.")) {
                 scope.launch {
                     loadConsent()
                     model.load()

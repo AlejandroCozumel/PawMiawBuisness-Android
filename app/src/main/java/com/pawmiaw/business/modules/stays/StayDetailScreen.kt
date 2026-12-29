@@ -64,7 +64,7 @@ fun StayDetailScreen(stayId: String, modifier: Modifier = Modifier) {
                 units = runCatching { API.get<List<StaysUnit>>("/provider-stays/units", mapOf("locationId" to workspace.locationId)) }.getOrNull() ?: units
             }
             val invoiceId = stay?.invoiceId
-            billTotal = if (invoiceId != null && workspace.can(Permission.billingCreateInvoice)) {
+            billTotal = if (invoiceId != null && workspace.moneyLevel >= MoneyLevel.charging) {
                 runCatching { API.get<StaysInvoiceTotal>("/provider-invoices/$invoiceId") }.getOrNull()?.totalAmount
             } else {
                 null
@@ -100,6 +100,7 @@ private sealed class StaysDetailSheet {
     data object report : StaysDetailSheet()
     data object plan : StaysDetailSheet()
     data object room : StaysDetailSheet()
+    data object deposit : StaysDetailSheet()
     data class close(val kind: String) : StaysDetailSheet()
 
     val id: String
@@ -110,6 +111,7 @@ private sealed class StaysDetailSheet {
             report -> "report"
             plan -> "plan"
             room -> "room"
+            deposit -> "deposit"
             is close -> "close-$kind"
         }
 }
@@ -146,6 +148,7 @@ private fun StaysStayDetailView(
     /** Its days are over and it never came: change them (or mark the no-show) before checking in. */
     val daysOver = stay.status != "checked_in" && (stay.checkOutDay < today || (stay.isDaycare && stay.checkInDay < today))
     val hasActions = (stay.isOpen && canManage) || (stay.status == "checked_in" && canCare) || (started && canCare) ||
+        (stay.isOpen && stay.providerClientId != null && workspace.can(Permission.billingRecordPayment)) ||
         (stay.invoiceId != null && workspace.moneyLevel >= MoneyLevel.charging)
 
     fun confirmStay() {
@@ -167,6 +170,14 @@ private fun StaysStayDetailView(
 
     fun confirm() {
         quickAction.value = QuickConfirmation(L("Confirm stay"), stay.petNames, "calendar-check") { confirmStay() }
+    }
+
+    /** What closing it does to the room and to the deposit: a no-show loses it, a cancellation leaves it on their account. */
+    fun closeMessage(kind: String): String {
+        if (kind != "no_show") return L("This frees the room and cannot be undone. Any deposit stays on the client’s account. Review it separately before issuing a refund or charging a fee.")
+        val held = stay.heldDeposit ?: 0
+        if (held <= 0) return L("This frees the room and cannot be undone.")
+        return LF("This frees the room and cannot be undone. The %@ deposit is not returned: it stays with the business.", Money.format(held, currency = stay.stayCurrency))
     }
 
     // MARK: Header
@@ -239,6 +250,9 @@ private fun StaysStayDetailView(
                 if ((stay.status == "requested" || stay.status == "confirmed") && canManage) {
                     PMButton(L("Cancel stay"), systemImage = "circle-x", variant = ButtonVariant.outline) { sheet = StaysDetailSheet.close("cancelled") }
                 }
+                if (stay.isOpen && stay.providerClientId != null && workspace.can(Permission.billingRecordPayment)) {
+                    PMButton(L("Take a deposit"), systemImage = "hand-coins", variant = ButtonVariant.outline) { sheet = StaysDetailSheet.deposit }
+                }
                 val invoiceId = stay.invoiceId
                 if (invoiceId != null && workspace.moneyLevel >= MoneyLevel.charging) {
                     PMButton(L("Open the bill"), systemImage = "receipt", variant = ButtonVariant.outline) { navigator.push(ProviderRoute.invoice(invoiceId)) }
@@ -253,6 +267,12 @@ private fun StaysStayDetailView(
 
         // MARK: Late
         // A day late either way: what happened and what to do, above everything.
+        if (stay.roomStillOccupied == true) {
+            NoticeCard(
+                tone = NoticeCard.Tone.problem, title = L("A previous guest is still here"),
+                message = L("Check the room before arrival. Move this booking if there is no space."),
+            )
+        }
         val late = stay.late
         if (late != null && stay.isOpen) {
             NoticeCard(
@@ -403,11 +423,17 @@ private fun StaysStayDetailView(
                 StaysDetailSheet.report -> StaysReportCardSheet(stayId = stay.id, pets = stay.petList, familyOnApp = stay.familyOnApp) { scope.launch { reload() } }
                 StaysDetailSheet.plan -> StaysCarePlanSheet(stay = stay) { scope.launch { reload() } }
                 StaysDetailSheet.room -> StaysRoomPickSheet(stay = stay, units = units)
+                StaysDetailSheet.deposit -> stay.providerClientId?.let { clientId ->
+                    DepositSheet(
+                        clientId = clientId, clientName = stay.clientName ?: "", stayId = stay.id, currency = stay.stayCurrency,
+                        label = LF("Stay deposit · %@", stay.petNames), onTaken = { reload() },
+                    )
+                }
                 is StaysDetailSheet.close -> {
                     val kind = which.kind
                     ConfirmSheet(
                         title = if (kind == "no_show") L("Mark as no-show?") else L("Cancel this stay?"),
-                        message = L("The room is freed for these nights. This cannot be undone."),
+                        message = closeMessage(kind),
                         confirmTitle = if (kind == "no_show") L("Mark no-show") else L("Cancel stay"),
                         destructive = true, askReason = true, reasonRequired = false, reasonLabel = L("Reason"), cancelTitle = L("Back"),
                     ) { reason ->
@@ -433,7 +459,14 @@ private fun StaysRoomPickSheet(stay: StaysStay, units: List<StaysUnit>) {
     var working by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
 
-    val choices = units.filter { StaysDay.roomTakes(unitKind = it.unitKind, stayKind = stay.kind) || it.id == stay.unitId }
+    // The rooms that take this kind of stay, these pets and this many of them; the one it has always shows.
+    val species = stay.petList.mapNotNull { it.petSpecies?.lowercase().nonEmpty }
+    val choices = units.filter { unit ->
+        unit.id == stay.unitId || (
+            StaysDay.roomTakes(unitKind = unit.unitKind, stayKind = stay.kind) && unit.seats >= maxOf(1, stay.petList.size) &&
+                (unit.species == null || unit.species == "any" || species.all { it == unit.species })
+            )
+    }
 
     fun save() {
         working = true
@@ -509,7 +542,7 @@ fun StaysReportCardView(
             .fillMaxWidth()
             .clip(shape)
             .background(Theme.surface, shape)
-            .border(Theme.borderWidth, if (incident) Theme.pink else Theme.borderSoft, shape),
+            .border(Theme.borderWidth, if (incident) Theme.destructive else Theme.borderSoft, shape),
     ) {
         APIConfig.assetURL(update.photoUrl)?.let { url ->
             Box(Modifier.fillMaxWidth().height(220.dp).background(Theme.surfaceMuted)) {

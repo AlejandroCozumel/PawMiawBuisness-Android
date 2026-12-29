@@ -245,8 +245,8 @@ private fun ClientsSelfLinkCard(email: String, working: Boolean, choose: (String
         Modifier
             .bringIntoViewRequester(requester)
             .fillMaxWidth()
-            .background(Theme.wash(Theme.aqua, 14.0), shape)
-            .border(Theme.borderWidth, Theme.blue, shape)
+            .background(Theme.surfaceMuted, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

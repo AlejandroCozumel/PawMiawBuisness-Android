@@ -331,11 +331,11 @@ private fun HospShiftRow(
 
 /** Today at 20:00 on the phone's calendar (iOS `Calendar.current`). */
 private fun hospOnCallDefaultStart(): Instant =
-    ZonedDateTime.now(ZoneId.systemDefault()).withHour(20).withMinute(0).withSecond(0).withNano(0).toInstant()
+    ZonedDateTime.now(Workspace.shared.timeZone).withHour(20).withMinute(0).withSecond(0).withNano(0).toInstant()
 
 /** Tomorrow at 08:00 on the phone's calendar. */
 private fun hospOnCallDefaultEnd(): Instant =
-    ZonedDateTime.now(ZoneId.systemDefault()).plusDays(1).withHour(8).withMinute(0).withSecond(0).withNano(0).toInstant()
+    ZonedDateTime.now(Workspace.shared.timeZone).plusDays(1).withHour(8).withMinute(0).withSecond(0).withNano(0).toInstant()
 
 // MARK: - Settings
 
@@ -463,7 +463,7 @@ fun HospSettingsPanel(canEdit: Boolean, modifier: Modifier = Modifier) {
                                 minutes(L("Day grace"), feeGrace, key = "feeGrace", hint = L("A discharge this soon into a new day doesn’t charge it."))
                                 val chosen = services.firstOrNull { it.id == feeItemId.value }
                                 if (chosen != null && (chosen.defaultUnitAmount ?: 0) <= 0) {
-                                    NoticeCard(tone = NoticeCard.Tone.warning, title = L("This service has no price: the bill asks for one before it can be charged. Set it in the Catalog."))
+                                    NoticeCard(tone = NoticeCard.Tone.problem, title = L("This service has no price: the bill asks for one before it can be charged. Set it in the Catalog."))
                                 }
                             }
                         }
@@ -489,7 +489,7 @@ fun HospSettingsPanel(canEdit: Boolean, modifier: Modifier = Modifier) {
                                 Column(
                                     Modifier
                                         .fillMaxWidth()
-                                        .background(Theme.wash(Theme.aqua, 12.0), RoundedCornerShape(Theme.boxRadius))
+                                        .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {

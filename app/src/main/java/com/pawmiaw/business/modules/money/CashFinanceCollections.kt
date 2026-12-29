@@ -411,11 +411,11 @@ fun CashAccountScreen(
                 val link = sent.link.nonEmpty
                 if (channel == "whatsapp" && link != null) {
                     openURL(link)
-                    Toast.show(L("WhatsApp is open with the message. Send it from there."))
+                    Toast.show(L("WhatsApp prepared with the message. Send it from there."))
                 } else if (channel == "app") {
                     Toast.show(LF("Reminder sent to %@’s PawMiaw.", account.client.firstName ?: account.client.name))
                 } else {
-                    Toast.show(LF("Reminder emailed to %@.", account.client.email ?: ""))
+                    Toast.show(LF("Email accepted for delivery to %@.", account.client.email ?: ""))
                 }
                 loader.load()
             } catch (cancelled: CancellationException) {
@@ -462,8 +462,13 @@ fun CashAccountScreen(
                             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Glyph("piggy-bank", 20.dp, tint = Theme.inkSoft)
                                 Text(money(account.credit), modifier = Modifier.weight(1f), style = Theme.heading(20).monospacedDigit(), color = Theme.inkStrong)
-                                if (canRecord) {
-                                    PMButton(L("Take a deposit"), systemImage = "hand-coins", variant = ButtonVariant.outline, size = ButtonSize.compact) { depositing = true }
+                                FlowLayout(spacing = 8.dp) {
+                                    if (account.credit > 0 && workspace.moneyLevel >= MoneyLevel.frontDesk) {
+                                        PMButton(L("See deposits"), variant = ButtonVariant.outline, size = ButtonSize.compact) { nav.push(ProviderRoute.section(ProviderSection.invoices)) }
+                                    }
+                                    if (canRecord) {
+                                        PMButton(L("Take a deposit"), systemImage = "hand-coins", variant = ButtonVariant.outline, size = ButtonSize.compact) { depositing = true }
+                                    }
                                 }
                             }
                         }
@@ -577,7 +582,7 @@ private fun AccountOpenBills(account: CashAccount, money: (Int) -> String) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .plainButton { nav.push(if (bill.source == "store") ProviderRoute.sale(bill.id) else ProviderRoute.invoice(bill.id)) }
+                        .plainButton { nav.push(ProviderRoute.invoice(bill.id)) }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -832,7 +837,18 @@ fun CashCollectSheet(account: CashAccount, onDone: () -> Unit = {}, modifier: Mo
     }
     val leftover = max(0, left)
 
+    // With no register open today, cash can't be taken: it starts on card.
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(device.loaded) {
+        if (!device.loaded || settled) return@LaunchedEffect
+        settled = true
+        if (method.value == "cash" && (device.sessionId == null || device.stale)) method.value = "card"
+    }
+    // Another amount is another payment.
+    LaunchedEffect(amount.value) { requestId = cashRequestId() }
+
     fun submit() {
+        if (working) return
         val value = amount.value ?: 0
         val problem = when {
             value <= 0 -> L("Enter the amount received")
@@ -841,6 +857,10 @@ fun CashCollectSheet(account: CashAccount, onDone: () -> Unit = {}, modifier: Mo
             else -> null
         }
         if (!form.check(listOf("amount" to problem))) return
+        if (method.value != "credit" && device.stale) {
+            Toast.error(L("Close yesterday’s register first."))
+            return
+        }
         if (method.value == "cash" && device.sessionId == null) {
             Toast.error(L("Open the register to take cash"))
             return
@@ -853,7 +873,7 @@ fun CashCollectSheet(account: CashAccount, onDone: () -> Unit = {}, modifier: Mo
                     "/provider-finance/clients/${account.client.id}/collect",
                     mapOf(
                         "amount" to value, "method" to method.value, "reference" to (if (credit) null else reference.value.nonEmpty),
-                        "registerSessionId" to (if (credit) null else device.sessionId), "clientRequestId" to requestId,
+                        "registerSessionId" to (if (credit || device.stale) null else device.sessionId), "clientRequestId" to requestId,
                     ),
                 )
                 if (result.replayed == true) {
@@ -885,7 +905,7 @@ fun CashCollectSheet(account: CashAccount, onDone: () -> Unit = {}, modifier: Mo
         subtitle = L("One payment, applied to the oldest debt first."),
         systemImage = "hand-coins",
         accent = ModalAccent.pink,
-        isDirty = amount.value != account.owed || method.value != "cash",
+        isDirty = amount.value != account.owed || reference.value.isNotEmpty(),
         form = form,
         primaryTitle = L("Collect"),
         isWorking = working,

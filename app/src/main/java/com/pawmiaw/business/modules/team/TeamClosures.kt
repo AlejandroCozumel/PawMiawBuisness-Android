@@ -169,10 +169,10 @@ fun TeamClosuresCard(
         if (!loaded) {
             TeamProgress(minHeight = 64.dp)
         } else if (error != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(error, style = Theme.text(14), color = Theme.inkSoft)
-                PMButton(L("Try again"), variant = ButtonVariant.outline, size = ButtonSize.compact) { scope.launch { reload() } }
-            }
+            ErrorState(error) { reload() }
+
+
+
         } else {
             if (current.isEmpty()) {
                 EmptyState(systemImage = "calendar-off", title = L("No closed dates coming up. Add holidays before families book them."))

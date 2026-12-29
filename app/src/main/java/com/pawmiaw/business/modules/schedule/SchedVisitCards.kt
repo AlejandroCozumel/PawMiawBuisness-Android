@@ -130,7 +130,7 @@ fun SchedTriageCard(
     val shown = triage
     if (shown != null && !(shown.isEmpty && !canEdit && onHospitalize == null && hospitalization == null)) {
         SectionCard(
-            title = L("Triage"), icon = "siren", accent = Theme.destructive, modifier = modifier,
+            title = L("Triage"), icon = "siren", accent = if (shown.triagePriority == "critical") Theme.destructive else Theme.blue, modifier = modifier,
             trailing = {
                 if (canEdit && !shown.isEmpty) {
                     PMButton(L("Change"), systemImage = "pencil", variant = ButtonVariant.outline, size = ButtonSize.header) { editing = true }
@@ -167,7 +167,7 @@ fun SchedTriageCard(
                     val due = shown.depositDue
                     if (due != null && due.owed > 0) {
                         NoticeCard(
-                            tone = NoticeCard.Tone.warning,
+                            tone = NoticeCard.Tone.problem,
                             title = LF("Emergency deposit owed: %@", Money.format(due.owed, due.currency)),
                             actionTitle = if (onTakeDeposit != null) L("Take the deposit") else null,
                             action = onTakeDeposit?.let { take -> { take(due) } },
@@ -263,7 +263,7 @@ private fun SchedTriageSheet(appointmentId: String, triage: SchedTriage, onSaved
                         minimum = 96.dp,
                     )
                     if (invalid == SchedTriageDraft.Missing.priority) {
-                        Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.priority), style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                        FieldError(SchedTriageDraft.missingText(SchedTriageDraft.Missing.priority))
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -273,7 +273,7 @@ private fun SchedTriageSheet(appointmentId: String, triage: SchedTriage, onSaved
                         prompt = L("Why they came, e.g. Hit by a car, breathing fast"), required = true, icon = "stethoscope",
                     )
                     if (invalid == SchedTriageDraft.Missing.reason) {
-                        Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.reason), style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                        FieldError(SchedTriageDraft.missingText(SchedTriageDraft.Missing.reason))
                     }
                 }
             }
@@ -306,6 +306,7 @@ fun SchedVisitChart(
     petId: String,
     petWeightGrams: Double?,
     canLogWeight: Boolean,
+    canReadChart: Boolean = true,
     /** Record into this visit: "allergy", "diagnosis", "medication", "vaccination". */
     onAdd: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -318,6 +319,7 @@ fun SchedVisitChart(
     var saving by remember { mutableStateOf(false) }
 
     ReloadsOnScope {
+        if (!canReadChart) return@ReloadsOnScope
         try {
             chart = API.get("/provider-client-pets/$petId/chart-summary")
             failed = false
@@ -407,9 +409,41 @@ fun SchedVisitChart(
         }
     }
 
-    val loaded = chart
+    /** The weight, and today's one logged into the visit. */
+    @Composable
+    fun WeightRow(latest: String?) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph("scale", 14.dp, tint = Theme.inkSoft)
+                Text(L("Weight"), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
+                Spacer(Modifier.weight(1f))
+                val grams = petWeightGrams
+                if (grams != null && grams > 0) {
+                    Text(
+                        "${appNumber(grams / 1000, 2)} kg${latest?.let { " · ${DateText.date(it)}" } ?: ""}",
+                        style = Theme.text(13, FontWeight.Bold), color = Theme.inkStrong,
+                    )
+                } else {
+                    Text(L("Not weighed yet."), style = Theme.text(13, FontWeight.SemiBold), color = Theme.inkSoft)
+                }
+            }
+            if (canLogWeight) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PMTextField(L("Weight"), text = weight, prompt = L("Today, in kg"), keyboard = KeyboardType.Decimal, icon = "scale", modifier = Modifier.weight(1f))
+                    PMButton(L("Save"), variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = saving, enabled = weight.value.nonEmpty != null) { saveWeight() }
+                }
+            }
+        }
+    }
+
+    val loaded = chart?.takeIf { canReadChart }
     if (loaded == null) {
-        if (!failed) {
+        if (!canReadChart || failed) {
+            // No chart to read (or it didn't open): the weight is still taken here.
+            if (canLogWeight || (petWeightGrams ?: 0.0) > 0) {
+                SectionCard(title = L("Weight"), icon = "scale", accent = Theme.blue, modifier = modifier) { WeightRow(null) }
+            }
+        } else {
             SectionCard(title = L("Chart"), icon = "file-text", accent = Theme.blue, modifier = modifier) { LoadingState() }
         }
         return
@@ -503,31 +537,8 @@ fun SchedVisitChart(
                     }
                 }
             }
-            // The weight, and today's one logged into the visit.
-            val latest = loaded.highlights?.latestWeight
-            Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                RowDivider()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph("scale", 14.dp, tint = Theme.inkSoft)
-                    Text(L("Weight"), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
-                    Spacer(Modifier.weight(1f))
-                    val grams = petWeightGrams
-                    if (grams != null && grams > 0) {
-                        Text(
-                            "${appNumber(grams / 1000, 2)} kg${latest?.let { " · ${DateText.date(it.eventAt)}" } ?: ""}",
-                            style = Theme.text(13, FontWeight.Bold), color = Theme.inkStrong,
-                        )
-                    } else {
-                        Text(L("Not weighed yet."), style = Theme.text(13, FontWeight.SemiBold), color = Theme.inkSoft)
-                    }
-                }
-                if (canLogWeight) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PMTextField(L("Weight"), text = weight, prompt = L("Today, in kg"), keyboard = KeyboardType.Decimal, icon = "scale", modifier = Modifier.weight(1f))
-                        PMButton(L("Save"), variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = saving, enabled = weight.value.nonEmpty != null) { saveWeight() }
-                    }
-                }
-            }
+            RowDivider()
+            WeightRow(loaded.highlights?.latestWeight?.eventAt)
             if (loaded.sharedHistoryAccess?.canView == false) {
                 RowDivider()
                 Text(L("The family’s own records are not shared with you."), style = Theme.captionFont, color = Theme.inkSoft, modifier = Modifier.padding(14.dp))
@@ -570,6 +581,7 @@ fun SchedVisitReportCard(
     onMissing: (List<String>) -> Unit = {},
 ) {
     var report by remember { mutableStateOf<SvcReport?>(null) }
+    var groomView by remember { mutableStateOf<SvcGroomRequestView?>(null) }
     var state by remember { mutableStateOf(ReportSaveState.idle) }
     var edits by remember { mutableIntStateOf(0) }
     var prefilled by remember { mutableStateOf(false) }
@@ -593,11 +605,16 @@ fun SchedVisitReportCard(
         onMissing(SvcReportText.missing(appointment.serviceCategory, next))
     }
 
-    /** No report yet: start from what the owner asked for (saved only once someone changes it). */
+    suspend fun loadGroomView() {
+        groomView = orNull { API.get<SvcGroomRequestView>("/provider-appointments/${appointment.id}/groom-request") } ?: groomView
+    }
+
+    /** What the owner asked for, beside the report; with no report yet, it starts from it (saved only once someone changes it). */
     suspend fun prefill() {
-        if (!(kind == "groom" && appointment.report == null && editable && !prefilled)) return
-        val view = orNull { API.get<SchedGroomView>("/provider-appointments/${appointment.id}/groom-request") }
-        val start = view?.prefill?.copy(kind = "groom") ?: return
+        if (kind != "groom") return
+        loadGroomView()
+        if (appointment.report != null || !editable || prefilled) return
+        val start = groomView?.prefill?.copy(kind = "groom") ?: return
         if (state != ReportSaveState.idle || appointment.report != null) return
         report = start
         prefilled = true
@@ -653,6 +670,7 @@ fun SchedVisitReportCard(
     }
     // Leaving the page doesn't leave the last answer behind.
     val leave by rememberUpdatedState { if (state == ReportSaveState.dirty) saveSoon() }
+    LaunchedEffect(appointment.id) { SchedNoteSync.flush.collect { if (it == appointment.id) leave() } }
     DisposableEffect(Unit) { onDispose { leave() } }
     LaunchedEffect(appointment.id) { prefill() }
 
@@ -686,7 +704,15 @@ fun SchedVisitReportCard(
                 SvcReportForm(
                     report = stateOf({ report ?: current }) { change(it) },
                     category = appointment.serviceCategory, appointmentId = appointment.id, editable = editable,
+                    wanted = groomView?.takeIf { it.hasRequest }?.wanted, startedAt = appointment.startedAt,
                 )
+                val view = groomView
+                if (view != null && current.kind == "groom" && editable) {
+                    SvcUsualStyleOffer(
+                        view = view, report = report ?: current, unsaved = state == ReportSaveState.dirty,
+                        saveFirst = { save(); state == ReportSaveState.saved }, onSaved = { loadGroomView() },
+                    )
+                }
             }
             Text(
                 if (appointment.clientHouseholdId != null) L("The family sees this when the visit ends.")

@@ -954,7 +954,7 @@ private fun ConsentVerifyPanel(result: ConsentVerifyResult) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background((if (ok) ProviderState.done.color else Theme.coral).copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .background((if (ok) ProviderState.done.color else Theme.destructive).copy(alpha = 0.08f), RoundedCornerShape(16.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

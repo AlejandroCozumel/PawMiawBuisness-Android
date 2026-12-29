@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +41,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
 import com.pawmiaw.business.schedule.SchedMissedSheet
+import com.pawmiaw.business.schedule.SchedRepeat
+import com.pawmiaw.business.schedule.SchedRepeatDraft
+import com.pawmiaw.business.schedule.SchedRepeatFields
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -77,11 +79,12 @@ fun SvcSessionScreen(sessionId: String, modifier: Modifier = Modifier) {
     var members by remember { mutableStateOf<List<SvcMember>>(emptyList()) }
     var editing by remember { mutableStateOf(false) }
     var cancelling by remember { mutableStateOf(false) }
+    var handingOver by remember { mutableStateOf(false) }
     val push: (SvcSessionRoute) -> Unit = { nav.push(it.providerRoute) }
 
     suspend fun load() {
         try {
-            session = API.get<SvcSessionDetail>("/provider-sessions/$sessionId")
+            session = svcReadSession(sessionId)
             failed = null
         } catch (e: CancellationException) {
             throw e
@@ -102,6 +105,10 @@ fun SvcSessionScreen(sessionId: String, modifier: Modifier = Modifier) {
                     accent = Theme.aqua,
                     storageKey = "group-session",
                 ) {
+                    // Under way, only who leads it can change: the walker had to stop.
+                    if (shown.active && shown.withThem > 0 && workspace.can(Permission.appointmentsEdit)) {
+                        PMButton(L("Someone else takes over"), systemImage = "user-round-cog", variant = ButtonVariant.outline) { handingOver = true }
+                    }
                     if (shown.active && !shown.started) {
                         if (workspace.can(Permission.appointmentsEdit)) {
                             PMButton(L("Edit"), systemImage = "pencil", variant = ButtonVariant.outline) { editing = true }
@@ -111,11 +118,12 @@ fun SvcSessionScreen(sessionId: String, modifier: Modifier = Modifier) {
                         }
                     }
                 }
+                SvcSessionSignals(shown)
                 SvcSessionFacts(session = shown)
                 // "Pets · 3/6": the roster, and the session's next move under it.
                 SectionCard(
                     L("Pets") + " · " + shown.placesText,
-                    subtitle = if (shown.active && shown.booked > 0 && !shown.started) {
+                    subtitle = if (shown.active && shown.dayHasCome && shown.booked > 0 && !shown.started) {
                         if (shown.isPickup) L("Mark each dog as picked up; the walk starts with them.") else L("Mark who arrived; the session starts with them.")
                     } else null,
                     icon = "users-round",
@@ -126,7 +134,7 @@ fun SvcSessionScreen(sessionId: String, modifier: Modifier = Modifier) {
                     } else {
                         SvcSessionRoster(session = shown, boxed = false, push = push) { load() }
                     }
-                    if (shown.active && workspace.can(Permission.appointmentsComplete) && (shown.withThem + shown.doneCount + shown.arrived + shown.booked) > 0) {
+                    if (shown.active && shown.dayHasCome && workspace.can(Permission.appointmentsComplete) && (shown.withThem + shown.doneCount + shown.arrived + shown.booked) > 0) {
                         RowDivider()
                         SvcSessionMoveButtons(session = shown, canRun = true, modifier = Modifier.fillMaxWidth().padding(12.dp)) { load() }
                     }
@@ -153,23 +161,12 @@ fun SvcSessionScreen(sessionId: String, modifier: Modifier = Modifier) {
         }
         if (cancelling && current != null) {
             AppSheet(onDismissRequest = { cancelling = false }) {
-                ConfirmSheet(
-                    title = LF("Cancel %@?", current.serviceLabel),
-                    message = L("Every pet’s visit is cancelled and each family is told, with the reason."),
-                    confirmTitle = L("Cancel the session"),
-                    destructive = true,
-                    askReason = true,
-                    reasonRequired = true,
-                    reasonLabel = L("Why is it cancelled?"),
-                    cancelTitle = L("Keep it"),
-                    confirmIcon = "calendar-x-2",
-                ) { reason ->
-                    val result = API.post<SvcSessionCancelResult>("/provider-sessions/${current.id}/cancel", mapOf("reason" to (reason ?: "")))
-                    val told = result.notifiedFamilies ?: 0
-                    Toast.show(if (told > 0) LF("Session cancelled. %d families were told.", told) else L("Session cancelled."))
-                    announceDataChanged()
-                    load()
-                }
+                SvcSessionCancelSheet(current) { scope.launch { load() } }
+            }
+        }
+        if (handingOver && current != null) {
+            AppSheet(onDismissRequest = { handingOver = false }) {
+                SvcSessionHandoverSheet(current, svcSessionLeaders(members, workspace = workspace)) { scope.launch { load() } }
             }
         }
     }
@@ -200,7 +197,7 @@ private fun SvcSessionFacts(session: SvcSessionDetail) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(Theme.wash(Theme.aqua, 16.0), RoundedCornerShape(Theme.boxRadius))
+                .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -231,6 +228,7 @@ private fun SvcSessionFacts(session: SvcSessionDetail) {
             } else {
                 session.meetingPoint.nonEmpty?.let { Fact(it, icon = "map-pin") }
             }
+            session.laterInSeries?.takeIf { it > 0 }?.let { Fact(LP(it, "Repeats · 1 more after this", "Repeats · %d more after this"), icon = "repeat") }
             session.priceAmount?.let { Fact(LF("%@ per pet", Money.format(it, workspace.currency))) }
             // "Online" only when families really can: the session's switch and its location's online booking.
             if (session.onlineBookingOpen ?: session.onlineBooking ?: false) {
@@ -281,7 +279,7 @@ fun SvcSessionRoster(
     fun statusLabel(status: String): String = when (status) {
         "checked_in" -> if (session.isPickup) L("Picked up") else L("Roster · Here")
         "in_progress" -> if (session.isWalk) L("On the walk") else L("In class")
-        "completed" -> L("Roster · Done")
+        "completed" -> if (session.isPickup) L("Back home") else L("Roster · Done")
         "no_show" -> L("Didn’t come")
         "cancelled", "canceled" -> L("Session · Cancelled")
         else -> L("Roster · Booked")
@@ -293,23 +291,49 @@ fun SvcSessionRoster(
         scope.launch {
             try {
                 try {
-                    API.post<SvcIgnored>("/provider-appointments/${row.appointmentId}/check-in", emptyMap())
+                    val arrived = svcOutbox().press("group_check_in", session.id, "/provider-appointments/${row.appointmentId}/check-in")
                     // Checked in from here, whatever becomes of joining the others.
                     try {
                         // Late, once the others started: they join the walk or the class right away.
                         if (underWay && workspace.can(Permission.appointmentsComplete)) {
-                            API.post<SvcIgnored>("/provider-sessions/${session.id}/start", emptyMap())
+                            val joined = svcOutbox().press("group_start", session.id, "/provider-sessions/${session.id}/start")
+                            SvcGroupWalkRecorder.started(session)
                             Toast.show(
-                                if (session.isPickup) LF("%@ picked up and on the walk.", row.name)
+                                if (joined == null) L("Saved · will send when there’s signal") else if (session.isPickup) LF("%@ picked up and on the walk.", row.name)
                                 else if (session.isWalk) LF("%@ joined the walk.", row.name)
                                 else LF("%@ is here and in the class.", row.name),
                             )
                         } else {
-                            Toast.show(if (session.isPickup) LF("%@ picked up.", row.name) else LF("%@ is here.", row.name))
+                            Toast.show(if (arrived == null) L("Saved · will send when there’s signal") else if (session.isPickup) LF("%@ picked up.", row.name) else LF("%@ is here.", row.name))
                         }
                     } finally {
                         announceDataChanged()
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.error(e)
+                }
+                reload()
+            } finally {
+                working = null
+            }
+        }
+    }
+
+    fun goHome(row: SvcSessionPet) {
+        working = row.id
+        scope.launch {
+            try {
+                SvcGroupWalkRecorder.flush(session.id)
+                try {
+                    val sent = svcOutbox().press("group_home", session.id, "/provider-appointments/${row.appointmentId}/finish")
+                    Toast.show(
+                        if (sent == null) L("Saved · will send when there’s signal")
+                        else if (session.isPickup) LF("%@ is back home.", row.name)
+                        else LF("%@ left. The others go on.", row.name),
+                    )
+                    announceDataChanged()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -355,8 +379,10 @@ fun SvcSessionRoster(
                 val stop = if (session.isPickup && !row.gone) stops.indexOfFirst { it.id == row.id }.takeIf { it >= 0 }?.plus(1) else null
                 val withThem = row.status == "in_progress" || row.status == "completed"
                 val gaps = entry?.reportMissing ?: emptyList()
-                val canCheckIn = session.active && workspace.can(Permission.appointmentsCheckIn) && row.status == "scheduled"
+                val canCheckIn = session.active && session.dayHasCome && workspace.can(Permission.appointmentsCheckIn) && row.status == "scheduled"
                 val started = (DateText.parse(session.startsAt) ?: Instant.MAX) <= Instant.now()
+                // One dog's walk can end before the others': taken home first, or its family comes for it.
+                val canGoHome = session.active && workspace.can(Permission.appointmentsComplete) && row.status == "in_progress" && (session.isPickup || session.withThem > 1)
                 val canMenu = session.active && !row.gone &&
                     (workspace.can(Permission.appointmentsCancel) || (session.isPickup && workspace.can(Permission.appointmentsEdit))) &&
                     (row.status == "scheduled" || row.status == "checked_in")
@@ -439,7 +465,7 @@ fun SvcSessionRoster(
                             }
                             if (withThem) {
                                 if (gaps.isEmpty()) Chip(text = L("Report done"), tone = Chip.Tone.good, icon = "clipboard-check")
-                                else Chip(text = LF("Report: %@", SvcReportText.fieldsText(gaps)), tone = Chip.Tone.warn, icon = "clipboard-list")
+                                else Chip.missing(LF("Report: %@", SvcReportText.fieldsText(gaps)))
                             }
                             if (onMyWayAt != null && row.status == "scheduled") {
                                 Chip(text = LF("On the way since %@", DateText.time(onMyWayAt)), tone = Chip.Tone.muted, icon = "navigation")
@@ -463,8 +489,7 @@ fun SvcSessionRoster(
                             }
                         } else {
                             FlowLayout(spacing = 6.dp) {
-                                Glyph("map-pin", 14.dp, tint = Theme.mango)
-                                Text(L("No address to pick up from."), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkStrong)
+                                Chip.missing(L("No address to pick up from."))
                                 Text(
                                     L("Add it in the client"),
                                     style = Theme.text(12, FontWeight.Bold),
@@ -472,6 +497,20 @@ fun SvcSessionRoster(
                                     modifier = Modifier.plainButton { push(SvcSessionRoute.provider(ProviderRoute.client(row.providerClientId))) },
                                 )
                             }
+                        }
+                    }
+                    if (canGoHome) {
+                        PMButton(
+                            if (session.isPickup) L("Back home") else L("Leaves now"),
+                            systemImage = if (session.isPickup) "house" else "log-out",
+                            variant = ButtonVariant.outline, size = ButtonSize.compact, isWorking = working == row.id, enabled = working == null,
+                        ) {
+                            quickAction.value = QuickConfirmation(
+                                if (session.isPickup) LF("%@ is back home", row.name) else LF("%@ leaves now", row.name),
+                                if (session.withThem > 1) L("Only this pet’s part ends. The others go on, and its bill goes to the desk.")
+                                else L("It was the last one: the session ends, and its bill goes to the desk."),
+                                if (session.isPickup) "house" else "log-out",
+                            ) { goHome(row) }
                         }
                     }
                     if (canCheckIn) {
@@ -550,7 +589,9 @@ private fun SvcAddPets(session: SvcSessionDetail, reload: suspend () -> Unit) {
         return null
     }
 
+    val seriesScope = remember { mutableStateOf("this") }
     fun reset() {
+        seriesScope.value = "this"
         client = null
         picked = emptyList()
         full = null
@@ -563,8 +604,19 @@ private fun SvcAddPets(session: SvcSessionDetail, reload: suspend () -> Unit) {
         try {
             val body = mutableMapOf<String, Any?>("providerClientId" to chosen.id, "providerClientPetIds" to picked)
             if (allowOver) body["allowOverCapacity"] = true
-            SvcAPI.send<SvcIgnored>("POST", "/provider-sessions/${session.id}/pets", body = body)
-            Toast.show(LF("Added to %@.", session.serviceLabel))
+            if (seriesScope.value == "following") body["scope"] = "following"
+            val later = SvcAPI.send<SvcSessionAddResult>("POST", "/provider-sessions/${session.id}/pets", body = body).later
+            if (later != null) {
+                Toast.show(
+                    LF("Added to this one and %d more.", later.added) +
+                        if (later.full.isEmpty()) "" else " " + LF("Full, not added: %@.", SvcSessionSeries.days(later.full)),
+                )
+                later.failed?.firstOrNull()?.let { first ->
+                    Toast.error(LF("Not added on %1\$@: %2\$@", SvcSessionSeries.days(later.failed.map { it.startsAt }), first.reason))
+                }
+            } else {
+                Toast.show(LF("Added to %@.", session.serviceLabel))
+            }
             reset()
             announceDataChanged()
             reload()
@@ -616,12 +668,13 @@ private fun SvcAddPets(session: SvcSessionDetail, reload: suspend () -> Unit) {
             )
             val chosen = client
             if (chosen != null && chosen.activePets.isNotEmpty()) {
+                SvcSeriesScopeField(session, seriesScope)
                 val left = full
                 if (left != null) {
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .background(Theme.wash(Theme.mango, 18.0), RoundedCornerShape(Theme.boxRadius))
+                            .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -767,6 +820,7 @@ fun SvcSessionFormSheet(
     val startMode = remember { mutableStateOf("meeting_point") }
     val meetingPoint = remember { mutableStateOf("") }
     val date = remember { mutableStateOf(Instant.now()) }
+    val repeating = remember { mutableStateOf(SchedRepeatDraft()) }
     val start = remember { mutableStateOf(Instant.now()) }
     val length = remember { mutableStateOf(60) }
     val memberId = remember { mutableStateOf("") }
@@ -913,6 +967,7 @@ fun SvcSessionFormSheet(
     }
 
     /** The day from the date picker and the clock from the time picker, on the business's calendar. */
+    val dayKey = DateText.dayKey(date.value)
     fun startsAt(): Instant? {
         val zone = workspace.timeZone
         val day = date.value.atZone(zone).toLocalDate()
@@ -927,6 +982,7 @@ fun SvcSessionFormSheet(
                     "label" to (if (label.value.nonEmpty == null) L("Name the session first.") else null),
                     "start" to (if (startsAt() == null) L("Choose a date and time.") else null),
                     "member" to (if (memberId.value.isEmpty()) L("Choose a person") else null),
+                    "repeat" to if (session == null && repeating.value.on && SchedRepeat.dates(repeating.value, dayKey).isEmpty()) L("Choose an end date within 26 weeks of the first visit") else null,
                     "capacity" to (if ((places ?: 0) < 1) L("Choose how many places it has.") else null),
                     // A clash or the hours are saved only once confirmed: said, and scrolled to.
                     "hours" to (if (hours != null && !hoursOk.value) L("Confirm below to plan it anyway, or change the time.") else null),
@@ -958,12 +1014,21 @@ fun SvcSessionFormSheet(
         if (session == null && location != null) body["locationId"] = location
         scope.launch {
             try {
+                if (session == null) SchedRepeat.body(repeating.value, dayKey)?.let { body["repeat"] = it }
                 val saved = SvcAPI.send<SvcSessionDetail>(
                     if (session == null) "POST" else "PATCH",
                     session?.let { "/provider-sessions/${it.id}" } ?: "/provider-sessions",
                     body = body,
                 )
-                Toast.show(if (session == null) L("Session planned.") else L("Session saved."))
+                val series = saved.series
+                if (series != null) {
+                    Toast.show(
+                        LF("%d sessions planned.", series.created) +
+                            if (series.skipped.isEmpty()) "" else " " + LF("Closed or taken, not planned: %@.", SvcSessionSeries.days(series.skipped.map { it.startsAt })),
+                    )
+                } else {
+                    Toast.show(if (session == null) L("Session planned.") else L("Session saved."))
+                }
                 announceDataChanged()
                 dismiss()
                 onSaved(saved.id)
@@ -1055,6 +1120,11 @@ fun SvcSessionFormSheet(
                         modifier = Modifier.bringIntoViewRequester(startRequester),
                     )
                     MenuField(label = L("Length"), options = lengthOptions, selection = length, required = true, icon = "hourglass")
+                }
+            }
+            if (session == null) {
+                FormBlock(question = FormQuestion.`when`, title = L("Does it repeat?"), systemImage = "repeat") {
+                    SchedRepeatFields(repeating, dayKey, category, visits = false)
                 }
             }
             FormBlock(question = FormQuestion.staff, title = L("Who leads it"), required = true) {
@@ -1329,7 +1399,7 @@ private fun SvcDogReportCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .border(Theme.borderWidth, if (missing.isEmpty()) Theme.borderSoft else Theme.mix(Theme.mango, 55.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, if (missing.isEmpty()) Theme.borderSoft else Theme.destructive, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -1344,7 +1414,7 @@ private fun SvcDogReportCard(
                 modifier = Modifier.weight(1f),
             )
             if (missing.isNotEmpty()) {
-                Text(LF("Missing: %@", SvcReportText.fieldsText(missing)), style = Theme.text(11.2, FontWeight.Bold), color = Theme.inkSoft)
+                Chip.missing(LF("Missing: %@", SvcReportText.fieldsText(missing)))
             }
         }
         // The fields the report must have carry the red mark (web `Field required`).
@@ -1393,7 +1463,6 @@ private fun SvcDogReportCard(
             url = report.photoUrl,
             disabled = false,
             appointmentId = pet.appointmentId,
-            modifier = Modifier.widthIn(max = 224.dp),
             onChange = { url -> edit { it.photoUrl = url } },
         )
         PMButton(L("Full report"), systemImage = "clipboard-pen", variant = ButtonVariant.outline, size = ButtonSize.compact, action = onFull)

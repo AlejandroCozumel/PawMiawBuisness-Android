@@ -39,6 +39,8 @@ fun BookVisitScreen(prefill: BookingPrefill, modifier: Modifier = Modifier) {
             serviceId = prefill.serviceId,
             notes = prefill.notes,
             followUpId = prefill.followUpId,
+            onTheWayId = prefill.onTheWayId,
+            emergency = prefill.emergency,
         )
     }
     var gate by remember { mutableStateOf<SchedGatePrompt?>(null) }

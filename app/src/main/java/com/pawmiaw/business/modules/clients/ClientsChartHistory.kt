@@ -56,7 +56,10 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.pawmiaw.business.*
 import com.pawmiaw.business.money.*
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 import com.pawmiaw.business.records.*
+import kotlinx.coroutines.CoroutineScope
 import com.pawmiaw.business.services.*
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -161,7 +164,7 @@ fun ClientsTimelineView(clientId: String, petId: String, chart: ClientsChart, mo
         scope.launch {
             try {
                 API.post<EmptyResponse>("/provider-records/${record.id}/sign")
-                Toast.show(if (chart.client.householdId != null) L("Signed. The family can see it now.") else L("Signed."))
+                Toast.show(if (chart.pet.linked == true) L("Signed. The family can see it now.") else L("Signed."))
                 announceDataChanged()
                 load(reset = true)
             } catch (e: CancellationException) {
@@ -633,10 +636,8 @@ private fun IncidentEntry(key: String, incident: JSONValue, t: ClientsTimelineCo
         val appointment = incident["appointmentId"].string.nonEmpty
         val stay = incident["stayId"].string.nonEmpty
         val opens = if (appointment != null) t.opensVisit(appointment) else stay != null && t.opensStay
-        if (!opens) {
-            // With no visit or stay to open, what it says is read here.
-            IncidentBody(incident)
-        } else {
+        IncidentBody(incident)
+        if (opens) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (appointment != null) OpenLink(L("Open visit"), ProviderRoute.appointment(appointment))
                 else if (stay != null) OpenLink(L("Open stay"), ProviderRoute.stay(stay))
@@ -748,8 +749,8 @@ private fun PayloadFields(payload: Map<String, JSONValue>?) {
  */
 @Composable
 fun ClientsAttachmentTiles(files: List<ClientsAttachment>, modifier: Modifier = Modifier) {
-    val openURL = rememberOpenURL()
-    val shown = files.mapNotNull { file -> APIConfig.assetURL(file.url)?.let { file to it } }
+    val opener = rememberChartFileOpener()
+    val shown = files.mapNotNull { file -> file.url.nonEmpty?.let { file to it } }
     if (shown.isEmpty()) return
     ClientsGrid(items = shown, columns = 3, spacing = 8.dp, modifier = modifier) { _, (file, url) ->
         AttachmentTile(
@@ -757,12 +758,37 @@ fun ClientsAttachmentTiles(files: List<ClientsAttachment>, modifier: Modifier = 
             isImage = ClientsFileKind.isImage(mimeType = file.mimeType, name = file.fileName),
             isPDF = file.mimeType == "application/pdf",
             caption = false,
-            action = { openURL(url) },
-        ) {
-            AsyncImage(
-                model = url, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().background(Theme.surfaceMuted),
-            )
+            isOpening = opener.openingId == file.id,
+            action = { opener.open(RecordsAttachment(id = file.id, fileName = file.fileName ?: "file", url = url, mimeType = file.mimeType)) },
+        ) { RecordsAuthImage(url = url) }
+    }
+}
+
+/** Opens a chart's file with the session it needs (a private address answers nobody else), one at a time. */
+@Composable
+private fun rememberChartFileOpener(): ChartFileOpener {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return remember(context, scope) { ChartFileOpener(context, scope) }
+}
+
+private class ChartFileOpener(private val context: Context, private val scope: CoroutineScope) {
+    var openingId by mutableStateOf<String?>(null)
+        private set
+
+    fun open(file: RecordsAttachment) {
+        if (openingId != null) return
+        openingId = file.id
+        scope.launch {
+            try {
+                quickLookPreview(context, RecordsFileStore.shared.localFile(file))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.error(e, fallback = L("The file could not be opened."))
+            } finally {
+                openingId = null
+            }
         }
     }
 }
@@ -1038,9 +1064,9 @@ private fun chartFileCaption(file: ClientsChartFile): String? {
 
 @Composable
 private fun FileTile(file: ClientsChartFile) {
-    val openURL = rememberOpenURL()
+    val opener = rememberChartFileOpener()
     val shape = RoundedCornerShape(Theme.boxRadius)
-    val url = APIConfig.assetURL(file.url)
+    val url = file.url.nonEmpty
     val name = file.fileName ?: L("File")
     Column(
         Modifier
@@ -1048,16 +1074,18 @@ private fun FileTile(file: ClientsChartFile) {
             .clip(shape)
             .background(Theme.surface)
             .border(Theme.borderWidth, Theme.borderSoft, shape)
-            .then(if (url != null) Modifier.plainButton(label = LF("Open %@", name)) { openURL(url) } else Modifier),
+            .alpha(if (opener.openingId != null) 0.6f else 1f)
+            .then(
+                if (url != null) Modifier.plainButton(label = LF("Open %@", name)) {
+                    opener.open(RecordsAttachment(id = file.id, fileName = file.fileName ?: "file", url = url, mimeType = file.mimeType, fileSizeBytes = file.fileSizeBytes?.toDouble(), createdAt = file.createdAt))
+                } else Modifier,
+            ),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(androidx.compose.ui.graphics.RectangleShape)) {
             if (chartFileIsImage(file) && url != null) {
-                AsyncImage(
-                    model = url, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().background(Theme.surfaceMuted),
-                )
+                RecordsAuthImage(url = url)
             } else {
-                Box(Modifier.fillMaxSize().background(Theme.wash(Theme.aqua, 10.0)), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().background(Theme.surfaceMuted), contentAlignment = Alignment.Center) {
                     Glyph(if (file.mimeType == "application/pdf") "file-text" else "file", 40.dp, tint = Theme.inkSoft)
                 }
             }
@@ -1165,7 +1193,7 @@ private fun InvoiceRow(invoice: ClientsInvoice) {
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(Money.format(invoice.totalAmount, currency = invoice.currency), style = Theme.text(14, FontWeight.Bold).monospacedDigit(), color = Theme.inkStrong)
             if (toPay) {
-                Text(LF("%@ to pay", Money.format(invoice.balanceDueAmount, currency = invoice.currency)), style = Theme.text(12, FontWeight.Bold), color = Theme.destructive)
+                Text(LF("%@ to pay", Money.format(invoice.balanceDueAmount, currency = invoice.currency)), style = Theme.text(12, FontWeight.Bold), color = Theme.inkStrong)
             }
         }
     }
@@ -1214,7 +1242,7 @@ fun ClientsChartDetails(chart: ClientsChart, onEdit: (() -> Unit)?, modifier: Mo
             }
         }
         ClientsTabHeading(L("Care card"))
-        SvcCareCard(petId = pet.id, petName = pet.name, canEdit = access.changes && (workspace.can(Permission.petsEdit) || workspace.can(Permission.appointmentsComplete)))
+        SvcCareCard(petId = pet.id, petName = pet.name, canEdit = !chart.isArchived && access.changes && (workspace.can(Permission.petsEdit) || workspace.can(Permission.appointmentsComplete)))
         if (access.opensClient) {
             Row(
                 Modifier.plainButton { nav.push(ProviderRoute.client(chart.client.id)) },

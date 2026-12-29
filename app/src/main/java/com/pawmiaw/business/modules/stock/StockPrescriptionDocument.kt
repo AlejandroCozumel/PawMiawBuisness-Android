@@ -296,8 +296,8 @@ private fun DocPage(
     ) {
         CompositionLocalProvider(LocalContentColor provides Theme.inkStrong) {
             Column(Modifier.fillMaxWidth()) {
-                if (preview) DocBand(w("preview"), color = Theme.mango, percent = 18.0)
-                if (copy != null) DocBand(if (copy == "original") w("original") else w("copy"), color = Theme.coral, percent = 12.0)
+                if (preview) DocBand(w("preview"))
+                if (copy != null) DocBand(if (copy == "original") w("original") else w("copy"))
                 // The business and the folio.
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(header.businessLegalName.nonEmpty ?: header.businessName, style = Theme.heading(20), color = Theme.inkStrong)
@@ -367,7 +367,7 @@ private fun DocPage(
                             },
                             style = Theme.text(12),
                             modifier = Modifier
-                                .background(Theme.wash(Theme.coral, 12.0), RoundedCornerShape(Theme.chipRadius))
+                                .background(Theme.surfaceMuted, RoundedCornerShape(Theme.chipRadius))
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
@@ -408,7 +408,7 @@ private fun DocPage(
             Text(
                 w("cancelled").uppercase(),
                 style = TextStyle(fontSize = 52.sp, fontWeight = FontWeight.Black).tracking(4),
-                color = Theme.coral.copy(alpha = 0.3f),
+                color = Theme.destructive.copy(alpha = 0.3f),
                 modifier = Modifier.align(Alignment.Center).rotate(-18f),
             )
         }
@@ -417,7 +417,7 @@ private fun DocPage(
 
 /** The "preview" or "original / copy" band across the top (web: 12 extrabold, tracked, the tone washed). */
 @Composable
-private fun DocBand(text: String, color: Color, percent: Double) {
+private fun DocBand(text: String) {
     Column(Modifier.fillMaxWidth()) {
         Text(
             text,
@@ -425,7 +425,7 @@ private fun DocBand(text: String, color: Color, percent: Double) {
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Theme.wash(color, percent))
+                .background(Theme.surfaceMuted)
                 .padding(vertical = 6.dp, horizontal = 20.dp),
         )
         RowDivider()

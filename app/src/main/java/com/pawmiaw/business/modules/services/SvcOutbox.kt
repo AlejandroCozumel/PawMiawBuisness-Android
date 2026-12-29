@@ -162,9 +162,9 @@ object SvcConnectivity {
 @Serializable
 data class SvcOutboxEntry(
     val id: String,
-    /** arrive, finish, stay_arrive, stay_leave, route_points. */
+    /** arrive, finish, stay_arrive, stay_leave, route_points; a group walk's: group_check_in, group_start, group_home, group_finish. */
     val kind: String,
-    /** The card it belongs to (`a_…` / `s_…`). */
+    /** The card it belongs to (`a_…` / `s_…`), or the group session (`g_…`). */
     val itemId: String,
     val path: String,
     val body: Map<String, JSONValue>,
@@ -244,6 +244,7 @@ class SvcOutbox private constructor(private val key: String?) {
                 if (changed != null && changed != "pawmiaw_negocios_user") return@OnSharedPreferenceChangeListener
                 if (prefs.contains("pawmiaw_negocios_user")) return@OnSharedPreferenceChangeListener
                 if (stores.isEmpty()) return@OnSharedPreferenceChangeListener
+                SvcGroupWalkRecorder.reset()
                 stores.clear()
                 SvcDeviceStore.clearAll()
             }
@@ -301,12 +302,45 @@ class SvcOutbox private constructor(private val key: String?) {
             return out
         }
 
+    /** The home-visit tracker writing into this queue: told when the server says the walk is over. */
+    var tracker:SvcWalkTracker? = null
+    /** What the server said is still under way when this person arrived somewhere else (an earlier day's too). */
+    var stillOpen by mutableStateOf(emptyList<SvcStillOpen>())
+        private set
+    fun forgetStillOpen(id:String) { stillOpen=stillOpen.filterNot { it.appointmentId==id } }
+
+    /** A group session as the person left it, with this phone's unsent presses on it. */
+    fun apply(session:SvcSessionDetail) = session.withPresses(entries)
+
+    /**
+     * A group session's press: sent now, or kept with its time when there is no signal (or an earlier one still waits).
+     * The server's answer; null when it was kept.
+     */
+    suspend fun press(kind:String, sessionId:String, path:String, body:Map<String,JSONValue> = emptyMap()):ByteArray? {
+        val key="g_$sessionId"
+        val now=Instant.now()
+        if(SvcConnectivity.shared.online && entries.none { it.itemId==key && it.isPress }) {
+            try {
+                val payload=JsonObject(body+("at" to JsonPrimitive(DateText.iso(now))))
+                return API.data("POST",path,emptyMap(),payload.toString().toByteArray())
+            } catch(e:APIError) { if(!e.isOffline) throw e }
+        }
+        add(kind,key,path,body,now)
+        return null
+    }
+
+    /** The server says the walk is over, or no longer this phone's: what is left here has nowhere to go. */
+    private fun closeRoute(id:String) {
+        tracker?.closed(id)
+        SvcGroupWalkRecorder.tracker.closed(id)
+    }
+
     /**
      * The day as the person left it: a press not sent yet already shows on its card at the time it was pressed.
-     * A failed press shows nothing — the card is as the server has it.
+     * A failed press shows nothing, nor do the ones behind it — the card is as the server has it.
      */
     fun apply(items: List<SvcHomeVisitItem>): List<SvcHomeVisitItem> {
-        val presses = waiting
+        val presses = shownPresses(entries)
         if (presses.isEmpty()) return items
         return items.map { item ->
             var next = item
@@ -381,7 +415,7 @@ class SvcOutbox private constructor(private val key: String?) {
         if (index < 0) return
         val target = entries[index]
         set(entries.filterIndexed { offset, entry ->
-            entry.id != id && !(entry.itemId == target.itemId && offset > index && entry.isPress)
+            entry.id != id && !(entry.itemId == target.itemId && offset > index)
         })
     }
 
@@ -452,7 +486,12 @@ class SvcOutbox private constructor(private val key: String?) {
         val fresh = ageSeconds(entry.pressedAt) < maxAge
         return try {
             val data = JsonObject(entry.body).toString().toByteArray()
-            API.data("POST", entry.path, emptyMap(), data)
+            val answer = API.data("POST", entry.path, emptyMap(), data)
+            if(entry.kind=="arrive" || !entry.isPress) {
+                val result=runCatching { API.json.parseToJsonElement(answer.decodeToString()) }.getOrNull()
+                if(entry.kind=="arrive") stillOpen=runCatching { API.json.decodeFromString<List<SvcStillOpen>>(result["stillOpen"].toString()) }.getOrDefault(emptyList())
+                if(!entry.isPress && result["closed"].bool==true) closeRoute(entry.itemId)
+            }
             if (entry.isPress) announceDataChanged()
             Outcome.sent
         } catch (error: APIError) {
@@ -468,7 +507,12 @@ class SvcOutbox private constructor(private val key: String?) {
             val transient = error.isOffline || error.status >= 500 || error.status == 408 || error.status == 429
             if (transient) return if (fresh) Outcome.retry else Outcome.failed(L("It was pressed more than 12 hours ago"), null)
             // A route batch the server won't take (the walk closed, routes off): nobody can act on it.
-            if (!entry.isPress) return Outcome.sent
+            if (!entry.isPress) { closeRoute(entry.itemId); return Outcome.sent }
+            if(entry.itemId.startsWith("g_")) {
+                val session=runCatching { API.get<SvcSessionDetail>("/provider-sessions/${entry.itemId.drop(2)}") }.getOrNull()
+                announceDataChanged()
+                if(session?.alreadyDone(entry)==true) return Outcome.sent
+            }
             Outcome.failed(error.message, error.code)
         } catch (error: CancellationException) {
             Outcome.retry
@@ -561,7 +605,7 @@ fun SvcPendingLine(pending: SvcPending, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .background(Theme.wash(Theme.mango, 20.0), RoundedCornerShape(Theme.boxRadius))
+            .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -641,8 +685,8 @@ fun SvcOfflineBanner(
         Column(
             modifier
                 .fillMaxWidth()
-                .background(Theme.wash(Theme.mango, 22.0), shape)
-                .border(Theme.borderWidth, Theme.mix(Theme.mango, 70.0, Theme.borderSoft), shape)
+                .background(Theme.surfaceMuted, shape)
+                .border(Theme.borderWidth, Theme.borderSoft, shape)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

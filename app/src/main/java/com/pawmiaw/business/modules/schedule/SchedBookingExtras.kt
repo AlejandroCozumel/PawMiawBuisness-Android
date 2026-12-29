@@ -161,6 +161,7 @@ fun SchedRepeatFields(
     /** The first visit's day. */
     firstDay: String,
     category: String?,
+    visits: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val shown = 8
@@ -217,7 +218,7 @@ fun SchedRepeatFields(
                 FormStepper(
                     L("How many times"), value = stateOf({ draft.value.occurrences }, { draft.value = draft.value.copy(occurrences = it) }),
                     range = 2..52, icon = "hash",
-                ) { "$it ${L("visits in all")}" }
+                ) { "$it ${if (visits) L("visits in all") else L("in all")}" }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     DayField(
@@ -227,10 +228,10 @@ fun SchedRepeatFields(
                         max = SchedRepeat.lastUntil(firstDay),
                     )
                     if (SchedRepeat.untilProblem(firstDay, until)) {
-                        Text(L("Choose an end date within 26 weeks of the first visit"), style = Theme.text(13, FontWeight.SemiBold), color = Theme.coralText)
+                        FieldError(L("Choose an end date within 26 weeks of the first visit"))
                     } else if (value.mode == "weekdays") {
                         val days = SchedRepeat.weekdays(value.weekdays, first = firstDay).joinToString(", ") { SchedRepeat.weekdayLabel(it) }
-                        Text(LF("%@ visits · %@ · until %@", dates.size.toString(), days, SchedDay.shortLabel(until)), style = Theme.captionFont, color = Theme.inkSoft)
+                        Text(LF(if (visits) "%@ visits · %@ · until %@" else "%@ sessions · %@ · until %@", dates.size.toString(), days, SchedDay.shortLabel(until)), style = Theme.captionFont, color = Theme.inkSoft)
                     }
                 }
             }
@@ -251,7 +252,7 @@ fun SchedRepeatFields(
                             Text(LF("and %@ more", (dates.size - shown).toString()), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
                         }
                     }
-                    Text(LF("%@ visits are booked now. Days that are closed or already taken are skipped.", dates.size.toString()), style = Theme.captionFont, color = Theme.inkSoft)
+                    Text(LF(if (visits) "%@ visits are booked now. Days that are closed or already taken are skipped." else "%@ sessions are planned now. Days that are closed or already taken are skipped.", dates.size.toString()), style = Theme.captionFont, color = Theme.inkSoft)
                 }
             }
         }
@@ -339,14 +340,14 @@ fun SchedAddressPicker(
             }
         }
         if (failed && home == null) {
-            FormNotice(tone = FormNotice.Tone.warn, title = L("Couldn’t load the addresses.")) {
+            FormNotice(tone = FormNotice.Tone.danger, title = L("Couldn’t load the addresses.")) {
                 PMButton(L("Try again"), variant = ButtonVariant.link, size = ButtonSize.slim) { scope.launch { load(selectNew = false) } }
             }
         } else if (home == null) {
             SchedProgressView()
         } else if (addresses.isEmpty()) {
             FormNotice(
-                tone = FormNotice.Tone.info,
+                tone = FormNotice.Tone.danger,
                 title = L("No address yet"),
                 message = if (canEdit) L("A home visit needs the client’s address. Add it here.") else L("Ask someone who can edit clients to add the address."),
                 icon = "map-pin",
@@ -355,7 +356,7 @@ fun SchedAddressPicker(
         } else {
             FormChoices(options = addresses.map { schedAddressOption(it) }, selection = addressId, invalid = error != null, stacked = true)
         }
-        if (error != null) Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+        if (error != null) FieldError(error)
         PMTextField(
             L("Arrival & access notes"),
             text = accessNotes,
@@ -462,7 +463,7 @@ fun SchedTriageFields(
                 minimum = 96.dp,
             )
             if (invalid == SchedTriageDraft.Missing.priority) {
-                Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.priority), style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                FieldError(SchedTriageDraft.missingText(SchedTriageDraft.Missing.priority))
             }
             PMTextField(
                 L("Why"),
@@ -471,7 +472,7 @@ fun SchedTriageFields(
                 icon = "stethoscope",
             )
             if (invalid == SchedTriageDraft.Missing.reason) {
-                Text(SchedTriageDraft.missingText(SchedTriageDraft.Missing.reason), style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                FieldError(SchedTriageDraft.missingText(SchedTriageDraft.Missing.reason))
             }
             SchedDisclosure(
                 title = L("Quick vitals"),

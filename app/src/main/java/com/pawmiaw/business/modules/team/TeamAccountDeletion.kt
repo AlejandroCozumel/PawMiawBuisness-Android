@@ -412,7 +412,7 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
                         }
                     }),
                 )
-                householdErrors[household.id]?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+                householdErrors[household.id]?.let { FieldError(it) }
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -443,7 +443,7 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
             }
             holdLines(impact).forEach { line ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                    Glyph("clock-3", 16.dp, tint = Theme.coral, modifier = Modifier.padding(top = 2.dp))
+                    Glyph("clock-3", 16.dp, tint = Theme.destructive, modifier = Modifier.padding(top = 2.dp))
                     Text(line, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
                 }
             }
@@ -458,12 +458,12 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxWidth()
                 .background(Theme.surface, chip)
-                .border(Theme.borderWidth, Theme.coral, chip)
+                .border(Theme.borderWidth, Theme.destructive, chip)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph("triangle-alert", 16.dp, tint = Theme.coral)
+                Glyph("triangle-alert", 16.dp, tint = Theme.destructive)
                 Text(L("This is the permanent deletion boundary"), style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong)
             }
             if (owned.isEmpty()) {
@@ -493,7 +493,7 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
             }
             TeamIconLine(
                 icon = "clock-3",
-                tint = Theme.coral,
+                tint = Theme.destructive,
                 text = "${L("Permanent deletion begins after")} ${impact.gracePeriodHours ?: 0} ${L("hours. Until then, your account is frozen and you can cancel from the app or the security email.")}",
             )
         }
@@ -617,7 +617,7 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
 
     val cardShape = RoundedCornerShape(Theme.cardRadius)
     if (!statusLoaded) {
-        TeamPanel(title = L("Delete account"), systemImage = "trash-2", tint = Theme.coral, modifier = modifier) {
+        TeamPanel(title = L("Delete account"), systemImage = "trash-2", tint = Theme.destructive, modifier = modifier) {
             TeamProgress(minHeight = 100.dp)
         }
     } else if (isPending || isExecuting) {
@@ -627,8 +627,8 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
             title = if (isExecuting) L("Permanent deletion is in progress") else L("Account deletion scheduled"),
             subtitle = TeamDeletionWords.scheduledSummary(status?.scheduledFor, executing = isExecuting),
             systemImage = "clock-3",
-            tint = Theme.coral,
-            modifier = modifier.border(Theme.borderWidth, Theme.coral, cardShape),
+            tint = Theme.destructive,
+            modifier = modifier.border(Theme.borderWidth, Theme.destructive, cardShape),
         ) {
             if (!isExecuting) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -643,8 +643,8 @@ fun TeamAccountDeletionPanel(modifier: Modifier = Modifier) {
             title = L("Delete account"),
             subtitle = TeamDeletionWords.summary(graceHours),
             systemImage = "trash-2",
-            tint = Theme.coral,
-            modifier = modifier.border(Theme.borderWidth, Theme.mix(Theme.coral, 58.0, Theme.borderSoft), cardShape),
+            tint = Theme.destructive,
+            modifier = modifier.border(Theme.borderWidth, Theme.mix(Theme.destructive, 58.0, Theme.borderSoft), cardShape),
         ) {
             if (expanded) {
                 Text(

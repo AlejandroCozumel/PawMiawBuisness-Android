@@ -354,6 +354,7 @@ fun CashReturnSheet(sale: CashSale, onDone: suspend () -> Unit, modifier: Modifi
     var working by remember { mutableStateOf(false) }
 
     val paidBy = sale.payments.firstOrNull { it.kind == "payment" && it.voidedAt == null }?.method ?: "cash"
+    val paidMethods = sale.payments.filter { it.kind == "payment" && it.voidedAt == null }.map { it.method }.toSet()
     /** Credit on account only for a client ("Público en general" has no account). */
     val methods = if (sale.walkIn) CashText.methods else CashText.methods + "credit"
     val lines = sale.lines.filter { it.quantity > it.returnedQuantity }
@@ -372,6 +373,11 @@ fun CashReturnSheet(sale: CashSale, onDone: suspend () -> Unit, modifier: Modifi
     val chosen = quantities.filter { it.value > 0 }.map { it.key to it.value }
 
     fun submit() {
+        if (working) return
+        if (refund > 0 && device.stale) {
+            Toast.error(L("Close yesterday’s register first."))
+            return
+        }
         if (!form.check(listOf(
                 "lines" to (if (chosen.isEmpty()) L("Choose what is coming back.") else null),
                 "method" to (if (method == "cash" && refund > 0 && device.sessionId == null) L("Open the register to give cash back") else null),
@@ -381,11 +387,11 @@ fun CashReturnSheet(sale: CashSale, onDone: suspend () -> Unit, modifier: Modifi
         scope.launch {
             try {
                 val body: Map<String, Any?> = linkedMapOf(
-                    "lines" to chosen.map { (id, count) -> mapOf("lineItemId" to id, "quantity" to count, "restock" to (restock[id] ?: true)) },
+                    "lines" to chosen.map { (id, count) -> mapOf("lineItemId" to id, "quantity" to count, "restock" to (restock[id] ?: false)) },
                     "refundMethod" to method,
                     "reference" to reference.value.nonEmpty,
                     "reason" to reason.value.nonEmpty,
-                    "registerSessionId" to device.sessionId,
+                    "registerSessionId" to device.sessionId.takeUnless { device.stale },
                 )
                 API.post<EmptyResponse>("/provider-store/sales/${sale.id}/returns", body)
                 Toast.show(
@@ -418,7 +424,7 @@ fun CashReturnSheet(sale: CashSale, onDone: suspend () -> Unit, modifier: Modifi
 
     CashKeepsRegister(device)
     LaunchedEffect(Unit) {
-        restock = sale.lines.associate { it.id to (it.itemType == "product") }
+        restock = sale.lines.associate { it.id to (it.itemType == "product" && it.prescriptionFolio == null) }
         method = paidBy
     }
 
@@ -477,15 +483,15 @@ fun CashReturnSheet(sale: CashSale, onDone: suspend () -> Unit, modifier: Modifi
                             if (count > 0 && line.itemType == "product" && line.tracksStock != false) {
                                 ToggleRow(
                                     title = L("Goes back on the shelf"),
-                                    subtitle = if (restock[line.id] ?: true) L("It returns to stock, to be sold again.") else L("Written off (opened or damaged)"),
-                                    isOn = stateOf({ restock[line.id] ?: true }) { on -> restock = restock + (line.id to on) },
+                                    subtitle = if (restock[line.id] ?: false) L("It returns to stock, to be sold again.") else L("Written off (opened or damaged)"),
+                                    isOn = stateOf({ restock[line.id] ?: false }) { on -> restock = restock + (line.id to on) },
                                 )
                             }
                         }
                     }
                 }
             }
-            form.error("lines")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+            form.error("lines")?.let { FieldError(it) }
         }
         if (refund > 0) {
             FormBlock(question = FormQuestion.price, title = LF("Refund %@ by", cashMoney(refund, sale.currency)), systemImage = "wallet", modifier = Modifier.formScrollTarget("method", form)) {
@@ -497,10 +503,10 @@ fun CashReturnSheet(sale: CashSale, onDone: suspend () -> Unit, modifier: Modifi
                         }
                     }
                 }
-                if (method != paidBy) {
+                if (method !in paidMethods) {
                     FormNotice(tone = FormNotice.Tone.warn, message = LF("It was paid by %@: giving it back another way goes on the day’s exceptions.", CashText.method(paidBy).lowercase()))
                 }
-                form.error("method")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+                form.error("method")?.let { FieldError(it) }
                 if (method != "cash" && method != "credit") {
                     PMTextField(L("Terminal reference (optional)"), text = reference, icon = "hash")
                 }

@@ -60,10 +60,6 @@ object LocalizationManager {
     /** Every table but the shared one, merged: the last resort for a key. */
     private var merged: Map<String, String> = emptyMap()
 
-    // Module LF wrappers pass the translated template to format(). Preserve its table
-    // even when two tables translate different keys to identical plural text.
-    private var singularTemplates = java.util.IdentityHashMap<String, String>()
-
     val locale: Locale get() = currentLanguage.locale
 
     fun init() {
@@ -108,11 +104,6 @@ object LocalizationManager {
         }
         tables = loaded
         merged = all
-        singularTemplates = java.util.IdentityHashMap<String, String>().apply {
-            for ((name, table) in loaded) for ((key, template) in table) {
-                if (key.startsWith("%d ")) singular(key, name)?.let { put(template, it) }
-            }
-        }
     }
 
     fun singular(key: String, table: String?): String? {
@@ -140,13 +131,14 @@ object LocalizationManager {
     fun javaFormat(format: String): String =
         format.replace(Regex("%(\\d+\\$)?@"), "%$1s").replace(Regex("%(\\d+\\$)?l+([dui])"), "%$1d").replace(Regex("%(\\d+\\$)?u"), "%$1d")
 
+    /** One that starts with a number has its singular beside it in the tables, under the same key ending in "@one". */
     fun formatted(key: String, table: String?, args: Array<out Any?>): String {
         val one = if (key.startsWith("%d ") && args.firstOrNull() == 1) singular(key, table) else null
         return format(one ?: localizedString(key, table), args)
     }
 
     fun format(format: String, args: Array<out Any?>): String =
-        runCatching { String.format(locale, javaFormat(if (args.firstOrNull() == 1) singularTemplates[format] ?: format else format), *args) }.getOrElse { format }
+        runCatching { String.format(locale, javaFormat(format), *args) }.getOrElse { format }
 }
 
 /** A sentence from a module's table first ("Schedule"), then the shared one. */

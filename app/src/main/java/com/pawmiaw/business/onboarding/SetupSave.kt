@@ -137,7 +137,7 @@ private suspend fun OnboardSetupModel.saveDetails(form: FormState) {
 
 private suspend fun OnboardSetupModel.saveServices(form: FormState) {
     val chosen = chosenServices
-    val problem: String? = if (chosen.isEmpty()) L("Tick at least one service you offer.")
+    val problem: String? = if (chosen.isEmpty() && !(categories.isNotEmpty() && categories.all { it in OnboardSetupModel.stayOnly })) L("Tick at least one service you offer.")
     else if (categoriesWithoutServices.isEmpty()) null
     else L("Each kind of care needs at least one service. Tick one, or go back and switch that kind of care off.")
     if (!form.check(listOf("services" to problem))) return

@@ -190,8 +190,8 @@ object CashBillRules {
         }
         if (isCollectible(bill)) return bill.dueAt?.let { LF("Due %@", day(it)) to false }
         if (bill.status == "draft") {
-            if (lineCount(bill) == 0) return L("No items yet") to false
-            if (bill.totalAmount <= 0) return L("No price yet") to false
+            if (lineCount(bill) == 0) return L("No items yet") to true
+            if (bill.totalAmount <= 0) return L("No price yet") to true
             return (if (canFinalize) L("Ready to send") else L("Waiting for review")) to false
         }
         if (fullyGivenBack(bill)) return null
@@ -705,8 +705,8 @@ private fun InvoicesHeader(
             icon = "pen-line", accent = Theme.aqua, attention = needsPrice > 0,
             active = (model.filter == CashInvoiceFilter.draft || model.filter == CashInvoiceFilter.unpriced) && !model.charging,
         ) {
-            // With drafts still to price, the number opens those: they are what holds a charge back.
-            toggle(if (needsPrice > 0 && model.filter != CashInvoiceFilter.draft) CashInvoiceFilter.unpriced else CashInvoiceFilter.draft)
+            // With drafts still to price, a tap goes: those, every draft, none.
+            toggle(if (needsPrice > 0 && (model.charging || (model.filter != CashInvoiceFilter.draft && model.filter != CashInvoiceFilter.unpriced))) CashInvoiceFilter.unpriced else CashInvoiceFilter.draft)
         },
         ModuleStat(
             "collected", label = if (level >= MoneyLevel.finances) L("Collected this month") else L("Collected today"),
@@ -1134,14 +1134,14 @@ fun CashInvoiceStatusChip(text: String, state: ProviderState, modifier: Modifier
         modifier
             .wrapContentWidth()
             .height(24.dp)
-            .background(Theme.wash(state.color, if (late) 10.0 else 18.0), CapsuleShape)
+            .background(if (late) Theme.coralWash else Theme.wash(state.color, 18.0), CapsuleShape)
             .border(Theme.borderWidth, Theme.mix(state.color, 55.0, Theme.borderSoft), CapsuleShape)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.size(6.dp).background(state.color, CircleShape))
-        Text(text, style = Theme.text(12, FontWeight.Bold), color = if (late) Theme.destructive else Theme.inkStrong, maxLines = 1, softWrap = false)
+        if (late) Glyph("circle-alert", 12.dp, tint = Theme.coralText) else Box(Modifier.size(6.dp).background(state.color, CircleShape))
+        Text(text, style = Theme.text(12, FontWeight.Bold), color = if (late) Theme.coralText else Theme.inkStrong, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1206,10 +1206,10 @@ fun CashChargingRow(
         else -> L("Home stay")
     }
     val stage: Pair<String, ProviderState> = when (item.state) {
-        "needs_price" -> L("Needs a price") to ProviderState.waiting
+        "needs_price" -> L("Needs a price") to ProviderState.problem
         "unsent" -> L("Being built") to ProviderState.active
         "ready" -> L("Ready to charge") to ProviderState.waiting
-        else -> L("No bill yet") to ProviderState.closed
+        else -> L("No bill yet") to ProviderState.problem
     }
     Column(
         modifier
@@ -1223,18 +1223,18 @@ fun CashChargingRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("${(item.petNames ?: listOf(item.petName)).joinToString(", ")} · $what", style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1)
                 Text(listOf(item.clientName, item.vetName).mapNotNull { it.nonEmpty }.joinToString(" · "), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1)
+                // Under the names: beside them, neither fit a phone.
+                Text(
+                    if (item.earlierDay) "${CashBillRules.day(item.day)} · ${DateText.time(item.at)}" else "${L("Today")} · ${DateText.time(item.at)}",
+                    style = Theme.text(12, if (item.earlierDay) FontWeight.Bold else FontWeight.Normal).monospacedDigit(),
+                    color = if (item.earlierDay) Theme.coralText else Theme.inkSoft, maxLines = 1,
+                )
             }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (item.earlierDay) "${CashBillRules.day(item.day)} · ${DateText.time(item.at)}" else "${L("Today")} · ${DateText.time(item.at)}",
-                style = Theme.text(12, if (item.earlierDay) FontWeight.Bold else FontWeight.Normal).monospacedDigit(),
-                color = if (item.earlierDay) Theme.destructive else Theme.inkSoft, maxLines = 1,
-            )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CashBillStageBadge(text = stage.first, state = stage.second)
+            if (stage.second == ProviderState.problem) Chip.missing(stage.first, size = Chip.Size.medium) else CashBillStageBadge(text = stage.first, state = stage.second)
             Spacer(Modifier.weight(1f))
-            Text(item.amount?.let { cashMoney(it, item.currency) } ?: "—", style = Theme.heading(16).monospacedDigit(), color = Theme.inkStrong)
+            item.amount?.let { Text(cashMoney(it, item.currency), style = Theme.heading(16).monospacedDigit(), color = Theme.inkStrong) }
             if (canCharge && item.state == "ready") {
                 PMButton(L("Charge"), systemImage = "hand-coins", variant = ButtonVariant.outline, size = ButtonSize.compact) { onOpen(true) }
             }

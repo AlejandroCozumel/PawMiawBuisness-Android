@@ -112,7 +112,7 @@ fun StaysRequestsView(held: List<StaysStay>, modifier: Modifier = Modifier) {
         val soon = DateText.parse(request.releasesAt)?.let { it.toEpochMilli() - System.currentTimeMillis() < 2 * 3_600_000L } ?: false
         Card(
             spacing = 12.dp,
-            modifier = modifier.staysDashedOverlay(2.dp, Theme.mix(ProviderState.waiting.color, 70.0, Theme.borderSoft), Theme.cardRadius, on = 6.dp, off = 4.dp),
+            modifier = modifier.staysDashedOverlay(2.dp, Theme.borderSoft, Theme.cardRadius, on = 6.dp, off = 4.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                 PetStack(pets = (request.pets ?: emptyList()).map { Triple(it.name ?: "", it.species, it.photoUrl) }, size = 40.dp, max = 3)
@@ -184,7 +184,7 @@ fun StaysRequestsView(held: List<StaysStay>, modifier: Modifier = Modifier) {
             Card(spacing = 8.dp) {
                 StaysEyebrow(text = L("Held, not confirmed yet"), modifier = Modifier.padding(bottom = 4.dp))
                 for (stay in held) {
-                    StaysTintedRow(tint = Theme.mango, percent = 14.0, modifier = Modifier.plainButton { navigator.push(ProviderRoute.stay(stay.id)) }) {
+                    StaysTintedRow(tint = Theme.mango, modifier = Modifier.plainButton { navigator.push(ProviderRoute.stay(stay.id)) }) {
                         PetStack(pets = stay.petList.map { Triple(it.petName, it.petSpecies, it.photoUrl) }, size = 40.dp, max = 3)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
@@ -371,6 +371,7 @@ private fun StaysRequestSheet(request: StaysRequest, onOpenStay: (String) -> Uni
         val species = (request.pets ?: emptyList()).map { (it.species ?: "").lowercase() }
         val petCount = max(1, (request.pets ?: emptyList()).size)
         units.map { unit ->
+            val wrongKind = !StaysDay.roomTakes(unitKind = unit.unitKind, stayKind = kind)
             val wrongSpecies = species.any { unit.species != "any" && it.isNotEmpty() && it != unit.species }
             val tooSmall = (request.pets ?: emptyList()).size > unit.seats
             val days: List<String> = if (kind == "daycare") {
@@ -386,12 +387,13 @@ private fun StaysRequestSheet(request: StaysRequest, onOpenStay: (String) -> Uni
             }.firstOrNull()
             val unitRate = if (kind == "daycare") unit.dayRateCents else unit.nightlyRateCents
             val detail = when {
+                wrongKind -> L("Daycare only")
                 wrongSpecies -> L("Not for this species")
                 tooSmall -> LF("Holds %d", unit.seats)
                 fullOn != null -> LF("Full on %@", StaysDay.short(fullOn))
                 else -> "${StaysWords.unitKind(unit.kind)} · ${Money.format(unitRate, currency = settings?.currency)}"
             }
-            StaysRoomChoice(unit = unit, detail = detail, available = !wrongSpecies && !tooSmall && fullOn == null)
+            StaysRoomChoice(unit = unit, detail = detail, available = !wrongKind && !wrongSpecies && !tooSmall && fullOn == null)
         }
     }
 

@@ -255,7 +255,7 @@ fun StaysReportCardSheet(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .dashedBorder(Theme.borderWidth, Theme.mix(Theme.pink, 55.0, Theme.borderSoft), Theme.boxRadius, on = 6.dp, off = 4.dp)
+                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, on = 6.dp, off = 4.dp)
                     .plainButton { recordingIncident = true }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

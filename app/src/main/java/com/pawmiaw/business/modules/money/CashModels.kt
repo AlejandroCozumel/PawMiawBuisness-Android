@@ -132,6 +132,7 @@ data class CashSaleReturn(
 @Serializable
 data class CashSale(
     val id: String,
+    val receiptEmailedTo: String? = null,
     val folio: String,
     val status: String,
     val kind: String? = null,

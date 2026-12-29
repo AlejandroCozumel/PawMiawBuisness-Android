@@ -117,7 +117,7 @@ object HomeText {
     /** The row's bill in a few words: "Lista para cobrar · Dr. Ricardo · $500.00 MXN", "Falta precio". */
     fun billChip(visit: HomeVisit): Pair<String, Chip.Tone>? {
         if (visit.laneValue != HomeLane.toPay && visit.laneValue != HomeLane.done) return null
-        if (visit.billing == "needs_price" || visit.billing == "needs_bill") return L("Needs a price") to Chip.Tone.warn
+        if (visit.billing == "needs_price" || visit.billing == "needs_bill") return L("Needs a price") to Chip.Tone.danger
         val invoice = visit.invoice ?: return null
         val stage = billStage(visit)
         val amount = Money.format(if (stage == "building") invoice.totalAmount else invoice.balanceDueAmount, invoice.currency)

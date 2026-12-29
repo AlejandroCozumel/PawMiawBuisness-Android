@@ -348,11 +348,11 @@ private fun clientsHeaderStats(m: ClientsDirectoryModel): List<ModuleStat> {
             action = { m.switchView(ClientsDirectoryView.patients) }))
         val due = summary.dueThisWeek ?: 0
         stats.add(ModuleStat("due", label = L("Due this week"), value = "$due", hint = L("Vaccines, rechecks and follow-ups"), icon = "bell-ring", accent = Theme.mango,
-            attention = due > 0, active = m.filter == ClientsQuickFilter.due, action = { m.toggle(ClientsQuickFilter.due) }))
+            active = m.filter == ClientsQuickFilter.due, action = { m.toggle(ClientsQuickFilter.due) }))
         val owing = summary.owing
         if (m.canSeeOwed && owing != null) {
             stats.add(ModuleStat("owing", label = L("Owe money"), value = "$owing", icon = "circle-dollar-sign", accent = Theme.pink,
-                attention = owing > 0, active = m.filter == ClientsQuickFilter.owing, action = { m.toggle(ClientsQuickFilter.owing) }))
+                active = m.filter == ClientsQuickFilter.owing, action = { m.toggle(ClientsQuickFilter.owing) }))
         }
     } else if (m.view == ClientsDirectoryView.patients && patientSummary != null) {
         val pets = patientSummary.pets ?: 0
@@ -372,7 +372,7 @@ private fun clientsHeaderStats(m: ClientsDirectoryModel): List<ModuleStat> {
         // The same family or pet entered twice: the whole business's open suggestions.
         stats.add(ModuleStat("matches", label = L("Possible matches"), value = "${m.suggestions.size}",
             hint = if (m.canEditClients) L("Same family or pet twice? Review them") else L("Same family or pet twice?"),
-            icon = "git-merge", accent = Theme.coral, attention = true, active = m.reviewingMatches, action = { m.reviewingMatches = true }))
+            icon = "git-merge", accent = Theme.mango, active = m.reviewingMatches, action = { m.reviewingMatches = true }))
     }
     return stats
 }
@@ -409,11 +409,22 @@ private fun ClientsToolbarRow(m: ClientsDirectoryModel) {
         )
     }
     val prompt = if (m.view == ClientsDirectoryView.clients) L("Client, pet, email or phone") else L("Pet, owner, phone or microchip")
-    if (wide) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            tabs()
-            SearchField(prompt = prompt, text = m.query, height = 44.dp, modifier = Modifier.weight(1f))
-            ClientsSortMenu(m)
+    if (wide) BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // One line only where the search keeps a readable width; else it has its own line.
+        if (maxWidth >= 760.dp) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                tabs()
+                SearchField(prompt = prompt, text = m.query, height = 44.dp, modifier = Modifier.weight(1f))
+                ClientsSortMenu(m)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    tabs()
+                    ClientsSortMenu(m)
+                }
+                SearchField(prompt = prompt, text = m.query, height = 44.dp)
+            }
         }
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -553,7 +564,7 @@ private fun ClientsDueStrip() {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Theme.wash(Theme.mango, 12.0))
+            .background(Theme.surfaceMuted)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -807,7 +818,7 @@ private fun ClientsClientRow(client: ClientsClient, needle: String, showOwed: Bo
                         ClientsRowFact(L("Owes")) {
                             val owed = client.activity?.owedAmount
                             if (owed != null && owed > 0) {
-                                Text(Money.format(owed, currency = client.activity?.currency), style = Theme.text(14, FontWeight.Bold), color = Theme.destructive)
+                                Text(Money.format(owed, currency = client.activity?.currency), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong)
                             } else {
                                 Text("—", style = Theme.text(14), color = Theme.inkSoft)
                             }

@@ -50,6 +50,9 @@ fun HospAdmitSheet(modifier: Modifier = Modifier, onCreated: (HospOpened) -> Uni
     val reason = remember { mutableStateOf("") }
     val emergency = remember { mutableStateOf(false) }
     val priority = remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(emergency.value) {
+        if (emergency.value && priority.value == null) priority.value = "urgent"
+    }
     val roomId = remember { mutableStateOf("") }
     val cageLabel = remember { mutableStateOf("") }
     val attendingId = remember { mutableStateOf("") }
@@ -62,6 +65,7 @@ fun HospAdmitSheet(modifier: Modifier = Modifier, onCreated: (HospOpened) -> Uni
     var members by remember { mutableStateOf<List<HospMember>>(emptyList()) }
     var wards by remember { mutableStateOf<List<HospRoom>>(emptyList()) }
     var occupied by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var pendingExtra by remember { mutableStateOf<Map<String, Any?>>(emptyMap()) }
     var roomFull by remember { mutableStateOf<String?>(null) }
     var overriding by remember { mutableStateOf(false) }
     /** The patient is already in the hospital: its hospitalization, to open instead. */
@@ -200,7 +204,11 @@ fun HospAdmitSheet(modifier: Modifier = Modifier, onCreated: (HospOpened) -> Uni
             // A refusal keeps its body: `already_hospitalized` names the hospitalization to open instead.
             val api = failure as? APIError
             if (api?.code == "room_full") {
-                if (roomFull == null) roomFull = hospError(failure) else throw hospRefusal(failure, "Could not admit the patient.")
+                overriding = false
+                if (roomFull == null) {
+                    pendingExtra = extra
+                    roomFull = hospError(failure)
+                } else throw hospRefusal(failure, "Could not admit the patient.")
                 return
             }
             val existing = (api?.body)["hospitalizationId"].string
@@ -368,9 +376,9 @@ fun HospAdmitSheet(modifier: Modifier = Modifier, onCreated: (HospOpened) -> Uni
     }
 
     roomFull?.let { message ->
-        AppSheet(onDismissRequest = { roomFull = null }) {
+        AppSheet(onDismissRequest = { roomFull = null; pendingExtra = emptyMap() }) {
             ConfirmSheet(title = L("Place the patient anyway?"), message = message, confirmTitle = L("Place anyway"), destructive = true) {
-                submit(mapOf("allowOverCapacity" to true))
+                submit(pendingExtra + ("allowOverCapacity" to true))
             }
         }
     }

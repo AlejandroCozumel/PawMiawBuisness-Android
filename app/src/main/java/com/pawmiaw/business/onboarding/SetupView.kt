@@ -336,7 +336,7 @@ fun OnboardBlock(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, style = Theme.heading(20), color = Theme.inkStrong)
-                    if (required) Text("*", style = brandText(16, FontWeight.Bold), color = Theme.coral)
+                    if (required) Text("*", style = brandText(16, FontWeight.Bold), color = Theme.destructive)
                 }
                 hint?.let { Text(it, style = Theme.text(14), color = Theme.inkSoft) }
             }
@@ -486,7 +486,7 @@ fun OnboardDetailsStep(model: OnboardSetupModel, form: FormState) {
                     OnboardGrid(minimum = 230.dp, spacing = 12.dp, count = cards.size, modifier = Modifier.formScrollTarget("categories", form)) { index, cell ->
                         OnboardCategoryCard(model, form, cards[index], cell)
                     }
-                    form.error("categories")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+                    form.error("categories")?.let { FieldError(it) }
                 }
             }
         }
@@ -503,7 +503,7 @@ private fun OnboardCategoryCard(model: OnboardSetupModel, form: FormState, card:
         modifier
             .heightIn(min = 80.dp)
             .background(if (on) Theme.wash(hue, 18.0) else Theme.surface, box)
-            .border(Theme.borderWidth, if (on) Theme.blue else if (invalid) Theme.coral else Theme.borderSoft, box)
+            .border(Theme.borderWidth, if (on) Theme.blue else if (invalid) Theme.destructive else Theme.borderSoft, box)
             .plainButton {
                 model.toggle(card.id)
                 form.clear("categories")
@@ -553,7 +553,7 @@ private fun OnboardCategoryServices(model: OnboardSetupModel, form: FormState, c
     val count = own.count { model.services[it.id]?.offered == true }
     val hue = Hue.category(card.id).color
     val label = card.label ?: card.id
-    Card(padding = 16.dp, tint = if (none && form.error("services") != null) Theme.coral else null) {
+    Card(padding = 16.dp, tint = if (none && form.error("services") != null) Theme.destructive else null) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(32.dp).background(Theme.wash(hue, 45.0), CircleShape), contentAlignment = Alignment.Center) {
                 Glyph(TeamServicesSection.icon(card.id), 16.dp, tint = Theme.inkStrong)
@@ -574,7 +574,7 @@ private fun OnboardCategoryServices(model: OnboardSetupModel, form: FormState, c
             )
         }
         if (none) {
-            Text(LF("Tick at least one %1\$@ service, or switch %2\$@ off. It can’t be saved with none.", label, label), style = Theme.text(14, FontWeight.SemiBold), color = Theme.coral)
+            FieldError(LF("Tick at least one %1\$@ service, or switch %2\$@ off. It can’t be saved with none.", label, label))
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             own.forEach { service -> OnboardServiceRow(model, form, service) }

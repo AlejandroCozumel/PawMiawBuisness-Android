@@ -65,10 +65,10 @@ fun TeamMemberHoursCards(
     if (locations.isEmpty()) {
         TeamPanel(title = L("Their hours"), subtitle = LF("When %@ takes visits.", member.shownName), systemImage = "clock-3", tint = Theme.aqua, modifier = modifier) {
             if (error != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(error, style = Theme.text(14), color = Theme.inkSoft)
-                    PMButton(L("Try again"), variant = ButtonVariant.outline, size = ButtonSize.compact) { scope.launch { retry() } }
-                }
+                ErrorState(error) { retry() }
+
+
+
             } else if (hours == null) {
                 TeamProgress(minHeight = 64.dp)
             } else {

@@ -472,8 +472,8 @@ private fun HospCatalogRow(item: HospCatalogItem, showsPrice: Boolean, onTap: ()
     ) {
         Text(item.name, Modifier.weight(1f), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (showsPrice) {
-            Text(
-                if ((item.defaultUnitAmount ?: 0) > 0) Money.format(item.defaultUnitAmount, item.currency) else L("No price"),
+            if ((item.defaultUnitAmount ?: 0) <= 0) Chip.missing(L("No price")) else Text(
+                Money.format(item.defaultUnitAmount, item.currency),
                 style = Theme.text(12),
                 color = Theme.inkSoft,
             )

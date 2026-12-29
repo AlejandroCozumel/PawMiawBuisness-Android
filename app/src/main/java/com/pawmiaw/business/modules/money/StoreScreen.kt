@@ -129,6 +129,7 @@ private fun CashStorePage(initialTab: CashStoreTab? = null) {
     val counter = remember(workspace.current?.clinicId, workspace.locationId, canSell) { CashCounterModel() }
     val level = workspace.moneyLevel
     val canSeeSales = canSell || level >= MoneyLevel.frontDesk
+    val canEnterStore = canSeeSales || workspace.can(Permission.registerManage)
     val tabs = buildList {
         if (canSell) add(CashStoreTab.sell)
         if (canSeeSales) add(CashStoreTab.sales)
@@ -149,7 +150,7 @@ private fun CashStorePage(initialTab: CashStoreTab? = null) {
         todaysSales = attempt { API.get<List<CashSaleSummary>>("/provider-store/sales", mapOf("period" to "today", "limit" to "500", "locationId" to Workspace.shared.locationId)) } ?: todaysSales
     }
 
-    if (!canSeeSales) {
+    if (!canEnterStore) {
         PageScroll { NoAccessState(message = L("Ask the workspace owner to let your role sell.")) }
     } else {
         CashKeepsRegister(device)
@@ -479,7 +480,7 @@ fun CashSalesTab(owingOnly: MutableState<Boolean>, modifier: Modifier = Modifier
                 }
             }
         }
-        if (!loading && filtered.isNotEmpty()) SalesTotals(filtered)
+        if (!loading && filtered.isNotEmpty()) SalesTotals(filtered, amountsShown = level >= MoneyLevel.finances || onToday)
         if (sales.size >= salesLimit) {
             NoticeCard(tone = NoticeCard.Tone.warning, title = LF("These are the latest %d sales; the totals count only them. Choose fewer days to see the rest.", salesLimit))
         }
@@ -487,8 +488,9 @@ fun CashSalesTab(owingOnly: MutableState<Boolean>, modifier: Modifier = Modifier
 }
 
 /** The count and the totals go under the list, as on Home. */
+/** The front desk sees only today's figures, never the totals of several days. */
 @Composable
-private fun SalesTotals(filtered: List<CashSaleSummary>) {
+private fun SalesTotals(filtered: List<CashSaleSummary>, amountsShown: Boolean) {
     val standing = filtered.filter { !it.canceled }
     val returned = standing.sumOf { it.returnedAmount }
     val sold = standing.sumOf { it.totalAmount - it.returnedAmount }
@@ -513,13 +515,13 @@ private fun SalesTotals(filtered: List<CashSaleSummary>) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 count()
                 Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
-                amounts()
+                if (amountsShown) amounts()
             }
         },
         second = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 count()
-                amounts()
+                if (amountsShown) amounts()
             }
         },
     )

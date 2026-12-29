@@ -491,12 +491,14 @@ private class CashInvoiceEditorModel(val bill: CashInvoice?, val template: CashI
         )
         if (target != null) input["status"] = target
         if (!dateLocked) input["issuedAt"] = DateText.dayKey(issuedAt)
-        if (target == "ready_for_payment") input["dueAt"] = CashDay.today else if (target == "open") input["dueAt"] = DateText.dayKey(dueAt.value)
+        if (target == "ready_for_payment") {
+            if (bill == null || bill?.status == "draft") input["dueAt"] = CashDay.today
+        } else if (target == "open") input["dueAt"] = DateText.dayKey(dueAt.value)
         bill?.revision?.let { input["expectedRevision"] = it }
         if (bill == null) workspace.locationId?.let { input["locationId"] = it }
         if (canDiscount) {
             input["discountAmount"] = discount ?: 0
-            input["discountReason"] = if ((discount ?: 0) > 0) discountReason.value.nonEmpty else null
+            input["discountReason"] = if (discountNeedsReason) discountReason.value.nonEmpty else null
         }
         working = true
         scope.launch {
@@ -638,7 +640,7 @@ private fun BillStep(m: CashInvoiceEditorModel) {
             }
             m.lines.forEach { line -> key(line.key) { LineEditor(m, line.key) } }
             ItemSearch(m)
-            m.form.error("lines")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+            m.form.error("lines")?.let { FieldError(it) }
         }
         DiscountBlock(m)
         FormBlock(question = FormQuestion.notes, title = L("Notes"), hint = L("Neither note is printed on the client’s receipt.")) {
@@ -824,7 +826,8 @@ private fun FoundRow(item: CashFoundItem, modifier: Modifier) {
             Text(details.joinToString(" · "), style = Theme.text(12), color = Theme.inkSoft, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
-        Text(if (item.unitAmount > 0) cashMoney(item.unitAmount) else L("No price"), style = Theme.text(14, FontWeight.Bold).monospacedDigit(), color = Theme.inkStrong)
+        if (item.unitAmount > 0) Text(cashMoney(item.unitAmount), style = Theme.text(14, FontWeight.Bold).monospacedDigit(), color = Theme.inkStrong)
+        else Chip.missing(L("No price"))
     }
 }
 

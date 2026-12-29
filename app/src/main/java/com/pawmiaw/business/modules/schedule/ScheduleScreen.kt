@@ -646,7 +646,6 @@ private fun schedAgendaStats(model: SchedAgendaModel): List<ModuleStat> {
                 hint = model.nextFreeHint,
                 icon = "clock-3",
                 accent = Theme.lime,
-                attention = free == -1,
                 // Not while another day is read: the time is still the last one's.
                 action = if (free != null && free >= 0 && model.canCreate && day == model.askedDay) ({
                     model.book(day = day, minute = free, memberId = if (model.person.isNotEmpty() && model.person != "none") model.person else null)
@@ -661,8 +660,7 @@ private fun schedAgendaStats(model: SchedAgendaModel): List<ModuleStat> {
             value = asking.size.toString(),
             hint = if (asking.isEmpty()) null else L("Families waiting on you"),
             icon = "message-circle-question",
-            accent = Theme.pink,
-            attention = asking.isNotEmpty(),
+            accent = Theme.mango,
             active = view == "list" && listFilters.only == "requests",
             action = { model.openList(only = "requests") },
         )
@@ -677,7 +675,6 @@ private fun schedAgendaStats(model: SchedAgendaModel): List<ModuleStat> {
                 hint = L("Booked online, waiting for you"),
                 icon = "globe",
                 accent = ProviderState.waiting.color,
-                attention = waiting > 0,
                 active = view == "list" && listFilters.status == "requested",
                 action = { model.openList(status = "requested") },
             )
@@ -693,7 +690,6 @@ private fun schedAgendaStats(model: SchedAgendaModel): List<ModuleStat> {
                 hint = L("Booked over another on purpose"),
                 icon = "triangle-alert",
                 accent = Theme.mango,
-                attention = doubled > 0,
                 active = view == "list" && listFilters.only == "double",
                 action = { model.openList(only = "double") },
             )

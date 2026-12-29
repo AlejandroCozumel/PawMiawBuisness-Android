@@ -253,7 +253,7 @@ fun ClientsChartBrief(
 
     suspend fun poll() {
         while (kotlin.coroutines.coroutineContext.isActive) {
-            load()
+            load(ensures = !reading)
             val seconds: Long = when {
                 m.status == "disabled" -> 0
                 m.status == "off" -> 300
@@ -344,7 +344,7 @@ fun ClientsChartBrief(
                 color = if (m.failed || m.loadFailed || m.refreshFailed) Theme.destructive else Theme.inkSoft,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Theme.wash(Theme.blue, 6.0), RoundedCornerShape(Theme.boxRadius))
+                    .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             )
         }
@@ -783,7 +783,7 @@ private fun OffNote(text: String, link: String, openSettings: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(Theme.wash(Theme.blue, 6.0), RoundedCornerShape(Theme.boxRadius))
+            .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,

@@ -51,11 +51,17 @@ data class CashQuickEditSaved(
     val taxTreatment: String,
     val taxRateBps: Int,
     val barcode: String?,
+    val quantityOnHand: Int? = null,
 )
 
 /** The same product with what the quick edit saved. */
 private fun CashProduct.updated(saved: CashQuickEditSaved): CashProduct =
-    copy(name = saved.name, barcode = saved.barcode, unitAmount = saved.unitAmount, taxTreatment = saved.taxTreatment, taxRateBps = saved.taxRateBps)
+    copy(stock = stock?.let { current ->
+        val qty = saved.quantityOnHand ?: return@let current
+        val available = qty / maxOf(1, current.unitsPerSale ?: 1)
+        current.copy(available = available, lowStock = current.reorderPoint?.let { qty <= it } ?: current.lowStock,
+            outOfStock = available <= 0)
+    }, name = saved.name, barcode = saved.barcode, unitAmount = saved.unitAmount, taxTreatment = saved.taxTreatment, taxRateBps = saved.taxRateBps)
 
 object CashQuickEdit {
     fun apply(saved: CashQuickEditSaved, to: CashProduct): CashProduct = to.updated(saved)
@@ -183,6 +189,7 @@ fun CashQuickEditSheet(
                     catalogItemId = loaded.id, name = trimmed, unitAmount = amount, taxTreatment = treatment.value,
                     taxRateBps = CashCatalogRules.effectiveRate(treatment = treatment.value, rateBps = ownRate, settings = settings),
                     barcode = if (countsStock && canEditInventory) barcode.value.nonEmpty else loaded.inventory?.barcode,
+                    quantityOnHand = if (countsStock && canEditInventory) count else null,
                 ))
                 Toast.show(LF("%@ was updated.", trimmed))
                 announceDataChanged()

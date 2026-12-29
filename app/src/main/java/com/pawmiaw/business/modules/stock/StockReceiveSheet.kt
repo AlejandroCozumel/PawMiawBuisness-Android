@@ -650,7 +650,7 @@ private fun ProductStep(model: ReceiveModel) {
         modifier = Modifier.formScrollTarget("product", model.form),
         onScan = { scan -> model.launch { model.lookUp(scan) } },
     )
-    model.form.error("product")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+    model.form.error("product")?.let { FieldError(it) }
     model.unknownCode?.let { unknown ->
         val creatable = model.canCreate && Barcode.looksLikeCode(unknown.code)
         FormNotice(

@@ -834,7 +834,15 @@ data class SchedCancelPreview(
     val fee: Fee? = null,
     /** The business's late-cancel window; null = never late. */
     val windowHours: Int? = null,
+    /** What a no-show costs, to charge or waive; null when there is no fee, or the deposit covers it (or an older server). */
+    val noShowFee: Fee? = null,
+    /** The deposit the client loses by not coming; null when none was paid (or an older server). */
+    val keptDeposit: Fee? = null,
 ) {
+    /** The no-show fee to decide on, when there is one. */
+    val missedFee: SchedFeeRequired?
+        get() = noShowFee?.takeIf { it.amount > 0 }?.let { SchedFeeRequired(kind = "no_show", amount = it.amount, currency = it.currency) }
+
     @Serializable
     data class Fee(val kind: String? = null, val amount: Int = 0, val currency: String? = null)
 }
@@ -864,6 +872,10 @@ object SchedVisitCancel {
         }
         return null
     }
+
+    /** What the client loses by not coming: nothing while another pet of the same booking still comes. */
+    fun lostDeposit(mode: String, onlyThisPet: Boolean, preview: SchedCancelPreview?): SchedCancelPreview.Fee? =
+        preview?.keptDeposit?.takeIf { mode == "no_show" && !onlyThisPet && it.amount > 0 }
 
     /** Whole hours between the family's ask and the visit's start: "Pidió con 5 h de anticipación". */
     fun hoursAhead(askedAt: String?, startsAt: String?): Int? {

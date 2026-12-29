@@ -350,8 +350,8 @@ private fun HospReading(entry: HospVitals, detail: HospDetail, canCare: Boolean,
                 HospValue(L("RR"), entry.respiratoryRate, warn = entry.respiratoryRate?.let { HospFmt.outOfRange(HospMetric.respiratoryRate, it, species) } ?: false)
                 HospValue(L("Pain"), entry.painScore, warn = entry.painScore?.let { HospFmt.outOfRange(HospMetric.painScore, it, species) } ?: false)
                 HospValue("kg", entry.weightGrams?.let { hospRoundedHalfAway(it / 10) / 100 }, warn = false)
-                entry.mucousMembranes?.let { gums -> HospValueText(L("Gums"), HospWords.mucous(gums), warn = false) }
-                HospValue(L("CRT"), entry.crtSeconds, warn = false)
+                entry.mucousMembranes?.let { gums -> HospValueText(L("Gums"), HospWords.mucous(gums), warn = gums.lowercase() in setOf("pale", "cyanotic", "white", "icteric", "muddy")) }
+                HospValue(L("CRT"), entry.crtSeconds, warn = (entry.crtSeconds ?: 0.0) > 2.5)
             }
             val by = listOfNotNull(entry.recordedByName, entry.notes).mapNotNull { it.nonEmpty }.joinToString(" · ")
             if (by.isNotEmpty()) Text(by, style = Theme.text(12), color = Theme.inkSoft)

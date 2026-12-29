@@ -541,7 +541,7 @@ fun TeamRangesEditor(
         }
         if (problem != null) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(TeamHours.problemText(problem), style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                FieldError(TeamHours.problemText(problem))
                 if (problem == TeamHours.Problem.endBeforeStart) {
                     Text(L("Open past midnight? End this day at Midnight and start the next one at 12:00 AM."), style = Theme.text(12), color = Theme.inkSoft)
                 }

@@ -622,7 +622,7 @@ fun SvcHomeVisitSettingsTab(canManage: Boolean, businessName: String, modifier: 
             Disabled(!canManage || working) {
                 ToggleRow(
                     title = L("Record the route of walks"),
-                    subtitle = L("The family sees it drawn as a line in the walk’s report. It may have gaps: the browser stops recording when the phone locks."),
+                    subtitle = L("The family sees it drawn as a line in the walk’s report. It may have gaps: the app stops recording when the phone locks."),
                     isOn = locationBinding("walkRoutes", settings.walkRoutes ?: false),
                 )
             }

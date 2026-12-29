@@ -608,7 +608,7 @@ private fun TeamMemberOnlineCardBody(
                         }
                     }
                 }
-                error?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+                error?.let { FieldError(it) }
             }
         }
         val (summary, strong) = offerSummary(name, offered = member.offered ?: false, dirty = dirty, takes = isOn)

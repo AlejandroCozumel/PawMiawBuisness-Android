@@ -51,6 +51,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -219,6 +221,8 @@ internal class CashCounterModel {
     /** The receipt waits for the payment sheet to leave before it shows. */
     var pendingDone: CashChargeDone? = null
     var reviewing by mutableStateOf(false)
+    /** The sale is beside the products, so no bar and no client button are needed. */
+    var beside by mutableStateOf(false)
     var resets by mutableIntStateOf(0)
     var prefillApplied = false
     /** Bills sent here to charge: said so when one was paid meanwhile. */
@@ -248,6 +252,21 @@ internal class CashCounterModel {
     val canDispenseControlled: Boolean get() = workspace.can(Permission.pharmacyDispenseControlled)
     val typeKey: String get() = "pawmiaw.store.sell-type:${workspace.current?.clinicId ?: ""}"
 
+    /** Something to look at on a phone: a line, a bill, or only the client chosen. */
+    val hasSale: Boolean get() = cart.isNotEmpty() || selectedBills.isNotEmpty() || client != null
+    /** What the phone's bar says is in the sale. */
+    val saleLabel: String
+        get() {
+            val units = cart.sumOf { it.quantity }
+            val bills = selectedBills.size
+            return when {
+                units > 0 && bills > 0 -> LP(units, "%d item", "%d items") + " + " + LP(bills, "%d bill", "%d bills")
+                units > 0 -> LP(units, "%d item", "%d items")
+                bills > 0 -> LP(bills, "%d bill", "%d bills")
+                openBills.isNotEmpty() -> LP(openBills.size, "%d open bill", "%d open bills")
+                else -> L("Client")
+            }
+        }
     val openBills: List<CashAccount.Open> get() = if (canCollectBills) account?.open ?: emptyList() else emptyList()
     val selectedBills: List<CashAccount.Open> get() = openBills.filter { it.id in billIds }
     val billsTotal: Int get() = selectedBills.sumOf { it.balanceDueAmount }
@@ -426,6 +445,7 @@ internal class CashCounterModel {
             return
         }
         val next = mutableListOf<CashCartLine>()
+        val takenByProduct = mutableMapOf<String, Int>()
         for (line in lines) {
             val product = found.firstOrNull { it.catalogItemId == line.catalogItemId }
             if (product == null) {
@@ -435,16 +455,18 @@ internal class CashCounterModel {
             var quantity = max(1, ceil(line.quantity).toInt())
             val available = product.stock?.available
             if (available != null && product.stock?.allowBackorder != true) {
-                if (available <= 0) {
+                val remaining = available - (takenByProduct[product.catalogItemId] ?: 0)
+                if (remaining <= 0) {
                     Toast.error(CashCounter.outOfStock(product))
                     continue
                 }
-                if (quantity > available) {
-                    Toast.show(CashCounter.onlyLeft(available, product.name))
-                    quantity = available
+                if (quantity > remaining) {
+                    Toast.show(CashCounter.onlyLeft(remaining, product.name))
+                    quantity = remaining
                 }
             }
-            val index = next.indexOfFirst { it.id == product.catalogItemId }
+            takenByProduct[product.catalogItemId] = (takenByProduct[product.catalogItemId] ?: 0) + quantity
+            val index = next.indexOfFirst { it.id == product.catalogItemId && it.prescriptionItemId == line.prescriptionItemId }
             if (index >= 0) {
                 next[index] = next[index].copy(quantity = next[index].quantity + quantity)
             } else {
@@ -521,13 +543,14 @@ internal class CashCounterModel {
             if (line.lowered) line.reason.nonEmpty?.let { entry["adjustmentReason"] = it }
             entry
         }
-        val key = "${client?.id ?: ""}|${petId ?: ""}|${walkInName.value}|${selectedBills.map { it.id }}|${cart.map { "${it.id}:${it.quantity}:${it.unit}" }}|${ticketDiscount.value ?: 0}|${payments.size}|${device.sessionId ?: ""}"
+        val activeSessionId = device.sessionId.takeUnless { device.stale }
+        val discount = min(ticketDiscount.value ?: 0, totals.gross)
+        val key = "${client?.id ?: ""}|${petId ?: ""}|${walkInName.value}|${selectedBills.map { it.id }}|${cart.map { "${it.id}:${it.quantity}:${it.unit}" }}|$discount|${payments.size}|${activeSessionId ?: ""}"
         val last = lastCharge
         val requestId = if (last != null && last.first == key) last.second else cashRequestId()
         lastCharge = key to requestId
         val stockMoved = cart.any { it.product.stock != null }
         val usesCredit = payments.any { (it["method"] as? String) == "credit" }
-        val discount = ticketDiscount.value ?: 0
         try {
             val buyer = client
             if (buyer != null && (selectedBills.isNotEmpty() || usesCredit)) {
@@ -537,10 +560,10 @@ internal class CashCounterModel {
                     "providerClientPetId" to petId,
                     "invoiceIds" to selectedBills.map { it.id },
                     "lines" to lines,
-                    "ticketDiscount" to (if (discount > 0) ticketDiscount.value else null),
+                    "ticketDiscount" to (if (discount > 0) discount else null),
                     "discountReason" to saleReason,
                     "payments" to payments,
-                    "registerSessionId" to device.sessionId.takeUnless { device.stale },
+                    "registerSessionId" to activeSessionId,
                     "note" to null,
                 )
                 body.putAll(delivery)
@@ -552,12 +575,12 @@ internal class CashCounterModel {
             } else {
                 val body = linkedMapOf<String, Any?>(
                     "clientRequestId" to requestId,
-                    "registerSessionId" to device.sessionId.takeUnless { device.stale },
+                    "registerSessionId" to activeSessionId,
                     "providerClientId" to buyer?.id,
                     "providerClientPetId" to petId,
                     "customerName" to (if (buyer == null) walkInName.value.nonEmpty else null),
                     "lines" to lines,
-                    "ticketDiscount" to (if (discount > 0) ticketDiscount.value else null),
+                    "ticketDiscount" to (if (discount > 0) discount else null),
                     "discountReason" to saleReason,
                     "payments" to payments,
                     "note" to null,
@@ -567,7 +590,7 @@ internal class CashCounterModel {
                 Workspace.shared.locationId?.let { body["locationId"] = it }
                 if (buyer == null) body["saveReceiptEmail"] = false
                 val sale: CashSale = API.post("/provider-store/sales", body)
-                pendingDone = CashChargeDone(sale = sale, checkout = null, stockMoved = stockMoved, emailedTo = delivery["receiptEmail"] as? String, clientEmail = buyer?.ownerEmail)
+                pendingDone = CashChargeDone(sale = sale, checkout = null, stockMoved = stockMoved, emailedTo = sale.receiptEmailedTo, clientEmail = buyer?.ownerEmail)
             }
             lastCharge = null
             if (prefill != null && onCharged != null) chargedPrefill = true
@@ -577,7 +600,8 @@ internal class CashCounterModel {
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
-            if (error is APIError) lastCharge = null
+            // Kept on timeouts, offline and 5xx: a retry reuses `clientRequestId` and never charges twice.
+            if (error is APIError && error.isRefusal) lastCharge = null
             if (cashAsksReason(error)) {
                 // iOS sets `paying = false` here; the sheet's own dismiss() (CashHandled) closes it, animated.
                 val message = errorText(error)
@@ -645,21 +669,27 @@ internal fun CashCounter(
     m.prefill = prefill
     m.onCharged = onCharged
     val nav = LocalNavigator.current
-    val regular = LocalSizeClass.current == SizeClass.regular
+    // The sale beside the products only where both fit: an open fold beside the menu is too narrow,
+    // and then the sale waits in the bar at the bottom, as on a phone.
+    var room by remember { mutableIntStateOf(0) }
+    val regular = LocalSizeClass.current == SizeClass.regular && (room == 0 || room >= with(LocalDensity.current) { 760.dp.toPx() })
+    m.beside = regular
     val saleRequester = remember { BringIntoViewRequester() }
     val dock = LocalCashCartDock.current
     DisposableEffect(dock, regular, m) {
         if (!regular && dock != null) {
             dock.value = {
-                Box(Modifier.fillMaxWidth().background(Theme.canvas).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    JumpBar(m)
+                if (m.hasSale) {
+                    Box(Modifier.fillMaxWidth().background(Theme.canvas).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        JumpBar(m)
+                    }
                 }
             }
         }
         onDispose { if (!regular) dock?.value = null }
     }
 
-    Box(modifier) {
+    Box(modifier.fillMaxWidth().onSizeChanged { room = it.width }) {
         if (regular) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Box(Modifier.weight(1f)) { ProductsColumn(m) }
@@ -668,7 +698,7 @@ internal fun CashCounter(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 // On a phone the sale is under the list: once it has something, the way down to it is at the top.
-                if (dock == null) JumpBar(m)
+                if (dock == null && m.hasSale) JumpBar(m)
                 ProductsColumn(m)
             }
         }
@@ -681,7 +711,11 @@ internal fun CashCounter(
         m.loadProducts()
     }
     LaunchedEffect(m.client?.id) { m.loadAccount() }
-    LaunchedEffect(Unit) { m.applyPrefill() }
+    LaunchedEffect(Unit) {
+        val arriving = m.prefill != null && !m.prefillApplied
+        m.applyPrefill()
+        if (arriving && !m.beside && m.hasSale) m.reviewing = true
+    }
     // "Add … in the Catalog": the Catalog page; from a quick edit, the Catalog opened on that item
     // (iOS `.navigationDestination(isPresented: $showCatalog) { CatalogScreen(openItemId:) }`).
     LaunchedEffect(m.showCatalog) {
@@ -822,6 +856,20 @@ private fun ProductsColumn(m: CashCounterModel) {
                 selection = stateOf({ m.type }, { m.chooseType(it) }),
                 look = Segmented.Look.raised, label = L("What to list"),
             )
+            if (!m.beside) {
+                val client = m.client
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PMButton(
+                        client?.ownerName.nonEmpty ?: L("Choose client or collect bills"),
+                        systemImage = if (client != null) "user-check" else "user-round",
+                        variant = ButtonVariant.outline, size = ButtonSize.compact,
+                        modifier = Modifier.weight(1f, fill = false),
+                    ) { if (client != null) m.reviewing = true else m.picking = true }
+                    if (client != null && m.openBills.isNotEmpty()) {
+                        Chip(text = LP(m.openBills.size, "%d open bill", "%d open bills"), tone = Chip.Tone.warn, icon = "receipt-text")
+                    }
+                }
+            }
         }
         val error = m.productsError
         when {
@@ -893,7 +941,7 @@ private fun JumpBar(m: CashCounterModel) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Glyph("shopping-cart", 16.dp, tint = Theme.blue)
-        Text(LP(m.cart.sumOf { it.quantity }, "%d item", "%d items"), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1)
+        Text(m.saleLabel, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1)
         Spacer(Modifier.weight(1f))
         Text(cashMoney(m.grandTotal, m.currency), style = Theme.heading(16).monospacedDigit(), color = Theme.inkStrong)
         Glyph("arrow-down", 16.dp, tint = Theme.inkStrong)
@@ -937,7 +985,7 @@ private fun SaleColumn(m: CashCounterModel, openRegister: () -> Unit, requester:
                 if (m.cart.isEmpty()) {
                     EmptyState(systemImage = "shopping-cart", title = if (m.selectedBills.isEmpty()) L("Tap a product to add it.") else L("Anything else from the counter? Tap a product."), accent = Theme.mango)
                 } else {
-                    m.cart.forEachIndexed { index, line -> key(line.id) { CartRow(m, index, line) } }
+                    m.cart.forEachIndexed { index, line -> key(line.id, line.prescriptionItemId) { CartRow(m, index, line) } }
                 }
             }
             RowDivider()
@@ -1125,7 +1173,7 @@ private fun CartRow(m: CashCounterModel, index: Int, line: CashCartLine) {
                 if (line.unit > 0) {
                     Text(LF("%@ each", cashMoney(line.unit, currency)), style = style, color = ink, modifier = Modifier.dottedUnderline(canOverridePrice, ink))
                 } else {
-                    Text(L("No price"), style = style, color = Theme.destructive)
+                    Chip.missing(L("No price"))
                 }
                 if (line.unitAmount != null && line.unitAmount != line.product.unitAmount) {
                     Text(cashMoney(line.product.unitAmount, currency), style = style.copy(textDecoration = TextDecoration.LineThrough), color = Theme.inkSoft)
@@ -1178,10 +1226,10 @@ private fun TotalsSection(m: CashCounterModel, openRegister: () -> Unit) {
             Text(LF("%@ of credit on account.", cashMoney(m.credit, currency)), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
         }
     }
-    m.needsPatient?.let { NoticeCard(tone = NoticeCard.Tone.warning, title = LF("%@ needs a prescription — choose the client and the pet.", it.product.name)) }
-    m.needsPrescription?.let { NoticeCard(tone = NoticeCard.Tone.warning, title = LF("Choose the prescription for %@.", it.product.name)) }
+    m.needsPatient?.let { NoticeCard(tone = NoticeCard.Tone.problem, title = LF("%@ needs a prescription — choose the client and the pet.", it.product.name)) }
+    m.needsPrescription?.let { NoticeCard(tone = NoticeCard.Tone.problem, title = LF("Choose the prescription for %@.", it.product.name)) }
     m.needsVet?.let { NoticeCard(tone = NoticeCard.Tone.warning, title = LF("%@ is a controlled medicine: ask a vet to hand it over.", it.product.name)) }
-    m.needsPrice?.let { NoticeCard(tone = NoticeCard.Tone.warning, title = LF("%@ has no price: type one before charging.", it.product.name)) }
+    m.needsPrice?.let { NoticeCard(tone = NoticeCard.Tone.problem, title = LF("%@ has no price: type one before charging.", it.product.name)) }
     if (m.device.sessionId == null) {
         Row(
             Modifier
@@ -1335,7 +1383,7 @@ fun CashProductCard(
                         if (product.unitAmount > 0) {
                             Text(cashMoney(product.unitAmount, product.currency), style = Theme.heading(16).monospacedDigit(), color = Theme.inkStrong)
                         } else {
-                            Chip(text = L("No price"), tone = Chip.Tone.warn)
+                            Chip.missing(L("No price"))
                         }
                         if (stockLevel != null && available != null) {
                             // The stock in three tones: red out, mango low, green in stock.
@@ -1463,7 +1511,8 @@ fun CashCounterPaySheet(
                 else L("Open today’s register before charging so cash, card and transfer sales land in today’s close."),
             systemImage = if (device.stale) "triangle-alert" else "lock-open",
             accent = if (device.stale) ModalAccent.mango else ModalAccent.aqua,
-            primaryTitle = L("Skip (card/transfer)"),
+            // An earlier day's register is closed first: there is no skipping past it.
+            primaryTitle = if (device.stale) null else L("Skip (card/transfer)"),
             primaryVariant = ButtonVariant.outline,
             cancelTitle = L("Back"),
             onPrimary = { askRegister = false },
@@ -1624,9 +1673,15 @@ fun CashReceiptReady(
         scope.launch {
             try {
                 var queued = false
+                var failed = false
                 for (document in documents) {
                     val result: CashReceiptSent = API.post("/provider-invoices/${document.id}/send-receipt", mapOf("email" to to, "save" to (clientEmail.nonEmpty == null)))
-                    if (result.deliveryStatus == "queued") queued = true
+                    if (result.deliveryStatus == "failed") failed = true
+                    else if (result.deliveryStatus == "queued") queued = true
+                }
+                if (failed) {
+                    Toast.error(L("The receipt couldn’t be sent."))
+                    return@launch
                 }
                 sentTo = to
                 composing = false

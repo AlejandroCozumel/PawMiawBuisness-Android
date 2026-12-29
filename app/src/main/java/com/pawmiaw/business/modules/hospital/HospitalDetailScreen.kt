@@ -177,6 +177,9 @@ fun HospDetailPage(id: String, signFirst: String? = null, admitAfterSigning: Boo
                 item(L("Record a death"), icon = "feather", destructive = true) { sheet = HospDetailSheet.death }
             }
         }
+        if (detail.alsoBoarding == true && (detail.isAdmitted || detail.isPending)) {
+            NoticeCard(tone = NoticeCard.Tone.problem, title = L("This patient is also checked in for a stay"), message = L("Coordinate care with the stays team before giving food or medication."))
+        }
         if (detail.isPending && canManage) {
             PMButton(L("Change"), systemImage = "pencil", variant = ButtonVariant.outline) { sheet = HospDetailSheet.placement }
         }
@@ -497,6 +500,7 @@ private fun HospGatePanel(
     var admitting by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     var overriding by remember { mutableStateOf(false) }
+    var pendingExtra by remember { mutableStateOf<Map<String, Any?>>(emptyMap()) }
     var roomFull by remember { mutableStateOf<String?>(null) }
     var cancelling by remember { mutableStateOf(false) }
 
@@ -540,7 +544,7 @@ private fun HospGatePanel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            if ((e as? APIError)?.code == "room_full" && roomFull == null && !overriding) throw e
+            if ((e as? APIError)?.code == "room_full" && roomFull == null) throw e
             throw hospRefusal(e, "Could not admit the patient.")
         } finally {
             admitting = false
@@ -562,8 +566,8 @@ private fun HospGatePanel(
         Modifier
             .fillMaxWidth()
             .cardShadow(shape)
-            .background(Theme.wash(Theme.mango, 8.0), shape)
-            .dashedBorder(Theme.borderWidth, Theme.mix(Theme.mango, 60.0, Theme.borderSoft), Theme.cardRadius, on = 7.dp, off = 5.dp)
+            .background(Theme.surfaceMuted, shape)
+            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.cardRadius, on = 7.dp, off = 5.dp)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -659,14 +663,22 @@ private fun HospGatePanel(
                 reasonRequired = true,
                 cancelTitle = L("Not now"),
             ) { reason ->
-                admitOrThrow(mapOf("overrideConsent" to !consentOK, "overrideDeposit" to !depositOK, "overrideReason" to (reason ?: "")))
+                val payload = mapOf("overrideConsent" to !consentOK, "overrideDeposit" to !depositOK, "overrideReason" to (reason ?: ""))
+                try {
+                    admitOrThrow(payload)
+                } catch (e: APIError) {
+                    if (e.code != "room_full") throw e
+                    pendingExtra = payload
+                    overriding = false
+                    roomFull = hospError(e)
+                }
             }
         }
     }
     roomFull?.let { message ->
-        AppSheet(onDismissRequest = { roomFull = null }) {
+        AppSheet(onDismissRequest = { roomFull = null; pendingExtra = emptyMap() }) {
             ConfirmSheet(title = L("Place the patient anyway?"), message = message, confirmTitle = L("Place anyway"), destructive = true) {
-                admitOrThrow(mapOf("allowOverCapacity" to true))
+                admitOrThrow(pendingExtra + ("allowOverCapacity" to true))
             }
         }
     }
@@ -706,7 +718,7 @@ private fun HospGateCard(ok: Boolean, icon: String, title: String, line: String,
         Modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .border(Theme.borderWidth, Theme.mix(tone, if (ok) 45.0 else 60.0, Theme.borderSoft), shape)
+            .border(Theme.borderWidth, Theme.cardEdge(tone) ?: Theme.borderSoft, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

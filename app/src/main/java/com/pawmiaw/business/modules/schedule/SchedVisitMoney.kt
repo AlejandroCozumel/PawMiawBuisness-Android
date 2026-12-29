@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
 import com.pawmiaw.business.hospital.*
+import com.pawmiaw.business.money.CashMethodPill
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -73,6 +75,8 @@ fun SchedAdmitSheet(
     val attendingId = remember { mutableStateOf("") }
     val estimate = remember { mutableStateOf<Int?>(null) }
     val deposit = remember { mutableStateOf<Int?>(null) }
+    // A pill writes the amount: the field is drawn again with it.
+    var depositRevision by remember { mutableIntStateOf(0) }
     var signHere by remember { mutableStateOf(!preset.familyOnApp) }
     val admitNow = remember { mutableStateOf(true) }
     val internalNote = remember { mutableStateOf("") }
@@ -293,7 +297,20 @@ fun SchedAdmitSheet(
                 ) {
                     FormGrid {
                         MoneyField(label = L("Estimate"), cents = estimate, key = "estimate", form = form)
-                        MoneyField(label = L("Deposit"), cents = deposit, key = "deposit", form = form)
+                        key(depositRevision) { MoneyField(label = L("Deposit"), cents = deposit, key = "deposit", form = form) }
+                    }
+                    val estimated = estimate.value
+                    if (estimated != null && estimated >= 3) {
+                        FlowLayout(spacing = 8.dp) {
+                            listOf(30, 50).forEach { percent ->
+                                val cents = (estimated * percent + 50) / 100
+                                CashMethodPill(title = LF("Deposit %d%% of estimate", percent), isOn = deposit.value == cents) {
+                                    deposit.value = cents
+                                    depositRevision += 1
+                                    form.clear("deposit")
+                                }
+                            }
+                        }
                     }
                     if (hasEstimate) {
                         Text(LF("The family signs an estimate of %@.", Money.format(estimate.value ?: 0, null)), style = Theme.text(12), color = Theme.inkSoft)

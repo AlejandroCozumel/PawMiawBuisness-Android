@@ -353,6 +353,7 @@ private fun TeamSettingsNavRow(
     title: String,
     hint: String?,
     icon: String,
+    missing: String? = null,
     external: Boolean = false,
     current: Boolean = false,
     modifier: Modifier = Modifier,
@@ -376,7 +377,7 @@ private fun TeamSettingsNavRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            hint.nonEmpty?.let { Text(it, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (missing != null) Chip.missing(missing) else hint.nonEmpty?.let { Text(it, style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Spacer(Modifier.width(8.dp))
         Glyph(if (external) "arrow-up-right" else "chevron-right", 16.dp, tint = Theme.inkSoft)
@@ -431,10 +432,10 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     }
 
     @Composable
-    fun NavRow(section: TeamSettingsSection, hint: String) {
+    fun NavRow(section: TeamSettingsSection, hint: String, missing: String? = null) {
         TeamSettingsNavRow(
             title = section.title,
-            hint = hint,
+            hint = hint, missing = missing,
             icon = section.icon,
             current = wide && railSection == section,
             modifier = Modifier.plainButton { open(section) },
@@ -450,7 +451,8 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     fun NavCards(current: ProviderWorkspace, city: String) {
         TeamSettingsNavCard(label = L("On this page")) {
             NavRow(TeamSettingsSection.profile, hint = current.name)
-            NavRow(TeamSettingsSection.contact, hint = current.email.nonEmpty ?: current.phone.nonEmpty ?: L("No contact yet"))
+            NavRow(TeamSettingsSection.contact, hint = current.email.nonEmpty ?: current.phone.nonEmpty ?: "",
+                missing = if (current.email.nonEmpty == null && current.phone.nonEmpty == null) L("No contact yet") else null)
             NavRow(TeamSettingsSection.services, hint = LP(current.enabledCategories.size, "1 kind of care", "%d kinds of care"))
             NavRow(TeamSettingsSection.regional, hint = listOfNotNull(city, model.store?.currency).joinToString(" · "))
             NavRow(TeamSettingsSection.legal, hint = model.setup?.legal?.taxId.nonEmpty ?: L("What prints on your documents"))
@@ -575,7 +577,7 @@ private fun TeamSettingsSectionPage(section: TeamSettingsSection, model: TeamSet
                 if (LocalSizeClass.current == SizeClass.regular) {
                     TeamSettingsHeader(model, open = section)
                 }
-                if (!workspace.can(Permission.workspaceEdit)) TeamReadOnlyBanner()
+                if (!workspace.can(Permission.workspaceEdit) && section != TeamSettingsSection.notifications) TeamReadOnlyBanner()
                 TeamSettingsSectionBody(section = section, model = model) { openedArea = it }
             }
         }
@@ -786,9 +788,10 @@ private fun ProfilePreview(current: ProviderWorkspace?, name: String, logo: Phot
                 val value = raw.trim()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Glyph(icon, 16.dp, tint = Theme.blue)
-                    Text(
+                    val needed = icon == "map-pin" || (current?.email.nonEmpty == null && current?.phone.nonEmpty == null)
+                    if (value.isEmpty() && needed) Chip.missing(empty) else Text(
                         value.nonEmpty ?: empty,
-                        style = Theme.text(14).copy(fontStyle = if (value.isEmpty()) FontStyle.Italic else FontStyle.Normal),
+                        style = Theme.text(14),
                         color = if (value.isEmpty()) Theme.inkSoft else Theme.inkStrong,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

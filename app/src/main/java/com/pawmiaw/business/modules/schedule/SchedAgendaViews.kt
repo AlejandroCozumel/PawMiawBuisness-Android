@@ -406,10 +406,12 @@ fun SchedAgendaGrid(
         Column(Modifier.fillMaxWidth().height(height)) {
             // The column heads, pinned on top (iOS `pinnedViews: [.sectionHeaders]`), scrolling sideways with the grid.
             Box(Modifier.fillMaxWidth().background(Theme.surface)) {
-                Row(Modifier.horizontalScroll(horizontal)) {
+                Row {
                     Spacer(Modifier.width(SchedGrid.gutter).height(SchedHeadHeight))
-                    columns.forEachIndexed { index, col ->
-                        SchedColumnHead(column = col, compact = compact, narrow = narrow.contains(col.id), modifier = Modifier.width(widths[index]).height(SchedHeadHeight))
+                    Row(Modifier.weight(1f).horizontalScroll(horizontal)) {
+                        columns.forEachIndexed { index, col ->
+                            SchedColumnHead(column = col, compact = compact, narrow = narrow.contains(col.id), modifier = Modifier.width(widths[index]).height(SchedHeadHeight))
+                        }
                     }
                 }
                 RowDivider(modifier = Modifier.align(Alignment.BottomStart))
@@ -420,22 +422,25 @@ fun SchedAgendaGrid(
                     .weight(1f)
                     .verticalScroll(vertical)
             ) {
-                Row(Modifier.horizontalScroll(horizontal), verticalAlignment = Alignment.Top) {
+                // The hours stay on the left while the people or the days scroll sideways.
+                Row(verticalAlignment = Alignment.Top) {
                     SchedGutter(range)
-                    columns.forEachIndexed { index, col ->
-                        SchedColumnBody(
-                            col = col,
-                            showNowDot = index == 0,
-                            width = widths[index],
-                            blocks = blocks,
-                            range = range,
-                            compact = compact,
-                            canCreate = canCreate,
-                            now = now,
-                            secondary = secondary,
-                            onOpen = onOpen,
-                            onCreate = onCreate,
-                        )
+                    Row(Modifier.weight(1f).horizontalScroll(horizontal), verticalAlignment = Alignment.Top) {
+                        columns.forEachIndexed { index, col ->
+                            SchedColumnBody(
+                                col = col,
+                                showNowDot = index == 0,
+                                width = widths[index],
+                                blocks = blocks,
+                                range = range,
+                                compact = compact,
+                                canCreate = canCreate,
+                                now = now,
+                                secondary = secondary,
+                                onOpen = onOpen,
+                                onCreate = onCreate,
+                            )
+                        }
                     }
                 }
             }
@@ -917,8 +922,8 @@ fun SchedAskingCard(visits: List<SchedAppointment>, onOpen: (SchedAppointment) -
     Column(
         modifier
             .fillMaxWidth()
-            .background(Theme.wash(Theme.pink, 8.0), shape)
-            .border(Theme.borderWidth, Theme.mix(Theme.pink, 40.0, Theme.borderSoft), shape)
+            .background(Theme.surfaceMuted, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

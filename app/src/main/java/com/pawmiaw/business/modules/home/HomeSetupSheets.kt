@@ -177,7 +177,7 @@ fun HomeRegionCard(modifier: Modifier = Modifier) {
     val workspace = Workspace.shared
     val actions = LocalHomeActions.current
     val canEditRegion = workspace.can(Permission.billingManage)
-    Card(padding = 16.dp, tint = Theme.mango, modifier = modifier) {
+    Card(padding = 16.dp, tint = Theme.destructive, modifier = modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
             Glyph("earth", 20.dp, tint = Theme.inkStrong, modifier = Modifier.padding(top = 2.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -205,7 +205,7 @@ fun HomeRegionCard(modifier: Modifier = Modifier) {
 @Composable
 fun HomePatientAccessCard(modifier: Modifier = Modifier) {
     val nav = LocalNavigator.current
-    Card(padding = 16.dp, tint = Hue.mint.color, modifier = modifier) {
+    Card(padding = 16.dp, tint = Theme.blue, modifier = modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
             Glyph("file-heart", 20.dp, tint = Theme.inkStrong, modifier = Modifier.padding(top = 2.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -857,7 +857,7 @@ private fun HomeTeamSetupSheet(members: List<HomeChecklistMember>, open: (String
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(member.name ?: "—", style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             FlowLayout(spacing = 6.dp) {
-                                for (id in member.gaps ?: emptyList()) key(id) { Chip(text = gap(id), tone = Chip.Tone.warn) }
+                                for (id in member.gaps ?: emptyList()) key(id) { if (id == "welcome") Chip(text = gap(id), tone = Chip.Tone.warn) else Chip.missing(gap(id)) }
                             }
                         }
                         Text(L("See their profile"), style = Theme.text(14, FontWeight.Bold), color = Theme.blue)

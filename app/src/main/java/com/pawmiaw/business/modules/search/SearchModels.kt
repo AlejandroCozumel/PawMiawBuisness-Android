@@ -175,6 +175,7 @@ object SearchRules {
         val canManagePlan = w.current?.canManagePlan ?: false
         return SearchAction.all.filter { action ->
             when (action.offer) {
+                SearchAction.Offer.hospital -> if (!w.offers(BusinessCategory.vet, BusinessCategory.emergency)) return@filter false
                 SearchAction.Offer.stays -> if (!w.offers(BusinessCategory.boarding, BusinessCategory.daycare, BusinessCategory.sitter)) return@filter false
                 SearchAction.Offer.grooming -> if (!w.offers(BusinessCategory.groomer)) return@filter false
                 SearchAction.Offer.groups -> if (!w.offers(BusinessCategory.walker, BusinessCategory.trainer)) return@filter false
@@ -260,7 +261,7 @@ class SearchAction(
     enum class Kind { action, page }
 
     /** What the business must offer for it to show. */
-    enum class Offer { stays, grooming, groups, homeVisits, pharmacy }
+    enum class Offer { stays, hospital, grooming, groups, homeVisits, pharmacy }
 
     /** What an action opens instead of a page (the web's sheets). */
     sealed class Opens {
@@ -282,6 +283,7 @@ class SearchAction(
             SearchAction(id = "open-register", label = "Open register", kind = Kind.action, icon = "wallet", opens = Opens.section(ProviderSection.store), keywords = listOf("abrir caja", "caja", "turno", "register", "cash", "shift", "efectivo"), anyOf = listOf(Permission.salesSell, Permission.billingRecordPayment, Permission.registerManage)),
             SearchAction(id = "page-home", label = "Home", kind = Kind.page, icon = "building-2", opens = Opens.section(ProviderSection.home), keywords = listOf("inicio", "hoy", "today", "tablero")),
             SearchAction(id = "page-agenda", label = "Schedule", kind = Kind.page, icon = "calendar-days", opens = Opens.section(ProviderSection.schedule), keywords = listOf("agenda", "calendario", "calendar", "citas", "appointments", "schedule"), needs = listOf(Permission.appointmentsView)),
+            SearchAction(id = "page-hospital", label = "Hospital", kind = Kind.page, icon = "hospital", opens = Opens.section(ProviderSection.hospital), keywords = listOf("hospital", "hospitalizacion", "internados", "jaulas", "urgencias", "ward", "inpatient", "icu"), needs = listOf(Permission.hospitalView), offer = Offer.hospital),
             SearchAction(id = "page-stays", label = "Stays", kind = Kind.page, icon = "bed-double", opens = Opens.section(ProviderSection.stays), keywords = listOf("estancias", "hotel", "guarderia", "daycare", "boarding", "hospedaje"), needs = listOf(Permission.staysView), offer = Offer.stays),
             SearchAction(id = "page-groups", label = "Walks & classes", kind = Kind.page, icon = "dog", opens = Opens.section(ProviderSection.groups), keywords = listOf("paseos", "clases", "grupal", "grupo", "paseo grupal", "clase grupal", "entrenamiento", "walks", "classes", "group", "training"), needs = listOf(Permission.appointmentsView), offer = Offer.groups),
             SearchAction(id = "page-grooming", label = "Grooming", kind = Kind.page, icon = "scissors", opens = Opens.section(ProviderSection.grooming), keywords = listOf("estetica", "peluqueria", "bano", "corte", "groomer", "grooms", "bath", "haircut"), needs = listOf(Permission.appointmentsView), offer = Offer.grooming),

@@ -51,13 +51,13 @@ import kotlinx.coroutines.launch
 //
 //  Shown in place of the workspace for a business that never paid, and as a sheet from the
 //  paused screen ("Choose a plan"), the read-only strip and "Create my business".
-//
-//  TODO(free-plan): a Free card (`free`: one person, one location, 1 GB, no card, no end date)
-//  beside the paid ones, choosing it with `POST /provider-subscriptions/free` (`newWorkspace`
-//  for someone with no business yet; 409 `free_plan_used` when the person already has a Free
-//  business). Not built yet on purpose: the paused screen's "Continue on Free" (app/FreePlanSheet.kt)
-//  is the only way onto Free in the app for now.
-//
+
+
+
+
+
+
+
 
 @Composable
 fun OnboardPlansScreen(
@@ -73,6 +73,8 @@ fun OnboardPlansScreen(
     val scope = rememberCoroutineScope()
     val cycle = remember { mutableStateOf(PlanCycle.monthly) }
     var opened by remember { mutableStateOf<PlanCatalogEntry?>(null) }
+    var startingFree by remember { mutableStateOf(false) }
+    var movingToFree by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
 
     // Free days only for someone who never had a plan (the server says so in `access.hadPlan`).
@@ -91,9 +93,13 @@ fun OnboardPlansScreen(
             // Stripe first, so a plan just paid there opens without waiting for its webhook.
             if (workspace != null) PlanAccess.askStripe()
             // The plans stay open when it fails, so it says why here.
-            store.load(showLoading = false)?.let { Toast.error(it) }
+            store.load(showLoading = false)?.let {
+                if (it !is kotlinx.coroutines.CancellationException) Toast.error(it)
+                return
+            }
             val current = store.current
-            if (onClose != null && current != null && !PlanAccess.of(current).locked) onClose()
+            if (current != null && !PlanAccess.of(current).locked) onClose?.invoke()
+            else if (opened != null) Toast.show(L("No active plan found yet. If you just paid, wait a moment and try again."))
         } finally {
             checking = false
         }
@@ -153,13 +159,53 @@ fun OnboardPlansScreen(
             if (cycle.value == PlanCycle.annual) {
                 Text(L("Annual plans bill 10 months upfront."), style = Theme.text(13), color = Theme.inkSoft)
             }
-            OnboardGrid(minimum = 300.dp, spacing = 16.dp, count = PlanCatalog.plans.size) { index, cell ->
-                val plan = PlanCatalog.plans[index]
-                PlanCard(plan, cycle.value, offersTrial, canChoose, cell) {
-                    opened = plan
-                    PlanPurchase.start(plan, cycle.value, openURL)
+            OnboardGrid(minimum = 300.dp, spacing = 16.dp, count = PlanCatalog.plans.size + 1) { index, cell ->
+                if (index == 0) {
+                    Card(padding = 20.dp, tint = Hue.mint.color, modifier = cell) {
+                        Text(L("NO CARD NEEDED").uppercase(appLocale), Modifier.background(Hue.mint.color, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = brandText(11, FontWeight.ExtraBold), color = Theme.inkOnBright)
+                        Text(L("Free"), style = Theme.heading(28), color = Theme.inkStrong)
+                        Text(L("1 user · 1 location · 1 GB"), style = Theme.text(14, FontWeight.Bold), color = Theme.blue)
+                        Text(L("Work on your own at one location with the core workspace. Upgrade whenever your team grows."), style = Theme.text(14), color = Theme.inkSoft)
+                        PlanBullet("1 user · 1 location · 1 GB")
+                        PlanBullet("No Olfato AI")
+                        Text(L("No charges"), style = Theme.heading(24), color = Theme.inkStrong)
+                        if (canChoose) PMButton(if (workspace == null) L("Start on Free") else L("Continue on Free"),
+                            systemImage = "leaf", variant = ButtonVariant.outline, fullWidth = true, isWorking = startingFree) {
+                            if (workspace != null) movingToFree = true
+                            else if (!startingFree) {
+                                startingFree = true
+                                store.launch {
+                                    try {
+                                        API.post<kotlinx.serialization.json.JsonElement>("/provider-subscriptions/free", mapOf("newWorkspace" to true))
+                                        store.load(showLoading = false)?.let { throw it }
+                                        onClose?.invoke()
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        Toast.error(e, fallback = L("Could not start the Free plan."))
+                                    } finally {
+                                        startingFree = false
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val plan = PlanCatalog.plans[index - 1]
+                    PlanCard(plan, cycle.value, offersTrial, canChoose, cell) {
+                        opened = plan
+                        PlanPurchase.start(plan, cycle.value, openURL)
+                    }
                 }
             }
+            if (movingToFree) AppSheet(onDismissRequest = { movingToFree = false }) { ContinueOnFreeSheet() }
+
+
+
+
+
+
             if (!canChoose) {
                 Text(
                     L("Your role can view this workspace, but only a billing manager can activate the subscription."),
@@ -290,7 +336,7 @@ private fun EnterpriseCard(talkToSales: () -> Unit) {
     val enterprise = PlanCatalog.enterprise
     Card(padding = 20.dp, tint = Theme.lavender) {
         PlanBadge(L(enterprise.badge), Theme.lavender)
-        Text("Enterprise", style = Theme.heading(28), color = Theme.inkStrong)
+        Text(L("Enterprise"), style = Theme.heading(28), color = Theme.inkStrong)
         Text(L(enterprise.summary), style = Theme.text(14, FontWeight.Bold), color = Theme.blue)
         Text(L(enterprise.description), style = Theme.text(14), color = Theme.inkSoft)
         enterprise.highlights.forEach { PlanBullet(it) }

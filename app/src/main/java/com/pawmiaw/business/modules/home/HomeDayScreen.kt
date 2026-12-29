@@ -470,7 +470,7 @@ private fun HomeDayRow(visit: HomeDayVisit, ahead: Boolean) {
         if (consents != null && consents.isNotEmpty()) {
             list.add(HomeChipSpec.chip(LF("Consent missing: %@", consents.joinToString(", ")), Chip.Tone.danger, icon = "file-pen-line"))
         }
-        if (visit.prep?.needsPrice == true) list.add(HomeChipSpec.chip(L("No price"), Chip.Tone.warn, icon = "tag"))
+        if (visit.prep?.needsPrice == true) list.add(HomeChipSpec.chip(L("No price"), Chip.Tone.danger, icon = "circle-alert"))
         if (visit.prep?.groomRequest == false) list.add(HomeChipSpec.chip(L("No grooming request yet"), Chip.Tone.info, icon = "scissors"))
         if (visit.prep?.groomRequest == true) list.add(HomeChipSpec.chip(L("Owner’s request in"), Chip.Tone.good, icon = "scissors"))
         if (visit.prep?.firstVisit == true) list.add(HomeChipSpec.chip(L("First visit"), Chip.Tone.info, icon = "sparkles"))
@@ -481,7 +481,7 @@ private fun HomeDayRow(visit: HomeDayVisit, ahead: Boolean) {
             if (balance != null && balance > 0) list.add(HomeChipSpec.chip(LF("Unpaid %@", Money.format(balance, recap.currency)), Chip.Tone.danger, icon = "circle-dollar-sign"))
             if (recap.billStatus == "paid") list.add(HomeChipSpec.chip(L("Paid@bill"), Chip.Tone.good, icon = "circle-dollar-sign"))
             if ((recap.notesToSign ?: 0) > 0) list.add(HomeChipSpec.chip(L("Note to sign"), Chip.Tone.warn, icon = "notebook-pen"))
-            if (!(recap.reportMissing ?: emptyList()).isEmpty()) list.add(HomeChipSpec.chip(L("Report incomplete"), Chip.Tone.warn, icon = "clipboard-check"))
+            if (!(recap.reportMissing ?: emptyList()).isEmpty()) list.add(HomeChipSpec.chip(L("Report incomplete"), Chip.Tone.danger, icon = "circle-alert"))
         }
         list
     }

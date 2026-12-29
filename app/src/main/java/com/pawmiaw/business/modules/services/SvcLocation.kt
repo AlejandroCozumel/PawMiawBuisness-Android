@@ -66,6 +66,9 @@ object SvcWalkTracking {
     private fun flag(appointmentId: String): String = "tracking.$appointmentId"
     fun buffer(appointmentId: String): String = "route.v1.$appointmentId"
 
+    /** A walk is never longer than this (seconds): past it the phone stops on its own, whatever page is open. */
+    const val maxAge = 6 * 3600.0
+
     fun mark(appointmentId: String) {
         SvcDeviceStore.write(flag(appointmentId), (System.currentTimeMillis() / 1000.0).toString().toByteArray())
     }
@@ -136,9 +139,10 @@ class SvcWalkTracker {
     var keepsScreenOn: Boolean by mutableStateOf(false)
         private set
 
-    var appointmentId: String? = null
+    var appointmentId: String? by mutableStateOf(null)
         private set
     private var itemId: String? = null
+    private var routePath = ""
     private var outbox: SvcOutbox? = null
 
     private val client by lazy { LocationServices.getFusedLocationProviderClient(AppContext.context) }
@@ -177,12 +181,23 @@ class SvcWalkTracker {
     private val inFront: Boolean
         get() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
+    /** Finished by someone else, or given to them: what is left here has nowhere to go. */
+    fun closed(id: String) {
+        if (id != itemId) return
+        val key = appointmentId
+        buffer.clear()
+        stop()
+        key?.let { SvcWalkTracking.clear(it) }
+    }
+
     /** The open walk this phone records (null: none). Called as the day changes. */
-    fun follow(appointmentId: String?, itemId: String?, outbox: SvcOutbox) {
+    fun follow(appointmentId: String?, itemId: String?, outbox: SvcOutbox, path: String? = null) {
         if (appointmentId == this.appointmentId) return
         stop()
         if (appointmentId == null || itemId == null) return
         this.appointmentId = appointmentId
+        routePath = path ?: "/provider-appointments/$appointmentId/walk-route/points"
+        outbox.tracker = this
         this.itemId = itemId
         this.outbox = outbox
         // A restart on this phone picks up what it had gathered.
@@ -209,6 +224,11 @@ class SvcWalkTracker {
         ticker = scope.launch {
             while (isActive) {
                 delay(5_000)
+                if ((SvcWalkTracking.age(appointmentId) ?: 0.0) > SvcWalkTracking.maxAge) {
+                    stop()
+                    SvcWalkTracking.clear(appointmentId)
+                    return@launch
+                }
                 if (batchDue()) handOver()
             }
         }
@@ -287,7 +307,7 @@ class SvcWalkTracker {
         while (start < buffer.size) {
             val batch = buffer.subList(start, min(buffer.size, start + uploadMax)).toList()
             outbox.add(
-                kind = "route_points", itemId = itemId, path = "/provider-appointments/$appointmentId/walk-route/points",
+                kind = "route_points", itemId = itemId, path = routePath,
                 body = mapOf("points" to JsonArray(batch.map { it.json })),
             )
             start += uploadMax
@@ -338,15 +358,15 @@ fun SvcRouteRecording(tracker: SvcWalkTracker, modifier: Modifier = Modifier) {
             Column(
                 modifier
                     .fillMaxWidth()
-                    .background(Theme.wash(Theme.aqua, 12.0), shape)
-                    .border(Theme.borderWidth, Theme.mix(Theme.aqua, 60.0, Theme.borderSoft), shape)
+                    .background(Theme.surfaceMuted, shape)
+                    .border(Theme.borderWidth, Theme.borderSoft, shape)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Glyph(if (paused) "circle-pause" else "radio", 16.dp, tint = if (paused) Theme.inkStrong else Theme.blue)
                     Text(
-                        if (paused) L("Paused — the app was in the background") else LF("Recording route · %d points", tracker.points),
+                        if (paused) L("Paused — the app was in the background") else LP(tracker.points,"Recording route · 1 point","Recording route · %d points"),
                         style = Theme.text(14, FontWeight.ExtraBold),
                         color = Theme.inkStrong,
                     )
@@ -354,5 +374,124 @@ fun SvcRouteRecording(tracker: SvcWalkTracker, modifier: Modifier = Modifier) {
                 Text(L("Keep the app open and the screen on during the walk."), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
             }
         }
+    }
+}
+
+// MARK: - A group walk's route
+
+/**
+ * The route of the group walk this phone started: one for all its dogs (each report gets the part its dog was there
+ * for). It outlives the page — whoever leads the walk goes from the roster to a dog's visit and back — and ends when
+ * the last dog is home, or after six hours.
+ */
+object SvcGroupWalkRecorder {
+    val tracker = SvcWalkTracker()
+
+    /** Whether the business records routes and when a walk is late (null: not read yet). */
+    var settings by mutableStateOf<SvcHomeVisitSettings?>(null)
+        private set
+    private var memberId by mutableStateOf<String?>(null)
+    private var owner: SvcOutbox? = null
+    private var watch: Job? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    fun key(sessionId: String) = "g_$sessionId"
+
+    /** Signed out, or another business: nothing goes on being recorded. */
+    fun reset() {
+        watch?.cancel()
+        tracker.stop()
+        owner = null
+        settings = null
+        memberId = null
+    }
+
+    /** A session was read: what the business records, who this is, and whether this phone goes on recording it. */
+    suspend fun read(session: SvcSessionDetail, box: SvcOutbox) {
+        if (owner !== box) {
+            reset()
+            owner = box
+        }
+        if (settings == null) {
+            val saved = runCatching { API.get<SvcHomeVisitSettings>("/provider-home-visits/settings") }.getOrNull()
+            val member = if (saved?.walkRoutes == true) svcLoadMembers(Workspace.shared).find { it.isCurrentMember == true }?.id else null
+            // Read while the person changed business: it is not this one's.
+            if (owner !== box || svcOutbox() !== box) return
+            settings = saved
+            memberId = member
+        }
+        follow(session, box)
+    }
+
+    fun isRecording(sessionId: String) = tracker.appointmentId == key(sessionId)
+
+    /** Only whoever leads it, as the server takes no one else's. */
+    private fun leads(session: SvcSessionDetail) = session.assignedMember == null || session.assignedMember.id == memberId
+
+    /** This phone started the walk: it records from here on. */
+    fun started(session: SvcSessionDetail) {
+        if (session.isWalk && settings?.walkRoutes == true && leads(session)) SvcWalkTracking.mark(key(session.id))
+    }
+
+    /**
+     * Whether this phone could take up the route: the person leads the walk that is out, and nothing records it here
+     * (it was handed over to them, or they started it on another phone).
+     */
+    fun canTakeUp(session: SvcSessionDetail) =
+        session.isWalk && session.active && session.withThem > 0 && settings?.walkRoutes == true && memberId != null && !isRecording(session.id) && leads(session)
+
+    /** "Record the route on this phone": from here on. */
+    fun takeUp(session: SvcSessionDetail, box: SvcOutbox) {
+        if (!canTakeUp(session)) return
+        SvcWalkTracking.mark(key(session.id))
+        follow(session, box)
+    }
+
+    /** Called whenever the session is read: records while a dog is out, stops when the last one is home. */
+    private fun follow(session: SvcSessionDetail, box: SvcOutbox) {
+        val key = key(session.id)
+        val age = SvcWalkTracking.age(key) ?: return
+        // Another person on this phone, or the walk was given to someone else: it is no longer this phone's to record.
+        val someoneElses = memberId != null && !leads(session)
+        val out = session.active && session.withThem > 0 && age < SvcWalkTracking.maxAge
+        if (someoneElses || (!out && (session.doneCount > 0 || !session.active || age > 120))) {
+            if (tracker.appointmentId == key) {
+                tracker.stop()
+                watch?.cancel()
+            }
+            SvcWalkTracking.clear(key)
+            return
+        }
+        if (!out || settings?.walkRoutes != true || tracker.appointmentId == key) return
+        tracker.follow(key, key, box, "/provider-sessions/${session.id}/walk-route/points")
+        // Whatever page is open, the walk is read again every two minutes: someone else may have finished it, or taken it over.
+        watch?.cancel()
+        watch = scope.launch {
+            while (isActive && tracker.appointmentId == key) {
+                delay(120_000)
+                if (box !== svcOutbox()) {
+                    reset()
+                    return@launch
+                }
+                check(session.id, box)
+            }
+        }
+    }
+
+    private suspend fun check(sessionId: String, box: SvcOutbox) {
+        try {
+            val fresh = API.get<SvcSessionDetail>("/provider-sessions/$sessionId")
+            if (isRecording(sessionId)) follow(box.apply(fresh), box)
+        } catch (error: APIError) {
+            // Given to someone else and no longer theirs to see, or gone: this phone has nothing more to record.
+            if (error.status in listOf(401, 403, 404)) tracker.closed(key(sessionId))
+        }
+    }
+
+    /** Before a dog is taken home: what was walked until now is with the server first. */
+    suspend fun flush(sessionId: String) {
+        if (!isRecording(sessionId)) return
+        // With no signal there is nothing to wait for: they go when it is back, and still count.
+        if (SvcConnectivity.shared.online) tracker.flushNow() else tracker.handOverNow()
     }
 }

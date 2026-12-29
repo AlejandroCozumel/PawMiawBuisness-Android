@@ -544,7 +544,7 @@ private fun HomeWelcomeDone(state: HomeWelcomeState, onClose: () -> Unit) {
             style = brandHeading(34), color = Theme.inkStrong, textAlign = TextAlign.Center,
         )
         Text(LF("Your profile at %@ is ready.", state.businessName), style = Theme.text(17), color = Theme.inkSoft, textAlign = TextAlign.Center)
-        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (entry in state.steps ?: emptyList()) {
                 key(entry.id) {
                     Row(
@@ -573,7 +573,7 @@ private fun HomeWelcomeDone(state: HomeWelcomeState, onClose: () -> Unit) {
         if (waiting.isNotEmpty()) {
             Text(
                 L("What you left for later waits on your Home. Nothing is blocked: only signing asks for it, right there."),
-                Modifier.widthIn(max = 460.dp), style = Theme.smallFont, color = Theme.inkSoft, textAlign = TextAlign.Center,
+                Modifier, style = Theme.smallFont, color = Theme.inkSoft, textAlign = TextAlign.Center,
             )
         }
         PMButton(L("Go to my Home"), systemImage = "arrow.right") { onClose() }

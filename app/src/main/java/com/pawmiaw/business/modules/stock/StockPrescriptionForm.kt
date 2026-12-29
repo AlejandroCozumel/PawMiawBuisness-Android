@@ -516,7 +516,9 @@ fun StockMedicineForm(
                 )
             }
             error("doseRate")?.let { if (form.error(key("doseRate")) == null) FieldError(it) }
-            FormNotice(message = doseMaths(draft, weightGrams, mexico), icon = "scale")
+            val maths = doseMaths(draft, weightGrams, mexico)
+            if (weightGrams == null && draft.doseRate.isNotBlank()) FieldError(maths)
+            else FormNotice(message = maths, icon = "scale")
         }
 
         FormBlock(question = FormQuestion.`when`, title = L("How it is given"), systemImage = "clock-3") {
@@ -601,11 +603,6 @@ fun StockMedicineForm(
     }
 }
 
-/** Web `FieldError`: 14 semibold in the destructive red. */
-@Composable
-private fun FieldError(message: String) {
-    Text(message, style = Theme.text(14, FontWeight.SemiBold), color = Theme.destructive)
-}
 
 /** What the shelf holds of the Catalog product (web `CatalogStockChip`). */
 @Composable

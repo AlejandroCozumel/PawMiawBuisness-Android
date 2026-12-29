@@ -30,6 +30,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 import kotlin.math.abs
 
@@ -68,6 +69,10 @@ data class SchedBookingDraft(
     val notes: String? = null,
     /** The Due list's follow-up this visit answers: tied to it once booked. */
     val followUpId: String? = null,
+    /** An incoming emergency arrival to mark arrived once the walk-in is saved. */
+    val onTheWayId: String? = null,
+    /** Opens the triage on a walk-in. */
+    val emergency: Boolean = false,
 ) {
     enum class Mode { appointment, walkIn }
 
@@ -153,7 +158,10 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
     val walkIn: Boolean get() = draft.mode == SchedBookingDraft.Mode.walkIn
     val canAssignAnyone: Boolean get() = workspace.can(Permission.appointmentsAssignAnyone)
     val locationId: String? get() = editing?.locationId ?: workspace.locationId
-    val dayKey: String get() = SchedDay.key(date)
+    /** The visit's place keeps its own clock. */
+    val zone: ZoneId get() = SchedData.zone(locationId)
+    val today: String get() = SchedDay.key(Instant.now(), zone)
+    val dayKey: String get() = SchedDay.key(date, zone)
     val me: SchedMember? get() = members.firstOrNull { it.isMe }
     val pets: List<SchedClientPet> get() = client?.bookablePets ?: emptyList()
     val petId: String? get() = petIds.firstOrNull()
@@ -176,6 +184,17 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
     val walkInVetCare: Boolean get() = walkIn && workspace.offers(BusinessCategory.vet, BusinessCategory.emergency)
     val bookedPets: List<Pair<String, String>> get() = petIds.mapNotNull { id -> pets.firstOrNull { it.id == id }?.let { Pair(id, it.petName) } }
     val clientHasEmail: Boolean get() = client?.ownerEmail.nonEmpty != null
+
+    /** The time and the room of a visit being changed start as they are; only a change counts. */
+    var changed by mutableStateOf(false)
+
+    val isDirty: Boolean
+        get() {
+            val visit = editing
+            // What the asking screen filled in isn't theirs to lose.
+            return if (visit != null) changed || notes != (visit.notes ?: "") || serviceId != (visit.serviceId ?: "") || assignee != (visit.assignedMember?.id ?: "") || roomId != visit.roomId
+            else (client != null && client?.id != draft.clientId) || serviceId != (draft.serviceId ?: "") || notes != (draft.notes ?: "") || slotTouched || roomTouched
+        }
 
     val petNames: String?
         get() {
@@ -220,13 +239,13 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
     val openRanges: List<SchedMinuteRange> get() = SchedHours.minutes(dayHours.first)
     val dayClosed: Boolean get() = !walkIn && openRanges.isEmpty()
     val nowMinuteFloor: Int
-        get() = if (dayKey == SchedDay.today) SchedDay.minuteOfDay(Instant.now()) else (if (dayKey < SchedDay.today) 1440 else -1)
+        get() = if (dayKey == today) SchedDay.minuteOfDay(Instant.now(), zone) else (if (dayKey < today) 1440 else -1)
 
     val openStarts: List<Int>
         get() {
             val starts = mutableListOf<Int>()
             val floor = nowMinuteFloor
-            val past = editing != null && dayKey < SchedDay.today
+            val past = editing != null && dayKey < today
             for (range in openRanges) {
                 var minute = range.start
                 while (minute + duration <= range.end) {
@@ -254,7 +273,7 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
         }
 
     fun slot(at: Int): SchedSlot {
-        val start = SchedDay.at(dayKey, minute = at)
+        val start = SchedDay.at(dayKey, minute = at, zone = zone)
         val seats = groupSeats
         return SchedSlot(id = editing?.id, start = start, end = start.plusSeconds(duration * 60L), memberId = assignee.nonEmpty, roomId = null, pets = seats.first, together = seats.second, ignoreIds = seats.third)
     }
@@ -374,8 +393,9 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
     }
 
     fun changeDate(value: Instant) {
-        if (SchedDay.key(value) == dayKey) return
+        if (SchedDay.key(value, zone) == dayKey) return
         date = value
+        changed = true
         startMinute = null
         slotTouched = false
         afterHours = false
@@ -394,6 +414,7 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
     fun setStart(value: Int?) {
         startMinute = value
         slotTouched = true
+        changed = true
         form.clear("startTime")
     }
 
@@ -430,7 +451,7 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
         val start = visit.start
         if (start != null) {
             date = start
-            startMinute = SchedDay.minuteOfDay(start)
+            startMinute = SchedDay.minuteOfDay(start, zone)
         }
         duration = if (SchedDurations.contains(visit.lengthMinutes)) visit.lengthMinutes else (availability?.defaultAppointmentDurationMinutes ?: 30)
         afterHours = visit.hoursOverride == true
@@ -442,7 +463,7 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
     }
 
     fun applyNew() {
-        draft.day?.let { date = SchedDay.date(fromKey = maxOf(it, SchedDay.today)) }
+        draft.day?.let { date = SchedDay.date(fromKey = maxOf(it, today)) }
         duration = draft.durationMinutes?.let { d -> SchedDurations.minByOrNull { abs(it - d) } ?: 30 } ?: (availability?.defaultAppointmentDurationMinutes ?: 30)
         val minute = draft.startMinute
         if (minute != null) {
@@ -457,6 +478,7 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
         requestConfirmation = availability?.requestAppointmentConfirmationByDefault ?: true
         if (categories.size == 1) category = categories[0].id
         draft.notes.nonEmpty?.let { notes = it }
+        if (draft.emergency && walkInVetCare) walkInTriage = walkInTriage.copy(on = true)
         // A service the asking screen chose: its category and the service picked.
         val wanted = draft.serviceId
         val found = wanted?.let { id -> services.firstOrNull { it.id == id } }
@@ -472,7 +494,8 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
                     ?: draft.visitId?.let { id -> schedTry { SchedData.visit(id) } }?.let { SchedClient.of(it) }
                     ?: return@launch
                 client = loaded
-                petIds = draft.petId?.let { listOf(it) } ?: (if (loaded.bookablePets.size == 1) listOf(loaded.bookablePets[0].id) else emptyList())
+                val asked = draft.petId?.takeIf { id -> loaded.bookablePets.any { it.id == id } }
+                petIds = asked?.let { listOf(it) } ?: (if (loaded.bookablePets.size == 1) listOf(loaded.bookablePets[0].id) else emptyList())
                 if (petIds.isNotEmpty()) step = if (serviceId.isEmpty()) 1 else 2
             }
         }
@@ -538,14 +561,14 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
             shownConflicts.isNotEmpty() && !doubleBookConfirmed -> L("This time is taken — confirm the double booking below, or choose another time.")
             together != null && !togetherConfirmed -> LF("Confirm that %@ takes the %@ pets together.", together.first, together.third.size.toString())
             hoursTitle != null && !afterHours && !hoursConfirmed -> LF("%@ — confirm below to book it anyway, or choose another time.", hoursTitle)
-            SchedDay.at(dayKey, minute = start0) < Instant.now() && editing == null -> L("Choose a current or future appointment time.")
+            SchedDay.at(dayKey, minute = start0, zone = zone) < Instant.now() && editing == null -> L("Choose a current or future appointment time.")
             else -> null
         }
         val repeatProblem: String? = if (editing == null && bookingRepeats && repeatDraft.on && repeatDraft.mode == "weekdays" &&
             SchedRepeat.untilProblem(dayKey, repeatDraft.until ?: SchedRepeat.defaultUntil(dayKey))) L("Choose an end date within 26 weeks of the first visit") else null
         if (!form.check(listOf(
                 "serviceLabel" to (if (serviceLabel.nonEmpty == null) L("Add the visit or service name first.") else null),
-                "date" to (if (editing == null && dayKey < SchedDay.today) L("Choose today or a future day for a new appointment.") else null),
+                "date" to (if (editing == null && dayKey < today) L("Choose today or a future day for a new appointment.") else null),
                 "assignee" to (if (assignee.isEmpty()) L("Choose the assignee first.") else null),
                 "startTime" to timeError,
                 "repeat" to repeatProblem,
@@ -553,7 +576,7 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
         val owner = client ?: return
         val pet = petId ?: return
         val minute = startMinute ?: return
-        val start = SchedDay.at(dayKey, minute = minute)
+        val start = SchedDay.at(dayKey, minute = minute, zone = zone)
         val end = start.plusSeconds(duration * 60L)
         val body = mutableMapOf<String, Any?>(
             "providerClientId" to owner.id,
@@ -695,6 +718,9 @@ private class SchedBookingModel(val draft: SchedBookingDraft, val scope: Corouti
             payload["start"] = start
             for ((key, value) in extra) payload[key] = value
             val result: SchedMoveResponse = SchedAPI.send("POST", "/provider-appointments/walk-in", body = payload)
+            draft.onTheWayId?.let { arrival ->
+                schedTry { API.send("POST", "/provider-hospital/arrivals/$arrival/arrived", mapOf("appointmentId" to result.appointment?.id)) }
+            }
             announceDataChanged()
             Toast.show(if (result.appointment?.status == "in_progress") LF("%@ is in.", pet) else LF("%@ is waiting.", pet))
         }
@@ -808,7 +834,7 @@ fun SchedBookingSheet(
         subtitle = if (walkIn) L("Here now without an appointment, or an emergency. They go straight to the waiting room.") else L("Choose the client, the pet, the service and the time."),
         systemImage = if (walkIn) "zap" else "calendar-days",
         accent = if (walkIn) ModalAccent.pink else ModalAccent.butter,
-        isDirty = model.editing == null && (model.client != null || model.slotTouched || model.roomTouched),
+        isDirty = model.isDirty,
         form = model.form,
         primaryTitle = model.primaryTitle,
         isWorking = model.working,
@@ -968,7 +994,9 @@ private fun SchedBookingDetailsStep(model: SchedBookingModel) {
         if (walkIn) {
             FormBlock(question = FormQuestion.`when`, title = L("Arrival"), systemImage = "zap") {
                 FormGrid {
-                    ToggleRow(title = L("Start right away"), subtitle = L("Straight in, without waiting — for an emergency."), isOn = model.walkInStartState, icon = "zap")
+                    if (model.workspace.can(Permission.appointmentsComplete)) {
+                        ToggleRow(title = L("Start right away"), subtitle = L("Straight in, without waiting — for an emergency."), isOn = model.walkInStartState, icon = "zap")
+                    }
                     PMTextField(L("Weight (kg)"), text = model.walkInWeightState, key = "weight", form = form, prompt = "12.4", keyboard = KeyboardType.Decimal, optional = true, icon = "weight")
                     MenuField(label = L("Length"), options = SchedDurations.map { Pair(it, SchedDay.duration(it)) }, selection = model.durationState, icon = "hourglass")
                 }
@@ -1077,13 +1105,13 @@ private fun SchedBookingDetailsStep(model: SchedBookingModel) {
 @Composable
 private fun SchedBookingTimeSection(model: SchedBookingModel) {
     val form = model.form
-    FormBlock(question = FormQuestion.`when`, title = L("When"), hint = L("The day, how long and the time.") + " · " + SchedDay.zone.id) {
+    FormBlock(question = FormQuestion.`when`, title = L("When"), hint = L("The day, how long and the time.") + " · " + model.zone.id) {
         FormGrid {
             DateTimeField(
                 label = L("Date"),
                 date = stateOf({ model.date }, { model.changeDate(it) }),
-                zone = SchedDay.zone,
-                min = if (model.editing == null) SchedDay.start(SchedDay.today) else null,
+                zone = model.zone,
+                min = if (model.editing == null) SchedDay.start(model.today, model.zone) else null,
                 components = setOf(DatePickerComponent.date),
                 key = "date",
                 form = form,
@@ -1116,7 +1144,7 @@ private fun SchedBookingTimeSection(model: SchedBookingModel) {
         if ((dayClosed || (starts.isEmpty() && !model.loadingDay && model.assignee.isNotEmpty())) && !model.afterHours) {
             val next = SchedHours.nextOpenDay(after = dayKey, closures = model.closures, availability = model.availability)
             val title = if (!dayClosed) {
-                if (open.all { SchedDay.at(dayKey, minute = minOf(it.end, 1439)) <= Instant.now() }) L("Opening hours have ended for this day.") else L("No remaining start times fit this visit.")
+                if (open.all { SchedDay.at(dayKey, minute = minOf(it.end, 1439), zone = model.zone) <= Instant.now() }) L("Opening hours have ended for this day.") else L("No remaining start times fit this visit.")
             } else {
                 closure?.first?.let { LF("The business is closed on %@ · %@", SchedDay.shortLabel(dayKey), it) } ?: LF("The business is closed on %@", SchedDay.shortLabel(dayKey))
             }

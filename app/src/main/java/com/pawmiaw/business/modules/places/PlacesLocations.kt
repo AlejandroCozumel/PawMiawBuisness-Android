@@ -234,7 +234,7 @@ private fun PlacesLocationsPage(add: Boolean = false) {
         s.sheet = null
         fun open() {
             if (to != PlacesDestination.relocate && to != PlacesDestination.staff && workspace.multiLocation &&
-                workspace.selectedLocation?.id != location.id && workspace.memberLocations.any { it.id == location.id }
+                (workspace.allLocationsChosen || workspace.selectedLocation?.id != location.id) && workspace.memberLocations.any { it.id == location.id }
             ) {
                 leaveTeamEditor {
                     workspace.setLocation(location.id)
@@ -325,7 +325,7 @@ private fun LocationsPageBody(
             location = location,
             stats = s.stats(location.id),
             several = several,
-            here = here ?: (workspace.multiLocation && workspace.selectedLocation?.id == location.id),
+            here = here ?: (workspace.multiLocation && !workspace.allLocationsChosen && workspace.selectedLocation?.id == location.id),
             busy = s.reactivating == location.id,
             onEdit = { s.sheet = PlacesLocationSheetKind.edit(location) },
             onGo = { go(location, it) },
@@ -599,7 +599,8 @@ private fun PlacesLocationCard(
             }
         }
         // A long address wraps, three lines at most; starts at the card's left edge (photo-column rule).
-        Text(location.address.nonEmpty ?: L("No address yet"), style = Theme.text(14), color = Theme.inkSoft, maxLines = 3)
+        location.address.nonEmpty?.let { Text(it, style = Theme.text(14), color = Theme.inkSoft, maxLines = 3) }
+            ?: Chip.missing(L("No address yet"), size = Chip.Size.medium)
 
         FlowLayout(spacing = 16.dp, lineSpacing = 4.dp) {
             LocationFact("earth", PlacesTimeZones.cityName(location.zone) + (if (open) " · " + LF("%@ now", PlacesLocationRules.clock(location.zone)) else ""))

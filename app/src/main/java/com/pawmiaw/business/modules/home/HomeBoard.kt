@@ -588,7 +588,7 @@ fun HomeBoard(
                     }
                 } else {
                     // Nothing left today but visits still open from other days: those come first.
-                    for (part in if (onlyEarlierWork) listOf("needs", "board") else listOf("board", "needs")) {
+                    for (part in if (needs.hasUrgent || onlyEarlierWork) listOf("needs", "board") else listOf("board", "needs")) {
                         key(part) {
                             if (part == "board") movableBoard(Modifier) else if (needs.hasAnything) movableNeeds(Modifier)
                         }

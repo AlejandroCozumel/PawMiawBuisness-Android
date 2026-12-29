@@ -88,7 +88,7 @@ fun OnboardLocationStep(model: OnboardSetupModel, form: FormState, pickZone: () 
                         .fillMaxWidth()
                         .formScrollTarget("hours", form)
                         .background(Theme.wash(Theme.surfaceMuted, 40.0), box)
-                        .border(Theme.borderWidth, if (hoursError != null) Theme.coral else Theme.borderSoft, box)
+                        .border(Theme.borderWidth, if (hoursError != null) Theme.destructive else Theme.borderSoft, box)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -119,7 +119,7 @@ fun OnboardLocationStep(model: OnboardSetupModel, form: FormState, pickZone: () 
                             }
                         }
                     }
-                    hoursError?.let { Text(it, style = Theme.text(14, FontWeight.SemiBold), color = Theme.coral) }
+                    hoursError?.let { FieldError(it) }
                 }
                 Text(L("Days you close (holidays, vacations) are added later in Availability."), style = Theme.text(12), color = Theme.inkSoft)
             }
@@ -177,7 +177,7 @@ fun OnboardWorkStep(model: OnboardSetupModel, form: FormState) {
                 } else if (model.usesRooms == "no") {
                     OnboardCapacityRow(model)
                 }
-                form.error("rooms")?.let { Text(it, style = Theme.text(14, FontWeight.SemiBold), color = Theme.coral) }
+                form.error("rooms")?.let { FieldError(it) }
             }
         } else if (model.hasVisits) {
             OnboardBlock(icon = "paw-print", accent = Theme.lime, title = L("Your visits")) { OnboardCapacityRow(model) }
@@ -198,7 +198,7 @@ private fun OnboardCapacityRow(model: OnboardSetupModel) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(L("How many pets do you take at once?"), style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong, modifier = Modifier.weight(1f, fill = false))
-                    Text("*", style = brandText(14, FontWeight.Bold), color = Theme.coral)
+                    Text("*", style = brandText(14, FontWeight.Bold), color = Theme.destructive)
                 }
                 Text(
                     L("A groomer drying one dog while bathing another takes 2. People who join your team start with the same."),

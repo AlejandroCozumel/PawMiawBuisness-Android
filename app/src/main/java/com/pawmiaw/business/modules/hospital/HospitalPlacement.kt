@@ -54,7 +54,7 @@ fun HospPlacementSheet(model: HospDetailModel, detail: HospDetail, modifier: Mod
             val loadedWards = async { HospAPI.wards(locationId = detail.locationId) }
             val loadedMembers = async { HospAPI.members() }
             val board: HospBoard? = try {
-                API.get("/provider-hospital/board", mapOf("locationId" to Workspace.shared.locationId))
+                API.get("/provider-hospital/board", mapOf("locationId" to (detail.locationId ?: Workspace.shared.locationId)))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
@@ -97,7 +97,7 @@ fun HospPlacementSheet(model: HospDetailModel, detail: HospDetail, modifier: Mod
         saving = true
         try {
             model.write("", method = "PATCH", body = body)
-            val raised = (estimate.value ?: 0) > (detail.estimateAmount ?: 0) && body.containsKey("estimateAmount") && detail.isPending
+            val raised = (estimate.value ?: 0) > (detail.estimateAmount ?: 0) && body.containsKey("estimateAmount")
             Toast.show(if (raised) L("Saved. The family signs the new estimate.") else L("Saved."))
             roomFull = null
             dismiss()

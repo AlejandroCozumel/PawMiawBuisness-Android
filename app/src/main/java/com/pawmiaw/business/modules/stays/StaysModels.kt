@@ -202,6 +202,10 @@ data class StaysStay(
     val checkedInAt: String? = null,
     val checkedOutAt: String? = null,
     val today: String? = null,
+    /** Another guest is still in its room. */
+    val roomStillOccupied: Boolean? = null,
+    /** Cents held for a stay still to come (the detail only): lost if the pet never arrives. */
+    val heldDeposit: Int? = null,
     val lateArrival: Boolean? = null,
     val lateDeparture: Boolean? = null,
     val heldUntilDay: String? = null,
@@ -1090,38 +1094,37 @@ fun StaysEyebrow(text: String, tint: Color = Theme.blueText, modifier: Modifier 
 /** A red line for a pet a day late (stays-late-and-dates.md). */
 @Composable
 fun StaysLateLine(stay: StaysStay, modifier: Modifier = Modifier) {
-    val late = stay.late ?: return
-    Text(
-        if (late == StaysLate.departure) LF("Was due out %@", StaysDay.short(stay.checkOutDay)) else LF("Was due in %@", StaysDay.short(stay.checkInDay)),
-        style = Theme.text(12, FontWeight.Bold),
-        color = Theme.destructive,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
+    val late = stay.late
+    val lines = listOfNotNull(
+        late?.let { if (it == StaysLate.departure) LF("Was due out %@", StaysDay.short(stay.checkOutDay)) else LF("Was due in %@", StaysDay.short(stay.checkInDay)) },
+        if (stay.roomStillOccupied == true) L("A previous guest is still here") else null,
     )
+    if (lines.isEmpty()) return
+    Column(modifier) {
+        for (line in lines) Text(line, style = Theme.text(12, FontWeight.Bold), color = Theme.destructive, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /**
- * A row inside a card washed in a colour (web: a `rounded-box` row at the
- * accent's 16%, with a 3 pt left edge when it needs someone).
+ * A row inside a card: neutral, red with a 3 dp left edge when it needs someone.
  */
 @Composable
 fun StaysTintedRow(
     tint: Color,
-    percent: Double = 16.0,
     edge: Color? = null,
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(Theme.boxRadius)
+    val line = Theme.cardEdge(edge)
     Row(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Theme.wash(tint, percent))
+            .background(Theme.cardBand(tint))
             .drawWithContent {
                 drawContent()
-                if (edge != null) drawRect(edge, size = Size(3.dp.toPx(), size.height))
+                if (line != null) drawRect(line, size = Size(3.dp.toPx(), size.height))
             }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1177,7 +1180,6 @@ fun StaysAllergies(allergies: List<String>, modifier: Modifier = Modifier) {
 fun StaysNoteBlock(label: String, text: String, tint: Color? = null, modifier: Modifier = Modifier) {
     if (tint != null) {
         val shape = RoundedCornerShape(Theme.chipRadius)
-        val showsEdge = tint == Theme.aqua
         Text(
             buildAnnotatedString {
                 if (label.isNotEmpty()) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("$label: ") }
@@ -1188,11 +1190,7 @@ fun StaysNoteBlock(label: String, text: String, tint: Color? = null, modifier: M
             modifier = modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(Theme.wash(tint, 14.0))
-                .drawWithContent {
-                    drawContent()
-                    if (showsEdge) drawRect(tint, size = Size(4.dp.toPx(), size.height))
-                }
+                .background(Theme.cardBand(tint))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         )
     } else {

@@ -54,6 +54,11 @@ class HomeNeedsYou(
 
     /** Whether anything here needs someone: the same things its blocks show. */
     val hasAnything: Boolean get() = blocks.isNotEmpty()
+    val hasUrgent: Boolean get() = lateHome.isNotEmpty() || grooms.isNotEmpty() ||
+        (today.hospital?.missed ?: 0) > 0 || (today.hospital?.late ?: 0) > 0 ||
+        today.registers.orEmpty().any { it.stale == true } ||
+        (needs?.charging?.earlierDays?.count ?: 0) > 0 ||
+        (needs?.stays?.lateDepartures ?: 0) > 0 || (needs?.stays?.lateArrivals ?: 0) > 0
 
     private class Block(val id: String, val view: @Composable () -> Unit)
 
@@ -234,8 +239,8 @@ class HomeNeedsYou(
                 push(
                     "docs",
                     line(
-                        "clipboard-pen", LF("%d finished visits still missing their note or report", documentation), hint = null, attention = false,
-                        route = ProviderRoute.section(ProviderSection.records),
+                        "clipboard-pen", LF("%d finished visits still missing their note or report", documentation), hint = null, attention = true,
+                        route = ProviderRoute.recordsToComplete,
                     ),
                 )
             }
@@ -389,7 +394,7 @@ private fun HomeOpenShiftCard(shift: HomeRegisterShift, canClose: Boolean) {
             }
             PMButtonStyle(
                 ButtonVariant.link, ButtonSize.slim, modifier = Modifier.heightIn(min = 40.dp),
-                onClick = { nav.push(ProviderRoute.section(ProviderSection.store)) },
+                onClick = { nav.push(ProviderRoute.storeRegister(Workspace.shared.locationId)) },
             ) {
                 PMButtonContent(title = L("Open the register"), variant = ButtonVariant.link, size = ButtonSize.slim)
             }
@@ -438,17 +443,19 @@ fun HomeChargingBlock(
             key(item.id) {
                 val amount = item.amount?.let { Money.format(it, item.currency) }
                 val route = if (canOpen) HomeChargingBlockRules.route(item) else null
+                val missing = item.state == "no_bill" || item.state == "needs_price"
                 NeedsRow(
                     title = "${(item.petNames ?: listOf(item.petName ?: "—")).joinToString(", ")} · ${HomeChargingBlockRules.what(item)}",
                     hint = listOfNotNull(
                         if (item.earlierDay == true) `when`(item) else null,
-                        HomeChargingBlockRules.stage(item.state),
+                        HomeChargingBlockRules.stage(item.state).takeUnless { missing },
                         amount,
                         if (item.earlierDay == true) null else `when`(item),
                     ).joinToString(" · "),
                     first = index == 0,
                     modifier = Modifier.plainButton { if (route != null) open(route) },
                 ) {
+                    if (missing) Chip.missing(HomeChargingBlockRules.stage(item.state))
                     if (desk && canCharge && item.state == "ready" && route != null) {
                         PMButton(L("Charge"), systemImage = "hand-coins", variant = ButtonVariant.outline, size = ButtonSize.compact) { open(route) }
                     }
@@ -458,7 +465,7 @@ fun HomeChargingBlock(
         if (desk) {
             HomeNeedsFooterLink(
                 title = L("See everything") + (if (more > 0) " · " + LF("%d more", more) else ""),
-                route = ProviderRoute.section(ProviderSection.invoices),
+                route = ProviderRoute.invoicesToCharge(Workspace.shared.locationId),
             )
         }
     }

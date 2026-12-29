@@ -782,7 +782,7 @@ private fun BillingWorkspaces(w: ProviderWorkspace, ctx: CashBillingContext) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(L("Your workspaces"), style = Theme.heading(20), color = Theme.inkStrong)
-                Text(L("Each one has its own plan. Switching changes which one opens on this browser."), style = Theme.text(14), color = Theme.inkSoft)
+                Text(L("Each one has its own plan. Switching changes which one opens on this device."), style = Theme.text(14), color = Theme.inkSoft)
             }
             Box(
                 Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp).background(Theme.blue, CapsuleShape).padding(horizontal = 8.dp),

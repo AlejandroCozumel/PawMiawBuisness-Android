@@ -577,7 +577,9 @@ private fun schedFreeSlots(load: SchedLoad, day: String, today: String, target: 
     val person = memberId?.let { id -> load.people?.firstOrNull { it.id == id } }
     val theirDay = person?.day(day)
     val ranges = theirDay?.let { if (it.timeOff != null) emptyList() else SchedHours.minutes(it.ranges ?: emptyList()) } ?: open
-    val nowMinute = if (day == today) SchedDay.minuteOfDay(Instant.now()) else -1
+    // The free times are the location's, on its own clock.
+    val zone = SchedData.zone(target.locationId ?: Workspace.shared.locationId)
+    val nowMinute = if (day == DateText.dayKey(Instant.now(), zone)) SchedDay.minuteOfDay(Instant.now(), zone) else -1
     val length = maxOf(15, target.lengthMinutes)
     val ignore = target.pets.map { it.appointmentId }
     val list = mutableListOf<Pair<Int, String>>()
@@ -588,7 +590,7 @@ private fun schedFreeSlots(load: SchedLoad, day: String, today: String, target: 
             minute += 15
             if (current <= nowMinute) continue
             if (!SchedHours.fits(current, current + length, open)) continue
-            val start = SchedDay.at(day, minute = current)
+            val start = SchedDay.at(day, minute = current, zone = zone)
             val slot = SchedSlot(id = target.appointmentId, start = start, end = start.plusSeconds(length * 60L), memberId = memberId, roomId = target.roomId, pets = ignore.size, ignoreIds = ignore)
             if (SchedConflicts.find(slot, load).isEmpty()) list.add(Pair(current, DateText.iso(start)))
         }
@@ -613,7 +615,7 @@ fun SchedRequestCard(request: SchedOnlineRequest, modifier: Modifier = Modifier,
             .fillMaxWidth()
             .cardShadow(shape)
             .background(Theme.surface, shape)
-            .dashedBorder(Theme.borderWidth, Theme.mix(ProviderState.waiting.color, 70.0, Theme.borderSoft), cornerRadius = Theme.cardRadius, on = 6.dp, off = 4.dp)
+            .dashedBorder(Theme.borderWidth, Theme.borderSoft, cornerRadius = Theme.cardRadius, on = 6.dp, off = 4.dp)
             .plainButton { onOpen() }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -680,7 +682,7 @@ fun SchedRequestPanel(target: SchedAnswerTarget, modifier: Modifier = Modifier) 
         modifier
             .fillMaxWidth()
             .background(Theme.surface, shape)
-            .dashedBorder(Theme.borderWidth, Theme.mix(ProviderState.waiting.color, 70.0, Theme.borderSoft), cornerRadius = Theme.cardRadius, on = 6.dp, off = 4.dp)
+            .dashedBorder(Theme.borderWidth, Theme.borderSoft, cornerRadius = Theme.cardRadius, on = 6.dp, off = 4.dp)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {

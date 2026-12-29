@@ -102,7 +102,6 @@ fun SvcVisitCard(
     item: SvcHomeVisitItem,
     day: SvcHomeVisitsDay,
     now: Instant,
-    highlight: Boolean,
     pressing: Boolean,
     handlers: SvcVisitHandlers,
     pending: SvcPending? = null,
@@ -378,8 +377,8 @@ fun SvcVisitCard(
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(Theme.wash(Theme.aqua, 9.0), shape)
-                .border(Theme.borderWidth, Theme.mix(Theme.aqua, 55.0, Theme.borderSoft), shape)
+                .background(Theme.surfaceMuted, shape)
+                .border(Theme.borderWidth, Theme.borderSoft, shape)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -439,8 +438,8 @@ fun SvcVisitCard(
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(Theme.wash(Theme.mango, 13.0), shape)
-                .border(Theme.borderWidth, Theme.mix(Theme.mango, 70.0, Theme.borderSoft), shape)
+                .background(Theme.surfaceMuted, shape)
+                .border(Theme.borderWidth, Theme.borderSoft, shape)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -539,8 +538,7 @@ fun SvcVisitCard(
 
     val shape = RoundedCornerShape(Theme.cardRadius)
     val inset = if (regular) 20.dp else 16.dp
-    val stripe = tone(chip)
-    val edge = if (highlight) Theme.mix(Theme.blue, 55.0, Theme.borderSoft) else Theme.borderSoft
+    val stripe = Theme.cardEdge(tone(chip))
     Column(
         modifier
             .fillMaxWidth()
@@ -548,8 +546,8 @@ fun SvcVisitCard(
             .then(if (!item.closed) Modifier.cardShadow(shape) else Modifier)
             .clip(shape)
             .background(Theme.surface)
-            .drawBehind { drawRect(stripe, size = Size(6.dp.toPx(), size.height)) }
-            .border(Theme.borderWidth, edge, shape)
+            .drawBehind { stripe?.let { drawRect(it, size = Size(6.dp.toPx(), size.height)) } }
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(start = inset + 6.dp, end = inset, top = inset, bottom = inset),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -627,8 +625,8 @@ private fun SvcVisitTimer(item: SvcHomeVisitItem, timeZone: String?) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(Theme.wash(tone, 12.0), shape)
-                .border(Theme.borderWidth, Theme.mix(tone, 60.0, Theme.borderSoft), shape)
+                .background(Theme.cardBand(tone), shape)
+                .border(Theme.borderWidth, Theme.cardEdge(tone) ?: Theme.borderSoft, shape)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {

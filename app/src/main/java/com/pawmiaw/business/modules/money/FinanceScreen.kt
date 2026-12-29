@@ -1043,7 +1043,7 @@ private fun OverviewRegister(dashboard: CashDashboard, money: (Int) -> String, o
         hint = L("Shifts closed in this period and what their count was off by."),
         icon = "scale",
         action = if (cashCanRunShift(workspace)) ({
-            CashFinCardLinkLabel(title = L("Open the register"), modifier = Modifier.clip(CapsuleShape).plainButton { nav.push(ProviderRoute.section(ProviderSection.store)) })
+            CashFinCardLinkLabel(title = L("Open the register"), modifier = Modifier.clip(CapsuleShape).plainButton { nav.push(ProviderRoute.storeRegister(Workspace.shared.locationId)) })
         }) else null,
     ) {
         if (cash != null && cash.closedShifts > 0) {
@@ -1394,9 +1394,10 @@ private fun TrendChart(rows: List<CashFinTrendRow>, collectedTone: Color, soldTo
         // The days (or weeks, months) under the plot, thinned so they never touch.
         val xLabels = rows.map { measurer.measure(it.label, labelStyle) }
         val widest = xLabels.maxOfOrNull { it.size.width } ?: 0
-        val every = max(1, ceil((widest + 8.dp.toPx()) / band).toInt())
+        // About seven of a month's days are named, none at the edges.
+        val every = max(max(1, ceil(rows.size / 7f).toInt()), ceil((widest + 8.dp.toPx()) / band).toInt())
         rows.forEachIndexed { index, _ ->
-            if (index % every != 0) return@forEachIndexed
+            if (index % every != every / 2 || (every > 1 && index + every / 2 >= rows.size)) return@forEachIndexed
             val label = xLabels[index]
             val cx = plotLeft + band * (index + 0.5f)
             val x = (cx - label.size.width / 2f).coerceIn(plotLeft, max(plotLeft, plotRight - label.size.width))

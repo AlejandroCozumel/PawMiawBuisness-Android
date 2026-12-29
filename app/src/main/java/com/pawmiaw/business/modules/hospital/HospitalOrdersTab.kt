@@ -538,7 +538,8 @@ private fun hospShow(value: JSONValue?, detail: HospDetail): String {
     // Swift `JSONValue.string` says a number the way the reader writes it (`formatted()`).
     if (value is JsonPrimitive && !value.isString) {
         value.double?.let { number ->
-            return NumberFormat.getNumberInstance(appLocale).apply { maximumFractionDigits = 6 }.format(number)
+            if (number % 1.0 == 0.0) return number.toLong().toString()
+            return NumberFormat.getNumberInstance(appLocale).apply { maximumFractionDigits = 3 }.format(number)
         }
     }
     value.string?.let { text ->

@@ -539,7 +539,7 @@ private fun TeamPasswordCard() {
                             )
                             PMButton(L("Email me the code"), systemImage = "mail", isWorking = sending) { sendCode() }
                             Column(Modifier.fillMaxWidth().formScrollTarget("code", form)) {
-                                form.error("code")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+                                form.error("code")?.let { FieldError(it) }
                             }
                         }
                     } else {

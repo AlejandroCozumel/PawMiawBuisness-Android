@@ -80,7 +80,7 @@ fun ClientsPrescriptionsCard(chart: ClientsChart, modifier: Modifier = Modifier)
 
     val rights = StockRxRights(workspace)
     if (!rights.canRead) return
-    val canWrite = rights.canWrite && ClientsChartAccess(chart.viewer, LocalChartReading.current).changes
+    val canWrite = rights.canWrite && !chart.isArchived && ClientsChartAccess(chart.viewer, LocalChartReading.current).changes
     ReloadsOnScope { load() }
     SectionCard(
         title = L("Prescriptions"),
@@ -106,7 +106,8 @@ fun ClientsPrescriptionsCard(chart: ClientsChart, modifier: Modifier = Modifier)
                     )
                 } else {
                     list.forEach { prescription ->
-                        Box(Modifier.plainButton { open(StockRxTarget(id = prescription.id)) }) { PrescriptionRow(prescription) }
+                        if (LocalChartReading.current) PrescriptionRow(prescription)
+                        else Box(Modifier.plainButton { open(StockRxTarget(id = prescription.id)) }) { PrescriptionRow(prescription) }
                     }
                 }
             } else if (failed) {
@@ -151,7 +152,7 @@ private fun PrescriptionRow(p: StockPrescription) {
         }
         if (p.controlled == true) StockControlledChip()
         StatusChip(text = StockRxWords.state(p.state), state = StockRxWords.stateState(p.state))
-        Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
+        if (!LocalChartReading.current) Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
     }
 }
 
@@ -199,15 +200,16 @@ private fun HospitalRow(stay: HospSummary) {
     val nav = LocalNavigator.current
     val active = stay.status == "admitted" || stay.status == "pending"
     val shape = RoundedCornerShape(Theme.boxRadius)
-    val edge = ProviderState.hospital(stay.status).color
+    val edge = Theme.cardEdge(ProviderState.hospital(stay.status).color)
+    val reading = LocalChartReading.current
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(if (active) Theme.wash(Theme.pink, 8.0) else Theme.surface)
-            .clientsLeadingEdge(edge, 4.dp)
+            .then(if (edge != null) Modifier.clientsLeadingEdge(edge, 4.dp) else Modifier)
             .border(Theme.borderWidth, Theme.borderSoft, shape)
-            .plainButton { nav.push(ProviderRoute.hospitalization(stay.id)) }
+            .then(if (reading) Modifier else Modifier.plainButton { nav.push(ProviderRoute.hospitalization(stay.id)) })
             .padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -225,7 +227,7 @@ private fun HospitalRow(stay: HospSummary) {
                 style = Theme.text(12), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
+        if (!reading) Glyph("chevron-right", 16.dp, tint = Theme.inkSoft)
     }
 }
 
@@ -307,7 +309,7 @@ fun ClientsReportBlock(report: SvcReport, modifier: Modifier = Modifier) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Theme.wash(Theme.mango, 16.0), RoundedCornerShape(Theme.boxRadius))
+                    .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

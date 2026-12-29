@@ -468,6 +468,7 @@ data class HospDetail(
     val end: HospEnd? = null,
     val deathUndone: HospDeathUndone? = null,
     val estimateConsentId: String? = null,
+    val alsoBoarding: Boolean? = null,
     val deathConsentId: String? = null,
     val bill: HospBill? = null,
     // Only on the create answer.

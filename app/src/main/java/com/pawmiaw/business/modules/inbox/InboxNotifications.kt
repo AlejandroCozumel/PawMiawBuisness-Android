@@ -293,6 +293,7 @@ object InboxNotificationText {
     fun actionLabel(n: InboxNotification): String = when (n.sourceType) {
         "provider_register_open" -> L("Go to the register")
         "provider_register_difference" -> L("See the cash count")
+        "provider_session" -> if (n.actionUrl?.startsWith("/provider/groups") == true) L("Open session@notification") else L("Open visit@notification")
         "provider_balance" -> L("See balance")
         "provider_record_signature", "provider_record_unsigned" -> L("Sign@notification")
         "provider_follow_up" -> if (n.category == "records_documentation") L("Complete the record") else L("Schedule@action")
@@ -347,7 +348,7 @@ object InboxNotificationText {
             "provider_appointment" -> id?.let { ProviderRoute.appointment(it) }
             // A family's "Sí fuimos" after a no-show (docs/family-money.md §5): `{appointmentId}:disputed:{at}`.
             "visit_dispute" -> id?.substringBefore(':')?.nonEmpty?.let { ProviderRoute.appointment(it) }
-            "provider_follow_up" -> ProviderRoute.section(ProviderSection.records)
+            "provider_follow_up" -> ProviderRoute.section(ProviderSection.due)
             "provider_record", "records_documentation" -> id?.let { ProviderRoute.record(it) } ?: ProviderRoute.section(ProviderSection.records)
             "provider_invoice", "invoice", "billing" -> ProviderRoute.section(ProviderSection.invoices)
             "client_message" -> ProviderRoute.section(ProviderSection.clients)
@@ -374,7 +375,7 @@ object InboxNotificationText {
         fun of(icon: String, kind: Pair<Color, Color>): Triple<String, Color, Color> = Triple(icon, kind.first, kind.second)
         val source = n.sourceType ?: ""
         if (source == "provider_register_open") return Triple("wallet", Theme.mango, Theme.inkStrong)
-        if (source == "provider_register_difference") return Triple("scale", Theme.coral, Theme.inkStrong)
+        if (source == "provider_register_difference") return Triple("scale", Theme.destructive, Theme.inkStrong)
         if (source in listOf("provider_invoice", "invoice", "provider_balance")) return Triple("receipt", Theme.mango, Theme.inkStrong)
         if (source == "provider_record_signature" || source == "provider_record_unsigned") return of("file-pen", record)
         if (source == "stay" || source.startsWith("provider_stay")) return of("bed-double", agenda)
@@ -406,8 +407,9 @@ object InboxNotificationText {
     }
 
     /** A status tag's colour (web `STATUS_ACCENT`): overdue and urgent coral, due and needs-you mango, starts aqua. */
+    @Composable
     fun statusAccent(state: ProviderState): Color = when (state) {
-        ProviderState.problem -> Theme.coral
+        ProviderState.problem -> Theme.destructive
         ProviderState.waiting -> Theme.mango
         else -> Theme.aqua
     }
@@ -813,7 +815,7 @@ private fun InboxNotificationsHeader(
             ModuleStat(
                 "unread", label = L("Unread@stat"), value = summary?.unreadCount?.toString() ?: "—",
                 hint = if (urgent > 0) (if (urgent == 1) L("1 urgent") else LF("%d urgent", urgent)) else L("Not opened yet"),
-                icon = "bell", accent = Theme.coral, attention = unread > 0, active = unreadOnly,
+                icon = "bell", accent = Theme.blue, attention = urgent > 0, active = unreadOnly,
                 action = onToggleUnread,
             ),
             ModuleStat(
@@ -948,7 +950,7 @@ private fun InboxSwipeAway(
             Row(
                 Modifier
                     .matchParentSize()
-                    .background(Theme.coral)
+                    .background(Theme.destructive)
                     .padding(horizontal = 20.dp)
                     .clearAndSetSemantics {},
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -1038,7 +1040,7 @@ private fun InboxNotificationRow(
                             Modifier
                                 .alignBy { it.measuredHeight }
                                 .size(8.dp)
-                                .background(Theme.coral, CircleShape)
+                                .background(Theme.blue, CircleShape)
                                 .semantics { contentDescription = unreadWord }
                         )
                     }

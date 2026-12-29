@@ -600,6 +600,7 @@ data class SvcSessionDetail(
     val startMode: String? = null,
     val meetingPoint: String? = null,
     val reportsMissing: Int? = null,
+    val seriesId:String?=null, val laterInSeries:Int?=null, val series:SvcSessionSeries?=null,
     val roster: List<SvcRosterEntry>? = null,
     val waitlist: List<SvcWaitEntry>? = null,
 ) {
@@ -641,7 +642,7 @@ data class SvcSessionMoveResult(
 data class SvcSkipped(val appointmentId: String? = null, val error: String? = null)
 
 @Serializable
-data class SvcSessionCancelResult(val notifiedFamilies: Int? = null)
+data class SvcSessionCancelResult(val notifiedFamilies: Int? = null, val cancelledSessions:Int?=null,val keptSessions:List<String>?=null)
 
 @Serializable
 data class SvcRoom(

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
+import androidx.compose.ui.semantics.*
 import com.pawmiaw.business.stays.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -293,14 +294,14 @@ private fun HomeChecklistRow(item: HomeChecklistItem, busy: Boolean, dismiss: ()
     Column(
         Modifier
             .fillMaxWidth()
-            .background(if (done) Theme.wash(Theme.blue, 7.0) else Color.Transparent, shape)
-            .border(Theme.borderWidth, if (done) Color.Transparent else Theme.borderSoft, shape)
+            .background(Theme.surface, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (done) HomeDisc(icon = "check", fill = Theme.blueFixed, ink = Color.White)
-            else HomeDisc(icon = HomeChecklistMeta.icon(item.id))
+            BandIcon(HomeChecklistMeta.icon(item.id), if (done) Hue.mint.color else Theme.aqua)
+            if (!done) Glyph("circle-alert", 24.dp, Theme.destructive, Modifier.semantics { contentDescription = L("Missing") })
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(HomeChecklistMeta.title(item.id), style = Theme.text(16, FontWeight.SemiBold), color = Theme.inkStrong)
                 if (done) Text(HomeChecklistMeta.why(item), style = Theme.text(14), color = Theme.inkSoft)
@@ -419,7 +420,7 @@ fun HomeRemindersCard(reminders: List<HomeMemberReminder>, onHidden: (String) ->
                 val working = busy == reminder.id || (actions?.isBusy("welcome") ?: false)
                 Card(padding = 16.dp, spacing = 12.dp) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                        IconBadge(icon = copy.icon, accent = Theme.mango, size = 40.dp, iconSize = 20.dp, ink = IconBadge.Ink.strong, washPercent = 32.0)
+                        IconBadge(icon = copy.icon, accent = if (reminder.id in listOf("signature", "credential")) Theme.destructive else Theme.mango, size = 40.dp, iconSize = 20.dp, ink = IconBadge.Ink.strong, washPercent = 32.0)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(copy.title, style = Theme.heading(18), color = Theme.inkStrong)
                             Text(copy.body, style = Theme.text(14), color = Theme.inkSoft)

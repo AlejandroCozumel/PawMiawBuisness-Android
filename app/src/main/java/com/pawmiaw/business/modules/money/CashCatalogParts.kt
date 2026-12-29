@@ -262,7 +262,7 @@ fun CashPackField(
                     }
                 }
             }
-            form?.error(key)?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+            form?.error(key)?.let { FieldError(it) }
         }
     }
     // The one search rule: the server searches 250 ms after typing stops, from two characters.

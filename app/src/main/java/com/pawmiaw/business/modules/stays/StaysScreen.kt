@@ -235,7 +235,7 @@ private fun StaysPageView() {
             ModuleStat(
                 id = "requests", label = L("Requests"), value = requests.toString(),
                 hint = if (requests > 0) L("Waiting for an answer") else null,
-                icon = "mail-question-mark", accent = Theme.pink, attention = requests > 0,
+                icon = "mail-question-mark", accent = Theme.mango,
                 active = tab.value == StaysTab.requests, action = { tab.value = StaysTab.requests },
             ),
         )
@@ -411,7 +411,8 @@ fun <T> StaysGrid(
     cell: @Composable (T) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columns = max(1, ((maxWidth + spacing) / (minimum + spacing)).toInt())
+        // The items share the whole width: no empty place at the end of a row.
+        val columns = filledGridColumns(items.size, max(1, ((maxWidth + spacing) / (minimum + spacing)).toInt()))
         Column(verticalArrangement = Arrangement.spacedBy(rowSpacing)) {
             items.chunked(columns).forEach { chunk ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.Top) {

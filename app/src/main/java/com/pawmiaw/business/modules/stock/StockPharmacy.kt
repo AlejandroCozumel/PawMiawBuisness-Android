@@ -147,13 +147,13 @@ private fun StockPharmacyPage(modifier: Modifier = Modifier) {
                 val stats = mutableListOf(
                     ModuleStat(
                         "handover", label = L("To hand over"), value = value(counts?.toHandOver), icon = "package-check", accent = ChipTone.waiting.color,
-                        attention = handOver > 0, active = tab == StockPharmacyTab.todo && focus.value == StockTodoFocus.handover,
+                        active = tab == StockPharmacyTab.todo && focus.value == StockTodoFocus.handover,
                         action = if (handOver > 0) ({ tab = StockPharmacyTab.todo; focus.value = StockTodoFocus.handover }) else null,
                     ),
                     ModuleStat(
                         "refills", label = L("Refills waiting"), value = value(counts?.refillsWaiting),
                         hint = if (pending > 0) LF("%d for a vet to answer", pending) else null,
-                        icon = "bell-ring", accent = ChipTone.waiting.color, attention = pending > 0,
+                        icon = "bell-ring", accent = ChipTone.waiting.color,
                         active = tab == StockPharmacyTab.todo && focus.value == StockTodoFocus.refills,
                         action = if (refills > 0) ({ tab = StockPharmacyTab.todo; focus.value = StockTodoFocus.refills }) else null,
                     ),
@@ -409,7 +409,7 @@ fun StockPetLine(
 /** "Controlled" (or its class) as a pill (web `ControlledPill`): the red tone with the scale. */
 @Composable
 fun StockControlledChip(label: String? = null, modifier: Modifier = Modifier) {
-    Chip(label ?: L("Controlled"), color = Theme.destructive, percent = 22.0, icon = "scale", dot = true, modifier = modifier)
+    Chip(label ?: L("Controlled"), color = Theme.blue, percent = 22.0, icon = "scale", dot = true, modifier = modifier)
 }
 
 /** A prescription's state as a pill (web `StatePill`). */
@@ -452,7 +452,7 @@ fun StockRxChip(
 /** "Controlled" on the prescription sheet (web `ControlledChip`): the coral chip with the scale. */
 @Composable
 fun StockRxControlledChip(label: String? = null, modifier: Modifier = Modifier) {
-    StockRxChip(text = label ?: L("Controlled"), tone = Theme.coral, icon = "scale", strong = true, modifier = modifier)
+    StockRxChip(text = label ?: L("Controlled"), tone = Theme.blue, icon = "scale", strong = true, modifier = modifier)
 }
 
 /**

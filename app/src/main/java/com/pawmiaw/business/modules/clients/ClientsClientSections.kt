@@ -396,7 +396,7 @@ fun ClientsAccountSection(page: ClientsClientPage, client: ClientsClient, modifi
 
     @Composable
     fun actions() {
-        if (owed > 0 && workspace.can(Permission.salesSell)) {
+        if (owed > 0 && workspace.can(Permission.salesSell) && workspace.can(Permission.billingRecordPayment)) {
             // The Store's counter collects the client's open bills.
             PMButtonStyle(ButtonVariant.primary, ButtonSize.compact, onClick = { nav.push(ProviderRoute.storeCheckout(StorePrefill(clientId = client.id))) }) {
                 PMButtonContent(L("Collect"), icon = "hand-coins", size = ButtonSize.compact)
@@ -476,7 +476,7 @@ private fun RowScope.ClientsAccountFigure(label: String, loading: Boolean, tone:
         Modifier
             .weight(1f)
             .fillMaxHeight()
-            .background(tone?.let { Theme.wash(it, 9.0) } ?: Theme.surface)
+            .background(tone?.let { Theme.cardBand(it) } ?: Theme.surface)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -857,7 +857,7 @@ private fun ClientsHomeTile(
             .fillMaxWidth()
             .background(Theme.surface, shape)
             .then(
-                if (empty) Modifier.dashedBorder(Theme.borderWidth, Theme.mix(Theme.blue, 30.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
+                if (empty) Modifier.dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                 else Modifier.border(Theme.borderWidth, Theme.borderSoft, shape)
             )
             .padding(14.dp),

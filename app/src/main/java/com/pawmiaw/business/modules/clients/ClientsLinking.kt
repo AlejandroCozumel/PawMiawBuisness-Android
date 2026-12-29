@@ -237,8 +237,8 @@ private fun ClientsMergeSide(stays: Boolean, modifier: Modifier = Modifier, cont
     Column(
         modifier
             .fillMaxWidth()
-            .background(if (stays) Theme.wash(Theme.blue, 5.0) else Theme.surface, shape)
-            .then(if (stays) Modifier.border(Theme.borderWidth, Theme.blue, shape) else Modifier.dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 6.dp, 5.dp))
+            .background(if (stays) Theme.surfaceMuted else Theme.surface, shape)
+            .then(if (stays) Modifier.border(Theme.borderWidth, Theme.borderSoft, shape) else Modifier.dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 6.dp, 5.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -284,7 +284,7 @@ private fun ClientsMergeArrow(icon: String) {
 
 /** A bulleted line of "What happens". */
 @Composable
-private fun ClientsWhatHappensLine(text: String, tint: androidx.compose.ui.graphics.Color = Theme.coral) {
+private fun ClientsWhatHappensLine(text: String, tint: androidx.compose.ui.graphics.Color = Theme.mango) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.padding(top = 7.dp).size(6.dp).background(tint, CircleShape))
         Text(text, style = Theme.text(14), color = Theme.inkStrong)
@@ -376,7 +376,7 @@ fun ClientsMatchReviewSheet(
         title = L("Possible matches"),
         subtitle = subtitle,
         systemImage = "git-merge",
-        accent = ModalAccent.coral,
+        accent = ModalAccent.mango,
         isWorking = working != null,
         cancelTitle = L("Close"),
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.large)),
@@ -395,7 +395,7 @@ fun ClientsMatchReviewSheet(
 }
 
 /**
- * One pair (web `MatchCard`): "¿Mismo cliente?" with why on a coral band,
+ * One pair (web `MatchCard`): "¿Mismo cliente?" with why on a neutral band,
  * the two sides with the arrow, what combining moves, the two answers.
  */
 @Composable
@@ -411,7 +411,7 @@ private fun ClientsMatchCard(
             spacing = 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Theme.wash(Theme.coral, 8.0))
+                .background(Theme.surfaceMuted)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -502,7 +502,7 @@ fun ClientsMatchBanner(
     onReview: () -> Unit,
 ) {
     val names = suggestions.map { ClientsMatches.otherSideName(it, clientId) }.distinct()
-    Card(padding = 14.dp, tint = Theme.coral, modifier = modifier) {
+    Card(padding = 14.dp, modifier = modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             Glyph("git-merge", 16.dp, tint = Theme.inkStrong, modifier = Modifier.padding(top = 2.dp))
             Text(
@@ -564,7 +564,7 @@ fun ClientsMergeClientSheet(
         title = if (confirming) LF("Combine %@ into %@?", client.ownerName, target) else L("Combine with another client"),
         subtitle = if (confirming) L("Check what moves before you combine.") else LF("Pick the record that stays. %@ moves into it.", client.ownerName),
         systemImage = "git-merge",
-        accent = ModalAccent.coral,
+        accent = ModalAccent.mango,
         isDirty = picked != null,
         primaryTitle = if (confirming) L("Combine") else L("Continue"),
         primaryVariant = if (confirming) ButtonVariant.destructive else ButtonVariant.primary,
@@ -766,7 +766,7 @@ fun ClientsMergePetSheet(
         title = if (confirming) LF("Combine %@ into %@?", source.name, picked?.name ?: "") else L("Combine with another pet"),
         subtitle = if (confirming) L("Check what moves before you combine.") else LF("Pick the pet that stays. %@ moves into it.", source.name),
         systemImage = "git-merge",
-        accent = ModalAccent.coral,
+        accent = ModalAccent.mango,
         isDirty = picked != null,
         primaryTitle = if (confirming) L("Combine") else L("Continue"),
         primaryVariant = if (confirming) ButtonVariant.destructive else ButtonVariant.primary,

@@ -769,7 +769,10 @@ private fun TeamMoneySheet(
         subtitle = L("Used on every price, sale, bill and register close."),
         systemImage = "coins",
         accent = ModalAccent.mango,
-        isDirty = true,
+        isDirty = countryCode != (country?.uppercase() ?: "") || clientLanguage.value != (language ?: "es") ||
+            currency.value != store.currency || rate.value != TeamRegion.percent(store.defaultTaxRateBps) ||
+            included.value != store.pricesIncludeTax || alertOn.value != (store.cashDifferenceAlertAmount != null) ||
+            (alertOn.value && alertCents.value != (store.cashDifferenceAlertAmount ?: 5000)),
         form = form,
         primaryTitle = if (canEditRegion) L("Save region and money") else L("Save currency and tax"),
         isWorking = saving,

@@ -8,5 +8,7 @@
  "Estimated total": "Estimate",
  "Expires %@@ask": "Expires %@",
  "Missed visit": "Missed",
- "This frees the room and cannot be undone. Any deposit stays on the client’s account. Review it separately before issuing a refund or charging a fee.": "This frees the room and cannot be undone. Any deposit stays on the client’s account. Review it separately before issuing a refund or charging a fee."
+ "This frees the room and cannot be undone.": "This frees the room and cannot be undone.",
+ "This frees the room and cannot be undone. Any deposit stays on the client’s account. Review it separately before issuing a refund or charging a fee.": "This frees the room and cannot be undone. Any deposit stays on the client’s account. Review it separately before issuing a refund or charging a fee.",
+ "This frees the room and cannot be undone. The %@ deposit is not returned: it stays with the business.": "This frees the room and cannot be undone. The %@ deposit is not returned: it stays with the business."
 }

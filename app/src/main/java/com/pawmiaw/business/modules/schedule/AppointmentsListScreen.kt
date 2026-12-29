@@ -153,6 +153,9 @@ fun SchedVisitList(
                     scope.launch { SchedVisitOps.startWithGate(visit) { gate = it } }
                 }
             }
+            SchedRowAction.correctAttendance ->
+                if (SchedDay.`when`(visit.startsAt, SchedData.zone(visit.locationId)) == "today") checkingIn = visit
+                else nav.push(ProviderRoute.appointment(visit.id))
             // Answering and finishing happen on the visit's page.
             SchedRowAction.open, SchedRowAction.answer, SchedRowAction.finish -> nav.push(ProviderRoute.appointment(visit.id))
         }

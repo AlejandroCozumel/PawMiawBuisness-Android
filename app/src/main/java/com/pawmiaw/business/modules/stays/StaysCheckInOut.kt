@@ -152,6 +152,15 @@ fun StaysCheckInSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: ()
         // An unfinished number would be kept as the contact to call in an emergency.
         val digits = contactPhone.value.count { it.isDigit() }
         if (!form.check(listOf("phone" to (if (contactPhone.value.nonEmpty != null && digits < 8) L("Finish the phone number, or leave it empty.") else null)))) return
+        // Half a contact is no contact: its name and its phone go together.
+        val hasName = contactName.value.nonEmpty != null
+        val hasPhone = contactPhone.value.nonEmpty != null
+        if (hasName != hasPhone) {
+            form.check(listOf("phone" to if (hasPhone) L("Add the emergency contact’s name.") else L("Add the emergency contact’s phone.")))
+            return
+        }
+        // What is still in the field came with them too.
+        addBelonging()
         working = true
         scope.launch {
             try {
@@ -291,7 +300,7 @@ fun StaysCheckInSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: ()
         val missing = consentMissing
         if (missing != null) {
             NoticeCard(
-                tone = NoticeCard.Tone.warning,
+                tone = NoticeCard.Tone.problem,
                 title = LF("%@ can’t check in yet", stay.petNames),
                 message = L("The service needs these consents signed first.") + " " + missing,
                 actionTitle = if (workspace.isOwnerOrAdmin) L("Check in anyway") else null,
@@ -380,7 +389,8 @@ fun StaysCheckOutSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: (
     val notHandedBack = (stay.belongings ?: emptyList()).filterIndexed { index, _ -> index !in handedBack }
 
     fun checkOut() {
-        if (!form.check(listOf("noBillReason" to (if (!createInvoice.value && noBillReason.value.nonEmpty == null) L("Write why it leaves without a bill.") else null)))) return
+        val missingExtraPrice = createInvoice.value && extras.value.any { it.label.nonEmpty != null && (it.cents ?: 0) <= 0 }
+        if (!form.check(listOf("extras" to (if (missingExtraPrice) L("Enter a price for each extra.") else null), "noBillReason" to (if (!createInvoice.value && noBillReason.value.nonEmpty == null) L("Write why it leaves without a bill.") else null)))) return
         if (notHandedBack.isNotEmpty() && !leaveBehind) {
             leaveBehind = true
             return
@@ -467,7 +477,7 @@ fun StaysCheckOutSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: (
                 )
                 if (noRate) {
                     FormNotice(
-                        tone = FormNotice.Tone.warn,
+                        tone = if (createInvoice.value) FormNotice.Tone.danger else FormNotice.Tone.info,
                         message = if (createInvoice.value) L("No rate: the bill stays a draft until you put a price on it.") else L("No rate: nothing to charge for the nights."),
                     )
                 }
@@ -479,7 +489,7 @@ fun StaysCheckOutSheet(stay: StaysStay, modifier: Modifier = Modifier, onDone: (
                     )
                 }
             }
-            StaysExtrasSection(extras = extras)
+            StaysExtrasSection(extras = extras, error = form.error("extras"))
             val stayBelongings = stay.belongings ?: emptyList()
             if (stayBelongings.isNotEmpty()) {
                 FormBlock(question = FormQuestion.what, title = L("Hand back"), systemImage = "package-check") {
@@ -512,6 +522,8 @@ fun StaysExtrasSection(
     removeIcon: String = "trash-2",
     /** A home stay's finish adds with a blue link (up to 20), a stay's check-out with an outline button. */
     addAsLink: Boolean = false,
+    /** What is missing on a line, said in red under them. */
+    error: String? = null,
     modifier: Modifier = Modifier,
 ) {
     fun change(id: UUID, transform: (StaysExtraLine) -> StaysExtraLine) {
@@ -541,6 +553,7 @@ fun StaysExtrasSection(
                 }
             }
         }
+        error?.let { FieldError(it) }
         if (addAsLink) {
             if (extras.value.size < 20) {
                 PMButton(L("Add an extra"), systemImage = "plus", variant = ButtonVariant.link, size = ButtonSize.small) { extras.value = extras.value + StaysExtraLine() }
@@ -592,11 +605,12 @@ fun StaysBillChoice(
             )
         }
         if (createInvoice.value) {
+            if (unpriced) FormNotice(tone = FormNotice.Tone.danger, message = L("Something has no price yet: it stays a draft until it has one."))
             Disabled(unpriced) {
                 ToggleRow(
                     title = L("Keep it a draft to adjust"),
                     subtitle = when {
-                        unpriced -> L("Something has no price yet: it stays a draft until it has one.")
+                        unpriced -> null
                         keepDraft.value -> L("It waits in Invoices › To charge until someone sends it to the front desk.")
                         else -> L("Off, it goes to the front desk to be charged.")
                     },

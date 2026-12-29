@@ -184,6 +184,9 @@ fun SchedCheckInSheet(
         modifier = modifier,
     ) {
         FormFlow {
+            if (appointment.status == "no_show") {
+                FormNotice(message = L("The family will be told the no-show was corrected. Any unpaid fee is canceled. Money already paid stays as credit. Apply it at checkout or refund it from Deposits."))
+            }
             FormBlock(
                 question = FormQuestion.what, title = L("At the desk"),
                 hint = if (vetCare) L("What the vet should know before walking in.") else if (groomVisit) L("What the groomer should know before starting.") else L("What whoever takes the visit should know before starting."),
@@ -771,6 +774,9 @@ fun SchedRecordPastSheet(
         modifier = modifier,
     ) {
         FormFlow {
+            if (appointment.status == "no_show") {
+                FormNotice(message = L("The family will be told the no-show was corrected. Any unpaid fee is canceled. Money already paid stays as credit. Apply it at checkout or refund it from Deposits."))
+            }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 appointment.familyAttendance?.let { answer ->
                     FormNotice(message = if (answer == "attended") L("The family says they went.") else L("The family says they didn’t go."))
@@ -794,7 +800,7 @@ fun SchedRecordPastSheet(
                         icon = "badge-check", hue = Hue.butter,
                     )
                 }
-                if (problem != null) Text(problem, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                if (problem != null) FieldError(problem)
             }
             SchedChargeChoice(modes = modes, mode = mode, reason = reason, invoice = invoice, form = form)
         }
@@ -853,10 +859,11 @@ fun SchedMissedSheet(
     // The fee the server asked a decision on (409 `fee_decision_required`).
     var refusedFee by remember { mutableStateOf<SchedFeeRequired?>(null) }
     var preview by remember { mutableStateOf<SchedCancelPreview?>(null) }
-    var reading by remember { mutableStateOf(cancelling) }
+    var reading by remember { mutableStateOf(true) }
     var who by remember { mutableStateOf<String?>(null) }
     var whoChosen by remember { mutableStateOf(false) }
-    val decision = remember { mutableStateOf("charge") }
+    // Charging is never chosen for them: empty until someone decides.
+    val decision = remember { mutableStateOf("") }
     val feeNote = remember { mutableStateOf("") }
     val onlyThisPet = remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
@@ -864,7 +871,6 @@ fun SchedMissedSheet(
     // Read fresh each time the sheet opens: the family may have asked a minute ago. An older server
     // answers 404 and any failure reads as none: today's sheet, the fee asked by the server's 409.
     LaunchedEffect(appointmentId, mode) {
-        if (!cancelling) return@LaunchedEffect
         reading = true
         val read = try {
             API.get<SchedCancelPreview>("/provider-appointments/$appointmentId/cancel-preview")
@@ -875,19 +881,26 @@ fun SchedMissedSheet(
         }
         preview = read
         // Preset once the preview is read (the family asked → La familia), unless someone already chose.
-        if (read != null && !whoChosen) who = SchedVisitCancel.preset(read)
+        if (cancelling && read != null && !whoChosen) who = SchedVisitCancel.preset(read)
         reading = false
     }
 
     // The server says who may cancel and what it costs: ask. None (an older server, or it failed): today's sheet.
     val asksWho = cancelling && preview != null
-    val fee = if (cancelling && asksWho) SchedVisitCancel.feeShown(who, preview, refusedFee) else refusedFee
+    val fee = if (cancelling && asksWho) SchedVisitCancel.feeShown(who, preview, refusedFee)
+        else if (cancelling) refusedFee else refusedFee ?: preview?.missedFee
+    // The deposit the client loses by not coming: only when none of the pets booked together comes.
+    val lostDeposit = SchedVisitCancel.lostDeposit(mode, onlyThisPet.value, preview)?.let { Money.format(it.amount, it.currency) }
     val askedAt = preview?.familyAskedAt
     val ahead = fee?.takeIf { it.kind == "late_cancel" && it.measuredFrom == "family_ask" && it.familyAskedAt != null }
         ?.let { SchedVisitCancel.hoursAhead(it.familyAskedAt, startsAt) }
     val previewFee = preview?.takeIf { it.feeApplies }?.fee?.let { Money.format(it.amount, it.currency) }
 
     fun choose(next: String?) {
+        if (who != next) {
+            decision.value = ""
+            feeNote.value = ""
+        }
         who = next
         whoChosen = true
         form.clear("who")
@@ -902,20 +915,26 @@ fun SchedMissedSheet(
         val body = mutableMapOf<String, Any?>()
         val sentWho = if (asksWho) who else null
         // The business's own cancellation sends no fee at all (a charge would be refused: `business_cancel_no_fee`).
-        if (fee != null && sentWho != SchedVisitCancel.business) body["fee"] = mapOf("decision" to decision.value, "note" to feeNote.value.nonEmpty)
+        if (fee != null && sentWho != SchedVisitCancel.business) {
+            if (decision.value.isEmpty()) return
+            body["fee"] = mapOf("decision" to decision.value, "note" to if (decision.value == "waive") feeNote.value.nonEmpty else null)
+        }
         if (together.isNotEmpty()) body["onlyThisPet"] = onlyThisPet.value
         if (cancelling) {
             body["reason"] = reason.value.trim()
             if (sentWho != null) body["cancelledBy"] = sentWho
         }
         val path = if (mode == "no_show") "no-show" else "cancel"
+        // Nothing left on their account to collect: the deposit was the price of not coming.
+        val depositOnly = if (decision.value == "charge") null else lostDeposit
         working = true
         scope.launch {
             try {
                 val result: SchedMoveResponse = SchedAPI.send("POST", "/provider-appointments/$appointmentId/$path", body)
                 announceDataChanged()
                 Toast.show(
-                    if (result.feeInvoiceId != null) LF("Done. The fee is on %@’s account.", clientName)
+                    if (result.feeInvoiceId != null && depositOnly != null) LF("%@ marked as no-show. The %@ deposit stays with the business.", petName, depositOnly)
+                    else if (result.feeInvoiceId != null) LF("Done. The fee is on %@’s account.", clientName)
                     else if (mode == "no_show") LF("%@ marked as no-show.", petName) else cancelledText
                 )
                 onDone()
@@ -926,6 +945,7 @@ fun SchedMissedSheet(
                 val failure = e as? SchedFailure
                 val wanted = failure?.fee
                 if (wanted != null) {
+                    decision.value = ""
                     refusedFee = wanted
                     // Only the family's cancellation takes a fee: the server asking means it reads it as theirs.
                     if (asksWho && who != SchedVisitCancel.family) {
@@ -936,7 +956,7 @@ fun SchedMissedSheet(
                 } else if (failure?.code == "business_cancel_no_fee" || (e as? APIError)?.code == "business_cancel_no_fee") {
                     Toast.error(L("Your business is cancelling: no fee is charged to the family."))
                 } else {
-                    form.apply(schedAPIError(e), mapOf("reason" to "reason", "fee.note" to "feeNote"))
+                    form.apply(schedAPIError(e), mapOf("reason" to "reason", "fee.note" to "feeNote", "cancelledBy" to "who"))
                 }
             } finally {
                 working = false
@@ -948,10 +968,10 @@ fun SchedMissedSheet(
         title = if (mode == "no_show") LF("%@ didn’t come", petName) else L("Cancel the visit"),
         subtitle = subtitle,
         systemImage = if (mode == "no_show") "circle-slash" else "calendar-x-2", accent = ModalAccent.pink,
-        isDirty = reason.value.isNotEmpty() || feeNote.value.isNotEmpty(), form = form,
+        isDirty = reason.value.isNotEmpty() || feeNote.value.isNotEmpty() || whoChosen, form = form,
         primaryTitle = if (mode == "no_show") L("Mark no-show") else L("Cancel visit"),
-        primaryVariant = ButtonVariant.destructive, isWorking = working, cancelTitle = L("Back"),
-        primaryDisabled = cancelling && reading,
+        primaryVariant = ButtonVariant.primary, isWorking = working, cancelTitle = L("Back"),
+        primaryDisabled = reading || (fee != null && decision.value.isEmpty()),
         onPrimary = { submit() },
         modifier = modifier.sheetPresentation(setOf(PresentationDetent.medium, PresentationDetent.large)),
     ) {
@@ -999,6 +1019,13 @@ fun SchedMissedSheet(
                 }
             } else {
                 Text(L("The visit stays in the history as a no-show. You can rebook it later."), style = Theme.text(14), color = Theme.inkSoft)
+                if (lostDeposit != null) {
+                    FormNotice(
+                        tone = FormNotice.Tone.info,
+                        message = if (fee == null) LF("The %@ deposit is not returned: it stays with the business. If they did come, “They came” gives it back.", lostDeposit)
+                        else LF("The %@ deposit is not returned: it pays part of the fee. You decide about the rest.", lostDeposit),
+                    )
+                }
             }
             fee?.let { required ->
                 val amount = Money.format(required.amount, required.currency)

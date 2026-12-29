@@ -40,6 +40,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.Collator
+import java.time.Instant
 import java.util.UUID
 
 //
@@ -83,8 +84,20 @@ fun SchedStatusPills(appointment: SchedAppointment) {
     } else {
         Chip(
             text = SchedStatus.label(appointment.status),
-            tone = if (missed) Chip.Tone.danger else Chip.Tone.custom(ProviderState.appointment(appointment.status).color),
+            tone = if (missed) Chip.Tone.custom(Theme.inkSoft) else Chip.Tone.custom(ProviderState.appointment(appointment.status).color),
         )
+    }
+    val starts = appointment.start
+    if (appointment.status == "scheduled" && starts != null && SchedDay.key(starts) == SchedDay.today) {
+        var now by remember { mutableStateOf(Instant.now()) }
+        LaunchedEffect(starts) {
+            while (true) {
+                now = Instant.now()
+                delay(30_000)
+            }
+        }
+        val minutes = ((now.epochSecond - starts.epochSecond) / 60).toInt()
+        if (minutes > 0) Chip(text = LF("%d min past start", minutes), tone = Chip.Tone.custom(Theme.mango))
     }
     if (appointment.bookedOnline == true) SchedOnlineMark()
     if (appointment.status == "completed" && appointment.noCharge == true) Chip(text = L("No charge"), tone = Chip.Tone.custom(Theme.lime))
@@ -131,7 +144,9 @@ fun SchedHoursWarning(problem: SchedHoursProblem, personName: String? = null, co
 fun schedDayBand(day: String, detail: String? = null, modifier: Modifier = Modifier) {
     val relative = SchedDay.relative(day)
     if (relative != null) {
-        DayBand(title = SchedDay.longLabel(day).lowercase(appLocale), lead = relative, highlighted = day == SchedDay.today, trailing = detail, modifier = modifier)
+        // Mid-sentence a day is lowercase in Spanish, never in English.
+        val label = SchedDay.longLabel(day)
+        DayBand(title = if (appLocale.language == "es") label.lowercase(appLocale) else label, lead = relative, highlighted = day == SchedDay.today, trailing = detail, modifier = modifier)
     } else {
         DayBand(title = SchedDay.longLabel(day), trailing = detail, modifier = modifier)
     }
@@ -141,11 +156,12 @@ fun schedDayBand(day: String, detail: String? = null, modifier: Modifier = Modif
 
 /** The next step a row's button takes (as on Home and the visit page). */
 enum class SchedRowAction {
-    open, answer, checkIn, start, finish;
+    open, answer, checkIn, start, finish, correctAttendance;
 
     val title: String
         get() = when (this) {
             open -> L("Open")
+            correctAttendance -> L("They came")
             answer -> L("Answer")
             checkIn -> L("Check in")
             start -> L("Start")
@@ -155,6 +171,7 @@ enum class SchedRowAction {
     val systemImage: String
         get() = when (this) {
             open -> "chevron-right"
+            correctAttendance -> "badge-check"
             answer -> "message-square-reply"
             checkIn -> "arrow-right-to-line"
             start -> "play"
@@ -164,6 +181,12 @@ enum class SchedRowAction {
     companion object {
         fun next(`for`: SchedAppointment, canCheckIn: Boolean, canStart: Boolean): SchedRowAction {
             val appointment = `for`
+            val starts = appointment.start
+            if (appointment.status == "no_show" && starts != null) {
+                val day = SchedDay.`when`(appointment.startsAt, SchedData.zone(appointment.locationId))
+                val recent = Instant.now().epochSecond - starts.epochSecond <= 31L * 86_400
+                if ((canCheckIn && day == "today") || (canStart && day == "past" && recent)) return correctAttendance
+            }
             if (appointment.group?.isSession == true) return open
             if (appointment.isRequested) return answer
             if (appointment.status == "scheduled" && canCheckIn && SchedDay.key(appointment.startsAt) == SchedDay.today) return checkIn
@@ -225,8 +248,8 @@ fun SchedVisitRow(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             face()
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { SchedVisitWords(appointment) }
-            // As on the web's, the row itself opens the visit: only check-in and start keep a button.
-            if (onAction != null && (action == SchedRowAction.checkIn || action == SchedRowAction.start)) {
+            // As on the web's, the row itself opens the visit: only check-in, start and "They came" keep a button.
+            if (onAction != null && (action == SchedRowAction.checkIn || action == SchedRowAction.start || action == SchedRowAction.correctAttendance)) {
                 IconCircleButton(systemImage = action.systemImage, label = action.title, tint = Theme.blue) { onAction(action) }
             }
         }
@@ -560,7 +583,7 @@ fun SchedGateSheet(prompt: SchedGatePrompt, modifier: Modifier = Modifier) {
         if (isDeposit) {
             // The deposit owed, and what happens with it.
             FormNotice(
-                tone = FormNotice.Tone.warn,
+                tone = FormNotice.Tone.danger,
                 title = Money.format(due?.owed ?: 0, due?.currency),
                 message = due?.let { if ((it.paid ?: 0) > 0) LF("%@ paid of %@.", Money.format(it.paid, it.currency), Money.format(it.amount, it.currency)) else null }
                     ?: L("The store’s emergency deposit (Store → Settings)."),
@@ -586,7 +609,7 @@ fun SchedGateSheet(prompt: SchedGatePrompt, modifier: Modifier = Modifier) {
                 ConsentsCard(context = context, bare = true) { list -> satisfied = list.requirement?.satisfied ?: (list.requirement == null) }
             } else {
                 if (prompt.missing.isNotEmpty()) {
-                    FormNotice(tone = FormNotice.Tone.warn, message = prompt.missing.mapNotNull { it.title }.joinToString("\n"), icon = "circle-alert")
+                    FormNotice(tone = FormNotice.Tone.danger, message = prompt.missing.mapNotNull { it.title }.joinToString("\n"), icon = "circle-alert")
                 } else {
                     Text(prompt.message, style = Theme.text(14), color = Theme.inkStrong)
                 }

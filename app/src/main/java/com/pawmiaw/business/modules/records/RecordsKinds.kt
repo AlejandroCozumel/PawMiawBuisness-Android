@@ -210,7 +210,7 @@ data class RecordsField(
         // MARK: Option lists
 
         val diagnosisStatus: List<Pair<String, String>> = listOf("active" to "Active@state", "monitoring" to "Monitoring", "resolved" to "Resolved")
-        val medicationStatus: List<Pair<String, String>> = listOf("active" to "Active@state", "completed" to "Completed@state")
+        val medicationStatus: List<Pair<String, String>> = listOf("active" to "Active@state", "completed" to "Completed@state", "stopped" to "Stopped@state")
         val allergyStatus: List<Pair<String, String>> = listOf("active" to "Active@state", "inactive" to "Inactive@state")
         val allergySeverity: List<Pair<String, String>> = listOf("mild" to "Mild", "moderate" to "Moderate", "severe" to "Severe")
         val routes: List<Pair<String, String>> = listOf(

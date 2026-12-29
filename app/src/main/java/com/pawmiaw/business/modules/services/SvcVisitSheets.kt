@@ -303,7 +303,7 @@ fun SvcFinishSheet(
                 FormBlock(question = FormQuestion.save, title = L("Signature"), systemImage = "pen-line") { Signature() }
             } else if (reportVisit && target.reportMissing.isNotEmpty()) {
                 FormNotice(
-                    tone = FormNotice.Tone.warn,
+                    tone = FormNotice.Tone.danger,
                     title = LF("The report is missing %@", SvcReportText.fieldsText(target.reportMissing)),
                     message = reminder,
                     action = if (onOpenReport == null) null else ({
@@ -314,9 +314,9 @@ fun SvcFinishSheet(
                     }),
                 )
             } else if (clinical && drafts + signed == 0) {
-                FormNotice(tone = FormNotice.Tone.warn, title = L("The visit’s note isn’t written yet"), message = reminder)
+                FormNotice(tone = FormNotice.Tone.danger, title = L("The visit’s note isn’t written yet"), message = reminder)
             } else if (signed == 0 && !reportVisit && !clinical) {
-                FormNotice(tone = FormNotice.Tone.warn, title = L("No note written yet"), message = L("You can finish now: it stays in “To complete” until it’s done, by the end of today."))
+                FormNotice(tone = FormNotice.Tone.danger, title = L("No note written yet"), message = L("You can finish now: it stays in “To complete” until it’s done, by the end of today."))
             }
             if (asksReturn) {
                 // Last, once the visit itself is settled: when this pet should come back.

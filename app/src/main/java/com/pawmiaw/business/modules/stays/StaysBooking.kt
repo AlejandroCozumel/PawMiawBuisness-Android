@@ -370,7 +370,7 @@ private fun StaysBookingConfirmStep(m: StaysBookingModel) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 68.dp)
-                        .background(Theme.wash(FormQuestion.price.hue.color, 20.0), RoundedCornerShape(Theme.boxRadius))
+                        .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -386,13 +386,10 @@ private fun StaysBookingConfirmStep(m: StaysBookingModel) {
                 }
             }
             if (zeroTyped) {
-                Text(
-                    L("A price is more than $0. To not charge it, leave it empty and give it as a courtesy when charging."),
-                    style = Theme.text(12, FontWeight.SemiBold), color = Theme.destructive,
-                )
+                FieldError(L("A price is more than $0. To not charge it, leave it empty and give it as a courtesy when charging."))
             } else if (rate == null) {
                 // Booking only holds the room: the bill at check-out is where it gets its price, or goes as a courtesy.
-                FormNotice(tone = FormNotice.Tone.warn, message = L("No price yet: when charging the check-out, you put one or give it as a courtesy."), icon = "tag")
+                FormNotice(tone = FormNotice.Tone.info, message = L("No price yet: when charging the check-out, you put one or give it as a courtesy."), icon = "tag")
             }
         }
         FormBlock(question = FormQuestion.save, title = L("How to save it")) {

@@ -23,7 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -206,7 +205,6 @@ fun ClientsRevealedVaultView(
     val hideAt = vault.revealedAt.plusSeconds(ClientsVaultWords.revealSeconds)
     val over = !now.isBefore(hideAt)
     LaunchedEffect(over) { if (over) onHide() }
-    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(Theme.boxRadius)
 
@@ -239,7 +237,7 @@ fun ClientsRevealedVaultView(
                         Modifier
                             .heightIn(min = 36.dp)
                             .plainButton(label = LF("Copy %@", label)) {
-                                clipboard.setText(AnnotatedString(value))
+                                copyVaultSecret(value)
                                 copied = field
                                 scope.launch {
                                     delay(1500)
@@ -268,8 +266,8 @@ fun ClientsRevealedVaultView(
     Column(
         modifier
             .fillMaxWidth()
-            .background(Theme.wash(Theme.blue, 6.0), shape)
-            .border(Theme.borderWidth, Theme.mix(Theme.blue, 45.0, Theme.borderSoft), shape)
+            .background(Theme.surfaceMuted, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -483,4 +481,18 @@ fun ClientsVaultEditorSheet(
             }
         }
     }
+}
+
+/** A code on the clipboard for a minute, hidden from its preview (iOS keeps it local and lets it expire). */
+private fun copyVaultSecret(value: String) {
+    val clipboard = AppContext.context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
+    val clip = android.content.ClipData.newPlainText("", value)
+    clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    clipboard.setPrimaryClip(clip)
+    // Only while it is still ours; the system hides the clipboard from an app in the background, so then it is cleared too.
+    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+        val current = runCatching { clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString() }.getOrNull()
+        if (current != null && current != value) return@postDelayed
+        runCatching { if (android.os.Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip() else clipboard.setPrimaryClip(android.content.ClipData.newPlainText("", "")) }
+    }, 60_000)
 }

@@ -711,7 +711,9 @@ private fun RxContext(model: RxSheetModel, who: StockRxPet) {
         RxContextPill(who.petName.nonEmpty ?: L("Patient"), face = true) {
             PetAvatar(name = who.petName, species = who.species, photoURL = who.photoUrl, size = 20.dp)
         }
-        if (chart != null) {
+        if (chart != null && weightGrams == null && model.items.any { it.doseRate.isNotBlank() }) {
+            Chip.missing(L("No weight on file"))
+        } else if (chart != null) {
             val weight = weightGrams?.let { "${StockDocWords.number(it.toDouble() / 1000)} kg" + (chart.weights?.latestAt?.let { at -> " · ${DateText.day(at)}" } ?: "") }
             RxContextPill(weight ?: L("No weight on file")) { Glyph("scale", 14.dp) }
         }

@@ -146,7 +146,7 @@ private fun HospWardHeader(board: HospBoard?, canManage: Boolean, onAdmit: () ->
         ),
         ModuleStat(
             "pending", label = L("Waiting for admission"), value = "${counts?.pending ?: 0}",
-            icon = "circle-dashed", accent = Theme.mango, attention = (counts?.pending ?: 0) > 0,
+            icon = "circle-dashed", accent = Theme.mango,
         ),
         ModuleStat(
             "doses", label = L("Doses needing someone"), value = "$needing",
@@ -350,6 +350,7 @@ private fun HospWardGroup(room: HospWardRoom?, patients: List<HospSummary>, zone
 @Composable
 private fun Modifier.hospBoardBox(edge: Color, waiting: Boolean = false): Modifier {
     val shape = RoundedCornerShape(Theme.boxRadius)
+    val visibleEdge = Theme.cardEdge(edge)
     val fill = if (waiting) Theme.wash(Theme.mango, 6.0) else Theme.surface
     val dashed = Theme.mix(Theme.mango, 60.0, Theme.borderSoft)
     val line = Theme.borderSoft
@@ -361,7 +362,7 @@ private fun Modifier.hospBoardBox(edge: Color, waiting: Boolean = false): Modifi
         .then(if (waiting) Modifier.dashedBorder(Theme.borderWidth, dashed, Theme.boxRadius, on = 6.dp, off = 4.dp) else Modifier.border(Theme.borderWidth, line, shape))
         .drawWithContent {
             drawContent()
-            drawRect(edge, size = Size(4.dp.toPx(), size.height))
+            visibleEdge?.let { drawRect(it, size = Size(4.dp.toPx(), size.height)) }
         }
         .padding(16.dp)
 }

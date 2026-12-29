@@ -252,13 +252,14 @@ class RecordsListModel(private val scope: CoroutineScope, private val initialVie
         val d = days
         val page = TO_COMPLETE_PAGE
 
-        val draftsPage = recordsStart(a.records) { RecordsAPI.records(limit = 1, offset = 0, status = "draft", readyToSign = true, member = records.first, unassigned = records.second) }
-        val signedPage = recordsStart(a.records) { RecordsAPI.records(limit = 1, offset = 0, status = "active", member = records.first, unassigned = records.second) }
+        val place = location
+        val draftsPage = recordsStart(a.records) { RecordsAPI.records(limit = 1, offset = 0, status = "draft", readyToSign = true, member = records.first, unassigned = records.second, location = place) }
+        val signedPage = recordsStart(a.records) { RecordsAPI.records(limit = 1, offset = 0, status = "active", member = records.first, unassigned = records.second, location = place) }
         val overduePage = recordsStart(a.followUps) { RecordsAPI.followUps(limit = 1, offset = 0, kind = "care", member = followUps.first, unassigned = followUps.second, dueTo = d.yesterday) }
         val weekPage = recordsStart(a.followUps) { RecordsAPI.followUps(limit = 1, offset = 0, kind = "care", member = followUps.first, unassigned = followUps.second, dueFrom = d.today, dueTo = d.weekEnd) }
         val paperworkPage = recordsStart(a.followUps) { RecordsAPI.followUps(limit = page, offset = 0, kind = "paperwork", member = if (a.followUpsAnyone) null else mine) }
-        val toSignPage = recordsStart(a.records && a.signRecords) { RecordsAPI.records(limit = page, offset = 0, status = "draft", readyToSign = true, member = if (a.assignAnyone) null else mine) }
-        val unfinishedPage = recordsStart(a.records) { RecordsAPI.records(limit = page, offset = 0, status = "draft", unfinished = true, member = if (a.assignAnyone) null else mine) }
+        val toSignPage = recordsStart(a.records && a.signRecords) { RecordsAPI.records(limit = page, offset = 0, status = "draft", readyToSign = true, member = if (a.assignAnyone) null else mine, location = place) }
+        val unfinishedPage = recordsStart(a.records) { RecordsAPI.records(limit = page, offset = 0, status = "draft", unfinished = true, member = if (a.assignAnyone) null else mine, location = place) }
         val clientsPage = recordsStart { RecordsAPI.clients(limit = 50, member = clients.first, unassigned = clients.second) }
 
         drafts = draftsPage.await()?.total
@@ -311,8 +312,9 @@ class RecordsListModel(private val scope: CoroutineScope, private val initialVie
             val moreUnfinished = a.records && unfinishedOffset < unfinishedTotal
 
             val paperworkPage = recordsStart(morePaperwork) { RecordsAPI.followUps(limit = page, offset = paperworkOffset, kind = "paperwork", member = if (a.followUpsAnyone) null else mine) }
-            val toSignPage = recordsStart(moreToSign) { RecordsAPI.records(limit = page, offset = toSignOffset, status = "draft", readyToSign = true, member = if (a.assignAnyone) null else mine) }
-            val unfinishedPage = recordsStart(moreUnfinished) { RecordsAPI.records(limit = page, offset = unfinishedOffset, status = "draft", unfinished = true, member = if (a.assignAnyone) null else mine) }
+            val place = location
+            val toSignPage = recordsStart(moreToSign) { RecordsAPI.records(limit = page, offset = toSignOffset, status = "draft", readyToSign = true, member = if (a.assignAnyone) null else mine, location = place) }
+            val unfinishedPage = recordsStart(moreUnfinished) { RecordsAPI.records(limit = page, offset = unfinishedOffset, status = "draft", unfinished = true, member = if (a.assignAnyone) null else mine, location = place) }
 
             paperworkPage.await()?.let { more ->
                 val known = paperwork.map { it.id }.toSet()

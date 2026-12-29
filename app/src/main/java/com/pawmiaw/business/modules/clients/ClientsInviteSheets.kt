@@ -331,7 +331,7 @@ private fun ClientsInvitePetSelector(activePets: List<ClientsPet>, selected: Set
                     activePets.forEach { pet -> ClientsInvitePetTile(pet, active = !pet.isLinked && pet.id in selected) { toggle(pet) } }
                 }
             }
-            if (error != null) Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+            if (error != null) FieldError(error)
         }
     }
 }
@@ -453,7 +453,7 @@ fun ClientsBulkInviteSheet(
                     }
                 }
             }
-            if (error != null) Text(error, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+            if (error != null) FieldError(error)
             ClientsBulkInviteList(
                 pager = pager,
                 query = query.value,
@@ -499,7 +499,7 @@ private fun ClientsBulkInviteList(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .border(Theme.borderWidth, if (invalid) Theme.coral else Theme.borderSoft, shape),
+            .border(Theme.borderWidth, if (invalid) Theme.destructive else Theme.borderSoft, shape),
     ) {
         when {
             !pager.loadedOnce && pager.isLoading -> LoadingState()

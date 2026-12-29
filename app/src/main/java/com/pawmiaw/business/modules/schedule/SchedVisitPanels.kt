@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +46,7 @@ import com.pawmiaw.business.records.RecordsCorrection
 import com.pawmiaw.business.services.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -65,6 +65,11 @@ import java.time.Instant
 //  bill's summary.
 //
 
+/** The visit's page asks what is being written (the note, the report) to be saved now. */
+object SchedNoteSync {
+    val flush = MutableSharedFlow<String>(extraBufferCapacity = 4)
+}
+
 // MARK: - The journey
 
 /** A step of the visit (arrive, the visit, sign, pay), shown as one of the header's numbers. */
@@ -76,11 +81,11 @@ data class SchedJourneyStep(
     val state: State,
     val systemImage: String,
 ) {
-    enum class State { done, now, next, attention, skip }
+    enum class State { done, now, next, waiting, attention, skip }
 
     /**
      * The header's stat (web `journeyStat`): done is ticked, where the visit is now is
-     * underlined, what needs someone reads red, what is still to come is quieter.
+     * underlined, what waits on someone is mango, what is missing reads red, what is still to come is quieter.
      */
     val stat: ModuleStat
         @Composable get() = ModuleStat(
@@ -88,7 +93,8 @@ data class SchedJourneyStep(
             icon = if (state == State.done) "check" else systemImage,
             accent = when (state) {
                 State.done -> Theme.lime
-                State.attention -> Theme.pink
+                State.attention -> Theme.destructive
+                State.waiting -> Theme.mango
                 State.now -> Theme.aqua
                 else -> Theme.surfaceMuted
             },
@@ -173,7 +179,7 @@ fun SchedVisitBanners(
                 else -> L("Cancelled")
             }
             Banner(
-                BannerTone.danger,
+                BannerTone.info,
                 if (a.status == "no_show") L("They didn’t come") else cancelledTitle,
                 listOf(outcome ?: a.cancelReason, fee).mapNotNull { it.nonEmpty }.joinToString(" · ").nonEmpty,
             )
@@ -236,13 +242,13 @@ private fun Banner(tone: BannerTone, title: String, body: String?, showsActions:
  * tinted by the step, a 56 well, a Fredoka 24 title, the line, then what comes next.
  */
 @Composable
-private fun SchedLockCard(icon: String, iconInk: Color, tint: Color, border: Double, fill: Double, content: @Composable () -> Unit) {
+private fun SchedLockCard(icon: String, iconInk: Color, tint: Color, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(Theme.cardRadius)
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Theme.wash(tint, fill), shape)
-            .dashedBorder(Theme.borderWidth, Theme.mix(if (tint == Theme.aqua) Theme.blue else tint, border, Theme.borderSoft), Theme.cardRadius, on = 5.dp, off = 4.dp)
+            .background(Theme.cardBand(tint), shape)
+            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.cardRadius, on = 5.dp, off = 4.dp)
             .padding(horizontal = 24.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -296,7 +302,7 @@ fun SchedArrivalLock(
         if (text.endsWith(".")) text else "$text."
     }
     Box(modifier) {
-        SchedLockCard(icon = "door-open", iconInk = Theme.blue, tint = Theme.aqua, border = 40.0, fill = 8.0) {
+        SchedLockCard(icon = "door-open", iconInk = Theme.blue, tint = Theme.aqua) {
             Text(
                 when (dayWhen) {
                     "future" -> LF("%@ comes another day", pet)
@@ -309,7 +315,7 @@ fun SchedArrivalLock(
             Text(
                 sentence + " " + L("The note, the charges and the report open when you register the arrival. Until then, read the chart to prepare."),
                 style = Theme.text(14), color = Theme.inkSoft, textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 448.dp).padding(top = 4.dp),
+                modifier = Modifier.padding(top = 4.dp),
             )
             if (onArrive != null) {
                 // Whoever can see the pet starts the visit as it arrives; the front desk sends it to the waiting room.
@@ -346,7 +352,7 @@ fun SchedWaitingLock(
         appointment.room?.let { add(L("Room") to it) }
     }
     Box(modifier) {
-        SchedLockCard(icon = "clock-3", iconInk = Theme.inkStrong, tint = Theme.lime, border = 60.0, fill = 10.0) {
+        SchedLockCard(icon = "clock-3", iconInk = Theme.inkStrong, tint = Theme.lime) {
             Text(
                 LF("%@ is waiting · %@ min", appointment.petName, waited.toString()),
                 style = Theme.heading(24), color = Theme.inkStrong, textAlign = TextAlign.Center,
@@ -355,10 +361,10 @@ fun SchedWaitingLock(
             Text(
                 L("The note, the records, the report and the charges open when the visit starts."),
                 style = Theme.text(14), color = Theme.inkSoft, textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 448.dp).padding(top = 4.dp),
+                modifier = Modifier.padding(top = 4.dp),
             )
             if (facts.isNotEmpty()) {
-                Column(Modifier.widthIn(max = 448.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val box = RoundedCornerShape(Theme.boxRadius)
                     facts.forEach { (label, value) ->
                         Column(
@@ -391,8 +397,8 @@ fun SchedToSignBanner(count: Int, vetName: String?, modifier: Modifier = Modifie
     Row(
         modifier
             .fillMaxWidth()
-            .background(Theme.wash(Theme.lime, 12.0), shape)
-            .border(Theme.borderWidth, Theme.lime, shape)
+            .background(Theme.surface, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
@@ -455,17 +461,21 @@ fun SchedVisitClosing(
             ) {
                 Box(Modifier.size(24.dp).background(disc, CircleShape), contentAlignment = Alignment.Center) { Glyph(icon, 14.dp, tint = ink) }
                 Text(check.label, style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong, modifier = Modifier.width(96.dp))
-                Text(
-                    check.value,
-                    style = Theme.text(14, if (check.state == SchedClosingCheck.State.ok || check.state == SchedClosingCheck.State.pending) FontWeight.Normal else FontWeight.Bold),
-                    color = when (check.state) {
-                        SchedClosingCheck.State.missing -> Theme.destructive
-                        SchedClosingCheck.State.warn -> Theme.inkStrong
-                        else -> Theme.inkSoft
-                    },
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                if (check.state == SchedClosingCheck.State.missing) {
+                    Chip.missing(check.value)
+                } else {
+                    Text(
+                        check.value,
+                        style = Theme.text(14, if (check.state == SchedClosingCheck.State.ok || check.state == SchedClosingCheck.State.pending) FontWeight.Normal else FontWeight.Bold),
+                        color = when (check.state) {
+                            SchedClosingCheck.State.missing -> Theme.destructive
+                            SchedClosingCheck.State.warn -> Theme.inkStrong
+                            else -> Theme.inkSoft
+                        },
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
         RowDivider()
@@ -908,6 +918,8 @@ fun SchedVisitNote(
     }
     LaunchedEffect(online) { if (online && state == NoteSaveState.error && failures > 0) flushSoon() }
     val leave by rememberUpdatedState { if (state == NoteSaveState.dirty && !correctionWaits()) flushSoon() }
+    // Finishing the visit doesn't leave the last words behind.
+    LaunchedEffect(appointment.id) { SchedNoteSync.flush.collect { if (it == appointment.id) leave() } }
     DisposableEffect(Unit) { onDispose { leave() } }
     AsksToSign(askToSign) { askToSign = null }
     if (discardingAside) {
@@ -1130,7 +1142,10 @@ fun SchedVisitBillCard(
     val nav = LocalNavigator.current
     SectionCard(
         title = L("The visit’s bill"), icon = "receipt", accent = Theme.blue, modifier = modifier,
-        trailing = { StatusChip(text = stage.label, state = stage.state) },
+        trailing = {
+            if (stage == SchedBillStage.needsPrice || stage == SchedBillStage.noBill) Chip.missing(stage.label)
+            else StatusChip(text = stage.label, state = stage.state)
+        },
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (invoice != null) {
@@ -1150,7 +1165,7 @@ fun SchedVisitBillCard(
                             }
                         }
                         if (line.needsPrice) {
-                            StatusChip(text = L("Needs a price"), state = ProviderState.waiting, modifier = Modifier.alignByBaseline())
+                            Box(Modifier.alignByBaseline()) { Chip.missing(L("Needs a price")) }
                         } else {
                             Text(Money.format(line.lineTotalAmount, currency), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong, modifier = Modifier.alignByBaseline())
                         }
@@ -1245,7 +1260,7 @@ fun SchedVisitGroupCard(appointment: SchedAppointment, modifier: Modifier = Modi
                 Modifier
                     .padding(top = 12.dp)
                     .fillMaxWidth()
-                    .background(Theme.wash(Theme.aqua, 14.0), box)
+                    .background(Theme.surfaceMuted, box)
                     .plainButton { session = group.id }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

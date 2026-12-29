@@ -624,7 +624,7 @@ fun SvcCareCard(
                         spacing = 12.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .dashedBorder(Theme.borderWidth, Theme.mix(Theme.blue, 30.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
+                            .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                             .padding(14.dp),
                     ) {
                         Box(
@@ -1029,10 +1029,11 @@ private fun SvcDueRow(
 ) {
     val days = item.days ?: SvcTime.daysUntil(item.dueAt) ?: 0
     val small = Theme.text(12)
+    val edge = Theme.cardEdge(tone)
     Column(
         Modifier
             .fillMaxWidth()
-            .drawBehind { drawRect(tone, size = Size(6.dp.toPx(), size.height)) }
+            .drawBehind { edge?.let { drawRect(it, size = Size(6.dp.toPx(), size.height)) } }
             .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

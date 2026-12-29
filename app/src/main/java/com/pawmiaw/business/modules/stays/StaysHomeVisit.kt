@@ -680,7 +680,7 @@ fun StaysVisitMoveSheet(
                     FormNotice(message = L("The family and the owners are told at once, as an incident."))
                     Column(Modifier.formScrollTarget("reason", form), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ChoiceCards(options = reasons, selection = stateOf({ reason }, { value -> reason = value; form.clear("reason") }))
-                        form.error("reason")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+                        form.error("reason")?.let { FieldError(it) }
                     }
                     PMTextField(L("Anything else (optional)"), text = note, key = "note", form = form, multiline = true, icon = "notebook-pen")
                 }

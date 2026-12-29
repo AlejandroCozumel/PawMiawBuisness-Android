@@ -457,7 +457,7 @@ private class SvcHomeVisitsModel(
     fun barVisit(items: List<SvcHomeVisitItem>): SvcHomeVisitItem? {
         val blocked = outbox.failed.map { it.itemId }.toSet()
         val open = items.filter { it.id !in blocked }
-        return open.firstOrNull { it.phase == "in_progress" && it.actions?.finish == true }
+        return open.filter { it.phase == "in_progress" && it.actions?.finish == true }.maxByOrNull { it.arrivedAt ?: it.startsAt }
             ?: open.filter { it.actions?.arrive == true }.minByOrNull { it.startsAt }
     }
 
@@ -596,6 +596,11 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
                         actionTitle = L("Got it"),
                     ) { model.markNoticeSeen() }
                 }
+                outbox.stillOpen.filter { open -> day.items.none { it.appointmentId==open.appointmentId } }.forEach { open ->
+                    NoticeCard(tone=NoticeCard.Tone.problem,title=LF("%@’s visit is still open",open.petName),
+                        message=LF("%1\$@, started %2\$@. If it ended, finish it so the family knows.",open.serviceLabel,open.startedAt?.let { DateText.dayTime(it) } ?: "—"),
+                        actionTitle=L("Open visit")) { outbox.forgetStillOpen(open.appointmentId); model.push(ProviderRoute.appointment(open.appointmentId)) }
+                }
                 DayGlide(glide, spacing = 16.dp) {
                     if (shown.isEmpty()) {
                         EmptyState(
@@ -608,7 +613,12 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
                             panel = true,
                         )
                     } else {
-                        val next = shown.firstOrNull { it.actions?.arrive == true }
+                        val open = shown.filter { !it.isStay && it.phase=="in_progress" && it.actions?.finish==true && it.assigned!=null }
+                        open.groupBy { it.assigned?.id }.values.flatMap { mine -> mine.sortedBy { it.arrivedAt ?: it.startsAt }.dropLast(1) }.sortedBy { it.startsAt }.forEach { item ->
+                            NoticeCard(tone=NoticeCard.Tone.problem,title=LF("%@’s visit is still open",item.petNames),
+                                message=LF("Started at %@. The next one is under way: if this one ended, finish it so the family knows.",SvcTime.clock(item.arrivedAt ?: item.startsAt,day.timeZone)),
+                                actionTitle=L("Finish it")) { model.finish(item) }
+                        }
                         val pending = outbox.pending
                         val refused = outbox.failed
                         val handlers = model.handlers
@@ -616,7 +626,7 @@ private fun SvcHomeVisitsPageBody(model: SvcHomeVisitsModel) {
                             shown.forEach { item ->
                                 key(item.id) {
                                     SvcVisitCard(
-                                        item = item, day = day, now = now, highlight = model.isToday && next?.id == item.id,
+                                        item = item, day = day, now = now,
                                         pressing = pending[item.id]?.holdsNextPress == true, handlers = handlers,
                                         pending = pending[item.id], failed = refused.filter { it.itemId == item.id },
                                         tracker = if (tracker.appointmentId != null && tracker.appointmentId == item.appointmentId) tracker else null,
@@ -898,7 +908,7 @@ object SvcHomeRules {
         "denied" -> L("No location: permission denied")
         "unavailable" -> L("No location: not available")
         "timeout" -> L("No location: it took too long")
-        "unsupported" -> L("No location: this browser can’t give it")
+        "unsupported" -> L("No location: this device can’t give it")
         "inaccurate", "stale" -> L("No location: too imprecise")
         "not_sent" -> L("No location: recorded from another app")
         else -> L("No location was saved")
@@ -973,7 +983,7 @@ private fun SvcTeamProgress(
     }
 
     Column(Modifier.listCard()) {
-        Box(Modifier.fillMaxWidth().background(Theme.wash(Theme.lavender, 22.0))) {
+        Box(Modifier.fillMaxWidth().background(Theme.surfaceMuted)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1041,7 +1051,7 @@ private fun SvcNextVisitBar(
             .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
             .softShadow(shape, Theme.navy.copy(alpha = 0.14f), radius = 24.dp, y = 24.dp)
             .background(Theme.surface, shape)
-            .border(Theme.borderWidth, if (over) Theme.mango else Theme.blue, shape)
+            .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

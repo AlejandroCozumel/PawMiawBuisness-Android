@@ -114,7 +114,7 @@ fun PlacesSwitcherMenu(
     val others = workspace.workspaces.filter { it.clinicId != workspace.current?.clinicId }
     // Owners and admins who edit the business add locations, whatever how many it has today.
     val canAddLocations = workspace.can(Permission.workspaceEdit) && workspace.isOwnerOrAdmin
-    val canRelocate = workspace.canSeeAllLocations && workspace.can(Permission.appointmentsView)
+    val canRelocate = workspace.isOwnerOrAdmin && workspace.can(Permission.appointmentsView) && workspace.allLocations.any { it.status == "paused" }
     // The pages the sidebar lets this person into.
     val showsLocations = ProviderSection.locations.isVisible(workspace, olfatoShown = false, pharmacyShown = false)
     val showsSettings = ProviderSection.settings.isVisible(workspace, olfatoShown = false, pharmacyShown = false)
@@ -263,7 +263,7 @@ fun PlacesSwitcherMenu(
     }
 
     LaunchedEffect("${workspace.current?.clinicId ?: ""}-$canRelocate-${workspace.scopeVersion}") {
-        if (!(canRelocate && workspace.multiLocation)) {
+        if (!canRelocate) {
             toRelocate = 0
             return@LaunchedEffect
         }

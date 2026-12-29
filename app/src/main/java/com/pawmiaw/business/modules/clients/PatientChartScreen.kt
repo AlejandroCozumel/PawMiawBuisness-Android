@@ -214,7 +214,7 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
     val access = ClientsChartAccess(chart?.viewer, reading)
     val canCreateRecords = access.changesAsClient && workspace.can(Permission.recordsCreate) && (workspace.can(Permission.recordsAssignSelf) || workspace.can(Permission.recordsAssignAnyone))
     val canBook = access.opensClient && workspace.can(Permission.appointmentsCreate)
-    val canWeigh = access.changes && (workspace.can(Permission.petsEdit) || workspace.can(Permission.appointmentsEdit))
+    val canWeigh = chart?.isArchived != true && access.changes && (workspace.can(Permission.petsEdit) || workspace.can(Permission.appointmentsEdit))
     val canEditPet = access.changesAsClient && workspace.can(Permission.petsEdit)
     val wide = LocalSizeClass.current == SizeClass.regular
 
@@ -296,7 +296,7 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
                 ModuleStat(
                     "balance", label = L("Balance"), value = if (owes) Money.format(balance.client, currency = balance.currency) else L("Nothing owed"),
                     hint = if (owes) LF("%@ owes", NameText.firstName(chart.client.name)) else null, icon = "circle-dollar-sign", accent = Theme.pink,
-                    attention = owes, active = tab.value == ClientsChartTab.billing, action = { tab.value = ClientsChartTab.billing },
+                    active = tab.value == ClientsChartTab.billing, action = { tab.value = ClientsChartTab.billing },
                 ),
             )
         }
@@ -334,7 +334,8 @@ fun ClientsChartView(clientId: String, petId: String, modifier: Modifier = Modif
                 }
             }
         } else {
-            Text(L("No phone"), style = Theme.text(14), color = Theme.inkSoft)
+            if (chart.client.email.nonEmpty == null && chart.client.onPawMiaw != true && chart.client.householdId == null) Chip.missing(L("No phone"))
+            else Text(L("No phone"), style = Theme.text(14), color = Theme.inkSoft)
         }
         // It reads the pet's own link: a pet not matched to the family's stays clinic-only.
         ClientsLinkBadge(linked = chart.pet.linked == true)

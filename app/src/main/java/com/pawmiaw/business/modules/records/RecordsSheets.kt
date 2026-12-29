@@ -233,7 +233,7 @@ fun RecordsWaiveSheet(followUp: RecordsFollowUp, modifier: Modifier = Modifier) 
                         modifier = Modifier.semantics { contentDescription = why },
                     )
                     form.error("reason")?.let { problem ->
-                        Text(problem, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                        FieldError(problem)
                     }
                 }
                 if (reason.value == "other") {

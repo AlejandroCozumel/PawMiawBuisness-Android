@@ -199,7 +199,7 @@ private fun SvcGroomingPage() {
             ),
             ModuleStat(
                 id = "ready", label = L("Ready for pickup"), value = shown?.let { "${it.ready}" } ?: "—",
-                icon = "package-check", accent = Theme.lime, attention = (shown?.ready ?: 0) > 0,
+                icon = "package-check", accent = Theme.mango,
             ),
         )
         if (canSeePets) {
@@ -511,7 +511,7 @@ private fun SvcGroomCard(
     val next = SvcGroomStage.next(stage, simple = simple)
     val previous = SvcGroomStage.previous(stage, simple = simple)
     val shape = RoundedCornerShape(Theme.boxRadius)
-    val edge = ProviderState.groom(stage).color
+    val edge = Theme.cardEdge(ProviderState.groom(stage).color)
     val shadow = Color.Black.copy(alpha = 0.08f)
     // One nobody has taken shows the care role its care card, not its chart.
     val opensChart = Workspace.shared.opensChart(taken = item.groomer != null)
@@ -537,7 +537,7 @@ private fun SvcGroomCard(
             .shadow(2.dp, shape, clip = false, ambientColor = shadow, spotColor = shadow)
             .clip(shape)
             .background(Theme.surface)
-            .drawBehind { drawRect(edge, size = Size(4.dp.toPx(), size.height)) }
+            .drawBehind { edge?.let { drawRect(it, size = Size(4.dp.toPx(), size.height)) } }
             .border(Theme.borderWidth, Theme.borderSoft, shape)
             .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -672,7 +672,7 @@ private fun SvcGroomCard(
                         PMButton("PawMiaw", systemImage = "smartphone", variant = ButtonVariant.outline, size = ButtonSize.header, enabled = !busy) { onTell("app") }
                     }
                     if (item.client.phone.nonEmpty == null && item.client.onPawMiaw != true) {
-                        Text(L("No phone, and not on PawMiaw."), style = Theme.text(12), color = Theme.inkSoft)
+                        Chip.missing(L("No phone, and not on PawMiaw."))
                     }
                 }
                 // Handing the pet over is finishing the visit, and that is where it's charged.

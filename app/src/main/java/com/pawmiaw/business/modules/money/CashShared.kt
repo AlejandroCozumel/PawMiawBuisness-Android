@@ -469,6 +469,7 @@ class CashTenders {
         var reference: String = "",
         /** Bumped when a quick-cash chip fills "Handed over", so its field shows the new figure. */
         var revision: Int = 0,
+        var amountRevision: Int = 0,
     )
 
     var tenders: List<Tender> by mutableStateOf(emptyList())
@@ -547,10 +548,15 @@ class CashTenders {
 
     companion object {
         /** Notes a customer is likely to hand over for this amount: exact, then round figures. */
-        fun quickCash(amount: Int): List<Int> {
+        fun quickCash(amount: Int, currency: String? = null): List<Int> {
             if (amount <= 0) return emptyList()
             val options = mutableListOf(amount)
-            for (step in listOf(5000, 10_000, 20_000, 50_000, 100_000)) {
+            val steps = when ((currency ?: Workspace.shared.currency).uppercase()) {
+                "USD", "CAD", "EUR" -> listOf(500, 1000, 2000, 5000, 10_000)
+                "COP", "CLP", "CRC" -> listOf(100_000, 500_000, 1_000_000, 2_000_000, 5_000_000)
+                else -> listOf(5000, 10_000, 20_000, 50_000, 100_000)
+            }
+            for (step in steps) {
                 val rounded = ceil(amount.toDouble() / step.toDouble()).toInt() * step
                 if (rounded > amount && rounded !in options) options.add(rounded)
                 if (options.size >= 4) break
@@ -580,7 +586,10 @@ fun CashTendersView(state: CashTenders, registerOpen: Boolean, modifier: Modifie
                         FlowLayout(spacing = 8.dp, modifier = Modifier.weight(1f)) {
                             for (method in state.methods) {
                                 CashMethodPill(title = CashText.method(method), isOn = tender.method == method) {
-                                    state.update(id) { it.apply { this.method = method } }
+                                    if (method != tender.method) state.update(id) {
+                                        it.copy(method = method, tendered = null, revision = it.revision + 1,
+                                            amount = if (method == "credit") it.amount?.coerceAtMost(state.credit) else it.amount)
+                                    }
                                 }
                             }
                         }
@@ -593,8 +602,19 @@ fun CashTendersView(state: CashTenders, registerOpen: Boolean, modifier: Modifie
                             }
                         }
                     }
+                    if (state.allowBalance && state.tenders.size == 1 && tender.method != "credit" && state.total >= 3) {
+                        FlowLayout(spacing = 8.dp) {
+                            for (percent in listOf(30, 50, 100)) {
+                                val cents = ((state.total.toLong() * percent + 50) / 100).toInt()
+                                CashMethodPill(title = LF("%d%% of balance", percent), isOn = tender.amount == cents) {
+                                    state.update(id) { it.copy(amount = cents, tendered = null,
+                                        amountRevision = it.amountRevision + 1, revision = it.revision + 1) }
+                                }
+                            }
+                        }
+                    }
                     FormGrid {
-                        key("$id-${tender.method}-amount") {
+                        key("$id-${tender.method}-amount-${tender.amountRevision}") {
                             MoneyField(
                                 label = L("Amount"),
                                 cents = stateOf({ state.tenders.firstOrNull { it.id == id }?.amount }, { value -> state.update(id) { it.apply { amount = value } } }),
@@ -619,7 +639,7 @@ fun CashTendersView(state: CashTenders, registerOpen: Boolean, modifier: Modifie
                     }
                     if (tender.method == "cash") {
                         run {
-                            val quick = CashTenders.quickCash(tender.amount ?: 0)
+                            val quick = CashTenders.quickCash(tender.amount ?: 0, state.currency)
                             if (quick.isNotEmpty()) {
                                 FlowLayout(spacing = 8.dp) {
                                     for (value in quick) {

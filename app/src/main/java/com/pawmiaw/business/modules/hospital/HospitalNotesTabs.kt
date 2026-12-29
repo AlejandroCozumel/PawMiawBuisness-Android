@@ -103,6 +103,8 @@ fun HospUpdatesTab(model: HospDetailModel, detail: HospDetail, canCare: Boolean,
                     minimum = 140.dp,
                 )
                 if (!onApp) HospHint(text = L("The family isn’t on PawMiaw: updates stay with the team. Call them."))
+                else if (toFamily) FormNotice(FormNotice.Tone.warn, message = LF("Visible to %@ in PawMiaw.", detail.client?.name ?: L("the family")), icon = "users")
+                else HospHint(text = L("Team only — never shown to the family."))
                 PMTextField(
                     L("Message"), text = message, key = "message", form = form,
                     prompt = if (toFamily) LF("e.g. %@ ate a little and is resting. Fluids continue tonight.", detail.patient?.name ?: L("the patient"))
@@ -117,7 +119,7 @@ fun HospUpdatesTab(model: HospDetailModel, detail: HospDetail, canCare: Boolean,
                         minimum = 120.dp,
                     )
                 }
-                PhotoField(label = L("Photo"), draft = photo, allowsRemove = false)
+                PhotoField(label = L("Photo"), draft = photo, allowsRemove = true)
                 PMButton(if (toFamily) L("Send to the family") else L("Save note"), systemImage = "send", fullWidth = true, isWorking = sending) { send() }
             }
         }
@@ -130,7 +132,7 @@ fun HospUpdatesTab(model: HospDetailModel, detail: HospDetail, canCare: Boolean,
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(if (teamOnly) Theme.surface else Theme.wash(Theme.aqua, 8.0), shape)
+                    .background(if (teamOnly) Theme.surface else Theme.surfaceMuted, shape)
                     .then(
                         if (teamOnly) Modifier.dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.cardRadius, on = 5.dp, off = 4.dp)
                         else Modifier.border(Theme.borderWidth, Theme.borderSoft, shape)
@@ -287,7 +289,7 @@ fun HospBillTab(detail: HospDetail, canManage: Boolean, modifier: Modifier = Mod
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(hospLineLabel(line.label ?: ""), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
-                                    if (line.needsPrice) Chip(text = L("Needs a price"), tone = Chip.Tone.custom(Theme.mango), dot = Theme.mango, percent = 18.0)
+                                    if (line.needsPrice) Chip.missing(L("Needs a price"))
                                     line.description.nonEmpty?.let { Text(hospLineDescription(it), style = Theme.text(12), color = Theme.inkSoft) }
                                 }
                                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -303,21 +305,21 @@ fun HospBillTab(detail: HospDetail, canManage: Boolean, modifier: Modifier = Mod
                     }
                     if (unpriced > 0) {
                         RowDivider()
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(Theme.wash(Theme.mango, 14.0))
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Glyph("triangle-alert", 14.dp, tint = Theme.mango, modifier = Modifier.padding(top = 1.dp))
-                            Text(
+                        NoticeCard(tone = NoticeCard.Tone.problem, title =
+
+
+
+
+
+
+
+
+
                                 if (unpriced == 1) L("A line has no price: the bill can’t be charged until it has one, or is marked a courtesy.")
                                 else LF("%d lines have no price: the bill can’t be charged until they have one, or are marked a courtesy.", unpriced),
-                                style = Theme.text(12, FontWeight.Bold), color = Theme.inkStrong,
-                            )
-                        }
+                                )
+
+
                     }
                 }
             } else {

@@ -277,7 +277,7 @@ fun StaysHomeStayView(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .background(Theme.wash(Theme.blue, 10.0), RoundedCornerShape(Theme.boxRadius))
+                    .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 FlowLayout(spacing = 12.dp) {
@@ -518,7 +518,7 @@ fun StaysHomeStayView(
         ) {
             if (cards.isNotEmpty()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (update in cards) StaysReportCardView(update = update, pets = stay.petList, sentToFamily = true, zone = home.zone)
+                    for (update in cards) StaysReportCardView(update = update, pets = stay.petList, sentToFamily = stay.familyOnApp, zone = home.zone)
                 }
             }
         }
@@ -795,7 +795,7 @@ private fun StaysHomeFinishSheet(stay: StaysStay, home: StaysHomeDetail) {
             if (noRate) {
                 // No rate bills the nights or visits at $0: the server keeps that bill a draft until it has a price.
                 FormNotice(
-                    tone = FormNotice.Tone.warn,
+                    tone = if (createInvoice.value) FormNotice.Tone.danger else FormNotice.Tone.info,
                     message = if (createInvoice.value) L("No rate: the bill stays a draft until you put a price on it.") else L("No rate: nothing to charge for the nights or visits."),
                 )
             } else {
@@ -822,7 +822,7 @@ private fun StaysHomeFinishSheet(stay: StaysStay, home: StaysHomeDetail) {
                             }),
                             invalid = form.error("keys") != null,
                         )
-                        form.error("keys")?.let { Text(it, style = Theme.text(12, FontWeight.Medium), color = Theme.coral) }
+                        form.error("keys")?.let { FieldError(it) }
                     }
                 }
             }

@@ -67,7 +67,7 @@ object InboxRoutes {
             "account" -> ProviderRoute.section(ProviderSection.accountSecurity)
             "schedule", "agenda" -> ProviderRoute.section(ProviderSection.schedule)
             "grooming" -> ProviderRoute.section(ProviderSection.grooming)
-            "groups" -> ProviderRoute.section(ProviderSection.groups)
+            "groups" -> query["session"].nonEmpty?.let { ProviderRoute.groupSession(it) } ?: ProviderRoute.section(ProviderSection.groups)
             "home-visits" -> ProviderRoute.section(ProviderSection.homeVisits)
             "patients" -> ProviderRoute.section(ProviderSection.patients)
             "due" -> ProviderRoute.section(ProviderSection.due)

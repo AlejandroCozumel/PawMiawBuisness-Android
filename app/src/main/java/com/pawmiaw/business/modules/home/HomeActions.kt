@@ -334,37 +334,47 @@ class HomeActions(private val scope: CoroutineScope) {
         route = ProviderRoute.bookVisit(BookingPrefill(day = day))
     }
 
-    fun walkIn(clientId: String? = null, petId: String? = null, notes: String? = null, visitId: String? = null) {
-        route = ProviderRoute.bookVisit(BookingPrefill(clientId = clientId, petId = petId, notes = notes, walkIn = true, visitId = visitId))
+    fun walkIn(clientId: String? = null, petId: String? = null, notes: String? = null, visitId: String? = null, onTheWayId: String? = null, emergency: Boolean = false) {
+        route = ProviderRoute.bookVisit(BookingPrefill(clientId = clientId, petId = petId, notes = notes, walkIn = true, visitId = visitId, onTheWayId = onTheWayId, emergency = emergency))
     }
 
-    /** "Ya llegaron" on a family's "voy en camino": the warning leaves Home and the walk-in opens with what is known. */
+    // Saving the emergency walk-in acknowledges the arrival.
     fun arrived(arrival: HomeArrival) {
-        quickAction = QuickConfirmation(L("They’ve arrived"), arrival.pet?.name, "door-open") { arrivedConfirmed(arrival) }
+        val linked = arrival.linked == true
+        walkIn(
+            clientId = if (linked) arrival.client?.id else null,
+            petId = if (linked) arrival.pet?.providerClientPetId else null,
+            notes = arrival.message.nonEmpty,
+            onTheWayId = arrival.id,
+            emergency = true,
+        )
     }
 
-    private fun arrivedConfirmed(arrival: HomeArrival) {
-        if (!begin(arrival.id)) return
-        scope.launch {
-            try {
-                API.send("POST", "/provider-hospital/arrivals/${arrival.id}/arrived", mapOf("appointmentId" to null))
-                announceDataChanged()
-                // Not ported yet: the booking hand-off carries no `onTheWayId`, so the warning is closed here first.
-                val linked = arrival.linked == true
-                walkIn(
-                    clientId = if (linked) arrival.client?.id else null,
-                    petId = if (linked) arrival.pet?.providerClientPetId else null,
-                    notes = arrival.message.nonEmpty,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Toast.error(e)
-            } finally {
-                busy.remove(arrival.id)
-            }
-        }
-    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     // MARK: The day, sessions, grooms and home visits
 

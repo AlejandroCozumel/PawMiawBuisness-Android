@@ -522,7 +522,7 @@ fun StockDetailSheet(
                         val red = Theme.destructive
                         FilterChip(title = L("Everything"), isSelected = group == MovementGroup.all, tone = Theme.blue) { group = MovementGroup.all }
                         FilterChip(title = L("Came in"), isSelected = group == MovementGroup.came, tone = done, dot = done) { group = MovementGroup.came }
-                        FilterChip(title = L("Went out"), isSelected = group == MovementGroup.went, tone = red, dot = red) { group = MovementGroup.went }
+                        FilterChip(title = L("Went out"), isSelected = group == MovementGroup.went, tone = Theme.blue, dot = Theme.blue) { group = MovementGroup.went }
                         FilterChip(title = L("Counts"), isSelected = group == MovementGroup.counts, tone = Theme.lime, dot = Theme.lime) { group = MovementGroup.counts }
                     }
                     if (listed.isEmpty()) {
@@ -633,7 +633,7 @@ private fun MovementRow(movement: StockMovement, onRoute: ((ProviderRoute) -> Un
         Text(
             StockText.signed(delta),
             style = Theme.heading(18).monospacedDigit(),
-            color = if (delta < 0) Theme.destructive else ProviderState.done.color,
+            color = if (delta < 0) Theme.inkStrong else ProviderState.done.color,
             textAlign = TextAlign.End,
             modifier = Modifier.width(56.dp),
         )

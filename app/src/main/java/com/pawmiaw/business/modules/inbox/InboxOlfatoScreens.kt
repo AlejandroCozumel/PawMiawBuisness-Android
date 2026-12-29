@@ -888,7 +888,7 @@ fun InboxOlfatoNoticeGate(canConfirm: Boolean, modifier: Modifier = Modifier, co
                     icon = "shield",
                 )
                 if (problem != null) {
-                    Text(problem, style = Theme.text(12, FontWeight.Medium), color = Theme.coral)
+                    FieldError(problem)
                 }
             }
             Row(Modifier.fillMaxWidth()) {

@@ -306,7 +306,7 @@ fun InvitationsScreen(clientId: String? = null, modifier: Modifier = Modifier) {
             stats.add(
                 ModuleStat(
                     "awaiting", label = L("To confirm"), value = "$awaiting", hint = L("Accepted from another account"),
-                    icon = "shield-check", accent = ClientsInvitationWords.state("awaiting_clinic").color, attention = awaiting > 0,
+                    icon = "shield-check", accent = ClientsInvitationWords.state("awaiting_clinic").color,
                     active = status == "awaiting_clinic", action = { toggleStatus("awaiting_clinic") },
                 ),
             )
@@ -439,7 +439,7 @@ fun InvitationsScreen(clientId: String? = null, modifier: Modifier = Modifier) {
                 RowDivider()
                 if (clientFilter != null) {
                     Row(
-                        Modifier.fillMaxWidth().background(Theme.wash(Theme.aqua, 14.0)).padding(horizontal = 16.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth().background(Theme.surfaceMuted).padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -620,7 +620,7 @@ private fun ClientsInvitationRow(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
                 if (awaiting) onReview() else onOpenClient()
             }
-            .then(if (stripe != null) Modifier.clientsLeadingEdge(stripe, 6.dp) else Modifier)
+            .then(Theme.cardEdge(stripe)?.let { Modifier.clientsLeadingEdge(it, 6.dp) } ?: Modifier)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -908,7 +908,7 @@ fun ClientsReviewAcceptanceSheet(
             title = L("Confirm who accepted"),
             subtitle = LF("Invitation for %@", invitation.recipientEmail ?: ""),
             systemImage = "shield-check",
-            accent = ModalAccent.coral,
+            accent = ModalAccent.mango,
             primaryTitle = if (canManage) L("Confirm") else null,
             isWorking = approving,
             cancelTitle = L("Close"),
@@ -939,7 +939,7 @@ private fun AcceptanceAccountBox(invitation: ClientsInvitation) {
     val account = invitation.pendingAcceptance?.account
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(name = account?.name.nonEmpty ?: account?.email ?: "?", size = 40.dp, tint = Theme.coral)
+            Avatar(name = account?.name.nonEmpty ?: account?.email ?: "?", size = 40.dp, tint = Theme.mango)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(account?.name.nonEmpty ?: L("No name on the account"), style = Theme.text(16, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(account?.email ?: "—", style = Theme.text(14), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)

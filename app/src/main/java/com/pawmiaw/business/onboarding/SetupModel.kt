@@ -457,8 +457,8 @@ class OnboardSetupModel {
             }
         }
 
-    val offersBoarding: Boolean get() = state?.offeredServices?.any { it.category == "boarding" } ?: false
-    val offersDaycare: Boolean get() = state?.offeredServices?.any { it.category == "daycare" } ?: false
+    val offersBoarding: Boolean get() = state?.business?.enabledCategories?.contains("boarding") == true || state?.offeredServices?.any { it.category == "boarding" } == true
+    val offersDaycare: Boolean get() = state?.business?.enabledCategories?.contains("daycare") == true || state?.offeredServices?.any { it.category == "daycare" } == true
     val hasVisits: Boolean get() = state?.offeredServices?.any { it.category != "boarding" && it.category != "daycare" } ?: false
 
     val activeRooms: List<OnboardRoom> get() = rooms.filter { (it.status ?: "active") == "active" }

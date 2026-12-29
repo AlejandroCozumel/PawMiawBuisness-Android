@@ -170,22 +170,22 @@ fun TeamCardHeader(
     aside: @Composable () -> Unit = {},
 ) {
     val wide = LocalSizeClass.current == SizeClass.regular
-    val rule = Theme.borderSoft
+    val rule = Theme.cardRule(tint)
     val frame = modifier
         .fillMaxWidth()
-        .then(
-            if (look == TeamCardLook.settings) Modifier.drawBehind {
-                // linear-gradient(105deg, accent 9% → surface 60%)
-                drawRect(
-                    Brush.linearGradient(
-                        0f to tint.copy(alpha = 0.09f),
-                        0.6f to tint.copy(alpha = 0f),
-                        start = Offset(0f, size.height * 0.37f),
-                        end = Offset(size.width, size.height * 0.63f),
-                    )
-                )
-            } else Modifier
-        )
+        .background(Theme.cardBand(tint))
+
+
+
+
+
+
+
+
+
+
+
+
         .teamEdgeRule(rule)
         .padding(horizontal = if (wide) (if (look == TeamCardLook.settings) 24.dp else 20.dp) else 16.dp, vertical = 16.dp)
     if (wide) {

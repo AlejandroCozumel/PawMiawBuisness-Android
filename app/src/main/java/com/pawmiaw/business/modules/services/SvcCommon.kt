@@ -411,7 +411,7 @@ fun SvcReportView(report: SvcReport, compact: Boolean = false, modifier: Modifie
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Theme.wash(Theme.mango, 16.0), RoundedCornerShape(Theme.boxRadius))
+                    .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {

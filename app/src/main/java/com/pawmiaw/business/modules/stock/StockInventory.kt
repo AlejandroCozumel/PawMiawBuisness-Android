@@ -250,7 +250,7 @@ fun StockInventoryPage(
             ModuleStat(
                 "low", label = L("Low stock"), value = if (loaded) "$low" else "—",
                 hint = if (loaded) (if (low > 0) L("Tap to see them") else L("All stocked")) else null,
-                icon = "triangle-alert", accent = Theme.lime, attention = low > 0, active = filter == StockFilter.low,
+                icon = "triangle-alert", accent = Theme.lime, active = filter == StockFilter.low,
                 action = { toggle(StockFilter.low) },
             ),
             ModuleStat(

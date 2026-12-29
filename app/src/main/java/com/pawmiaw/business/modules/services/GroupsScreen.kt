@@ -115,10 +115,10 @@ private fun SvcGroupsPage() {
                 ),
                 ModuleStat(
                     id = "waiting", label = L("Waitlist"), value = if (upcoming == null) "—" else "$waiting", icon = "hourglass", accent = Theme.mango,
-                    attention = waiting > 0, active = tab.value == SvcGroupsTab.upcoming, action = { tab.value = SvcGroupsTab.upcoming },
+                    active = tab.value == SvcGroupsTab.upcoming, action = { tab.value = SvcGroupsTab.upcoming },
                 ),
                 ModuleStat(
-                    id = "reports", label = L("Reports to fill"), value = if (past == null) "—" else "$reports", icon = "clipboard-list", accent = Theme.pink,
+                    id = "reports", label = L("Reports to fill"), value = if (past == null) "—" else "$reports", icon = "clipboard-list", accent = if (reports > 0) Theme.destructive else Theme.inkSoft,
                     attention = reports > 0, active = tab.value == SvcGroupsTab.past, action = { tab.value = SvcGroupsTab.past },
                 ),
             ),
@@ -309,7 +309,7 @@ private fun SvcSessionDayRow(session: SvcSession, past: Boolean, modifier: Modif
             val missing = session.reportsMissing
             val waitingCount = session.waitlistCount
             if (past && missing != null && missing > 0) {
-                Text(LF("%d reports to fill", missing), style = bold, color = Theme.pink)
+                Chip.missing(LF("%d reports to fill", missing))
             } else if (waitingCount != null && waitingCount > 0) {
                 Text(LF("%d waiting", waitingCount), style = bold, color = Theme.inkSoft)
             }
@@ -346,7 +346,7 @@ fun SvcTodaySessionCard(
 
     suspend fun load() {
         try {
-            session = API.get<SvcSessionDetail>("/provider-sessions/$sessionId")
+            session = svcReadSession(sessionId)
             failed = null
         } catch (e: CancellationException) {
             throw e
@@ -363,7 +363,7 @@ fun SvcTodaySessionCard(
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.size(44.dp).background(Theme.wash(Theme.lime, 35.0), RoundedCornerShape(Theme.boxRadius)),
+                            Modifier.size(44.dp).background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Glyph(if (shown.serviceCategory == "trainer") "graduation-cap" else "dog", 20.dp, tint = Theme.inkStrong)
@@ -406,6 +406,7 @@ fun SvcTodaySessionCard(
                                 color = Theme.inkStrong,
                             )
                         }
+                        SvcSessionSignals(shown)
                         SvcSessionRoster(session = shown, push = push) { load() }
                     }
                 }
@@ -499,7 +500,7 @@ fun SvcGroupSessionsPointer(
                     .fillMaxWidth()
                     .plainButton { push(SvcSessionRoute.provider(ProviderRoute.section(ProviderSection.groups))) }
                     .background(Theme.surface, shape)
-                    .dashedBorder(Theme.borderWidth, Theme.mix(Theme.blue, 45.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
+                    .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.boxRadius, 5.dp, 4.dp)
                     .padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -546,10 +547,19 @@ fun SvcSessionMoveButtons(
         working = true
         scope.launch {
             try {
-                val result = SvcAPI.send<SvcSessionMoveResult>(
-                    "POST", "/provider-sessions/${session.id}/$action",
-                    body = if (everyone) mapOf("everyone" to true) else emptyMap(),
+                // The last of the route is with the server before the walk closes.
+                if (action == "finish") SvcGroupWalkRecorder.flush(session.id)
+                val answer = svcOutbox().press(
+                    "group_$action", session.id, "/provider-sessions/${session.id}/$action",
+                    if (everyone) mapOf("everyone" to kotlinx.serialization.json.JsonPrimitive(true)) else emptyMap(),
                 )
+                if (action == "start") SvcGroupWalkRecorder.started(session)
+                if (answer == null) {
+                    Toast.show(L("Saved · will send when there’s signal"))
+                    reload()
+                    return@launch
+                }
+                val result = API.json.decodeFromString<SvcSessionMoveResult>(answer.decodeToString())
                 val moved = result.moved?.size ?: 0
                 if (action == "start") {
                     Toast.show(if (moved == 1) L("Started with 1 pet.") else LF("Started with %d pets.", moved))

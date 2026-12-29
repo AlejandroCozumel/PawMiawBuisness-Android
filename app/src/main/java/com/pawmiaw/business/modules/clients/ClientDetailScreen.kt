@@ -318,7 +318,7 @@ fun ClientDetailScreen(clientId: String, modifier: Modifier = Modifier) {
                             onInvitations = { pushed = ClientsPush.invitations(client.id) },
                             onCombine = { mergingClient = true },
                             onRestore = { restoring = ClientsRestoreTarget.client(id = client.id, name = client.ownerName) },
-                            onArchive = { owed -> closing = ClientsClosingTarget.archiveClient(id = client.id, name = client.ownerName, firstName = client.ownerFirstName.nonEmpty ?: client.ownerName, owed = owed) },
+                            onArchive = { owed, credit -> closing = ClientsClosingTarget.archiveClient(id = client.id, name = client.ownerName, firstName = client.ownerFirstName.nonEmpty ?: client.ownerName, owed = owed, credit = credit) },
                         )
                         if (client.isArchived) {
                             ClientsClosingBanner(
@@ -521,20 +521,21 @@ private fun ClientDetailHeader(
     onInvitations: () -> Unit,
     onCombine: () -> Unit,
     onRestore: () -> Unit,
-    onArchive: (String?) -> Unit,
+    onArchive: (String?, String?) -> Unit,
 ) {
     val workspace = Workspace.shared
     val openURL = rememberOpenURL()
     val phone = client.ownerPhone.nonEmpty
     val email = client.ownerEmail.nonEmpty
     val contact = listOfNotNull(phone, email).joinToString(" · ").nonEmpty ?: L("No contact details yet")
+    val missingContact = phone == null && email == null && !client.isLinked && !client.isArchived
     val book = canBook && !client.isArchived
     val tel = ContactLinks.phone(phone)
     val whatsapp = ContactLinks.whatsApp(phone)
     ModuleHeader(
         icon = "users-round",
         title = client.ownerName,
-        subtitle = contact,
+        subtitle = if (missingContact) null else contact,
         accent = Theme.lime,
         media = { Avatar(name = client.ownerName, imageURL = client.photoUrl, size = if (wide) 56.dp else 36.dp) },
         titleAccessory = {
@@ -584,13 +585,15 @@ private fun ClientDetailHeader(
                     } else {
                         item(L("Archive client"), icon = "archive", destructive = true) {
                             val owed = if (seesMoney && (page.account?.owed ?: 0) > 0) Money.format(page.account?.owed, currency = page.account?.currency) else null
-                            onArchive(owed)
+                            val credit = if (seesMoney && (page.account?.credit ?: 0) > 0) Money.format(page.account?.credit, currency = page.account?.currency) else null
+                            onArchive(owed, credit)
                         }
                     }
                 }
             }
         },
     ) {
+        if (missingContact) Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Chip.missing(contact) }
         // Unlinked (by the family or by the business): when, and that what they owe from before stays theirs (docs/family-money.md §1).
         ClientsDisconnectedMark(
             disconnectedAt = client.disconnectedAt, disconnectedBy = client.disconnectedBy, withDetail = true,
@@ -648,7 +651,7 @@ private fun clientDetailStats(client: ClientsClient, page: ClientsClientPage, se
             else -> if ((owed ?: 0) > 0) L("Nothing overdue") else L("Nothing owed")
         }
         stats.add(ModuleStat("balance", label = L("Balance"), value = owed?.let { money(it) } ?: "—", hint = hint, icon = "badge-dollar-sign", accent = Theme.pink,
-            attention = (owed ?: 0) > 0, action = { jump("client-account") }))
+            attention = (account?.overdue ?: 0) > 0, action = { jump("client-account") }))
     } else {
         stats.add(ModuleStat("balance", label = L("Balance"), value = "—", hint = L("Billing permission required"), icon = "badge-dollar-sign", accent = Theme.pink))
     }
@@ -693,7 +696,7 @@ private fun ClientsPetsCard(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Theme.wash(Theme.mango, 10.0))
+                    .background(Theme.surfaceMuted)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Top,

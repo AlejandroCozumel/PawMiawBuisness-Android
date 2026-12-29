@@ -230,7 +230,9 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
         val collect = invoice?.let { if (it.status == "draft") (it.totalAmount ?: 0) - (it.amountPaid ?: 0) else (it.balanceDueAmount ?: 0) } ?: 0
         val dayWhen = SchedDay.`when`(a.startsAt, SchedData.zone(a.locationId))
         val start = w.can(Permission.appointmentsComplete)
-        val openEarlier = dayWhen == "past" && (a.status == "checked_in" || a.status == "in_progress")
+        // Begun less than four hours ago, it only went past midnight: it finishes as usual.
+        val running = a.status == "in_progress" && DateText.parse(a.startedAt)?.let { now.epochSecond - it.epochSecond < 4L * 3600 } == true
+        val openEarlier = dayWhen == "past" && !running && (a.status == "no_show" || a.status == "checked_in" || a.status == "in_progress")
         val within = (a.start?.let { now.epochSecond - it.epochSecond } ?: 0L) <= 31L * 86_400
         return Facts(
             status = a.status,
@@ -242,7 +244,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
             written = records.any { it.hasWords },
             signer = if (w.can(Permission.recordsApprove)) me?.let { it.id to it.label } else null,
             dayWhen = dayWhen,
-            late = a.status == "scheduled" && (a.start ?: Instant.MAX) < now,
+            late = a.status == "scheduled" && a.start?.let { it.plusSeconds(300) < now } == true,
             stage = stage,
             collectAmount = collect,
             canCollect = w.can(Permission.billingRecordPayment) && readsBills &&
@@ -413,15 +415,22 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
         }
     }
 
+    /** The note and the report are saved before the closing sheet reads them. */
+    fun finish(a: SchedAppointment) {
+        SchedNoteSync.flush.tryEmit(a.id)
+        sheet = SchedVisitSheet.finish
+    }
+
     /** The header always holds the visit's next step: arrive, start, finish, sign, collect. */
     fun primary(a: SchedAppointment, f: Facts): Primary? {
         if (f.openSinceEarlierDay) {
             return if (f.theyCame) Primary(L("They came"), "badge-check") { sheet = SchedVisitSheet.recordPast } else null
         }
+        if (f.status == "no_show" && f.checkIn && f.dayWhen == "today") return Primary(L("They came"), "badge-check") { sheet = SchedVisitSheet.checkIn }
         if (f.status == "scheduled" && f.checkIn) return Primary(L("Check in"), "log-in") { arrive(f) }
         if (f.status == "checked_in" && f.start) return Primary(L("Start"), "play") { startVisit(a) }
         if (f.status == "in_progress" && (f.start || f.checksOut)) {
-            return Primary(if (f.checksOut) L("Check out") else L("Finish the visit"), if (f.checksOut) "log-out" else "badge-check") { sheet = SchedVisitSheet.finish }
+            return Primary(if (f.checksOut) L("Check out") else L("Finish the visit"), if (f.checksOut) "log-out" else "badge-check") { finish(a) }
         }
         if (f.status == "completed" && f.drafts.isNotEmpty() && f.signer != null) return Primary(L("Sign now"), "pen-line") { askToSign = SignatureAsk(f.drafts.size) { signAll(a, f.drafts) } }
         val bill = invoice
@@ -439,7 +448,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
         if (a.reportKind != null && (f.status == "in_progress" || f.status == "completed")) {
             checks.add(
                 if (f.reportMissing.isEmpty()) SchedClosingCheck(id = "report", label = L("Report"), value = L("Filled in"), state = SchedClosingCheck.State.ok)
-                else SchedClosingCheck(id = "report", label = L("Report"), value = LF("Missing: %@", SvcReportText.fieldsText(f.reportMissing)), state = SchedClosingCheck.State.warn)
+                else SchedClosingCheck(id = "report", label = L("Report"), value = LF("Missing: %@", SvcReportText.fieldsText(f.reportMissing)), state = SchedClosingCheck.State.missing)
             )
         }
         if (canRead && a.reportKind == null) {
@@ -447,7 +456,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                 if (f.written) SchedClosingCheck(id = "note", label = L("Note"), value = L("Written"), state = SchedClosingCheck.State.ok)
                 else SchedClosingCheck(
                     id = "note", label = L("Note"), value = if (a.isClinical) L("Not written yet") else L("No note yet"),
-                    state = if (a.isClinical) SchedClosingCheck.State.warn else SchedClosingCheck.State.pending,
+                    state = if (a.isClinical) SchedClosingCheck.State.missing else SchedClosingCheck.State.pending,
                 )
             )
         }
@@ -455,8 +464,8 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
             val currency = invoice?.currency
             checks.add(
                 when (f.stage) {
-                    SchedBillStage.needsPrice -> SchedClosingCheck(id = "bill", label = L("Bill"), value = L("Needs a price"), state = SchedClosingCheck.State.pending)
-                    SchedBillStage.noBill -> SchedClosingCheck(id = "bill", label = L("Bill"), value = L("No bill yet"), state = SchedClosingCheck.State.pending)
+                    SchedBillStage.needsPrice -> SchedClosingCheck(id = "bill", label = L("Bill"), value = L("Needs a price"), state = SchedClosingCheck.State.missing)
+                    SchedBillStage.noBill -> SchedClosingCheck(id = "bill", label = L("Bill"), value = L("No bill yet"), state = SchedClosingCheck.State.missing)
                     SchedBillStage.noCharge -> SchedClosingCheck(id = "bill", label = L("Bill"), value = L("No charge"), state = SchedClosingCheck.State.ok)
                     SchedBillStage.paid, SchedBillStage.covered -> SchedClosingCheck(id = "bill", label = L("Bill"), value = L("Paid"), state = SchedClosingCheck.State.ok)
                     SchedBillStage.forgiven -> SchedClosingCheck(id = "bill", label = L("Bill"), value = L("Balance forgiven"), state = SchedClosingCheck.State.ok)
@@ -482,9 +491,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
             return Closing(L("Ready to finish?"), checks, L("They came"), "badge-check") { sheet = SchedVisitSheet.recordPast }
         }
         if (f.status == "in_progress" && (f.start || f.checksOut)) {
-            return Closing(L("Ready to finish?"), checks, if (f.checksOut) L("Check out") else L("Finish the visit"), if (f.checksOut) "log-out" else "badge-check") {
-                sheet = SchedVisitSheet.finish
-            }
+            return Closing(L("Ready to finish?"), checks, if (f.checksOut) L("Check out") else L("Finish the visit"), if (f.checksOut) "log-out" else "badge-check") { finish(a) }
         }
         if (f.status == "completed") {
             val next = primary(a, f) ?: return null
@@ -560,7 +567,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                     f.drafts.isNotEmpty() && f.status == "completed" -> SchedJourneyStep(
                         id = "sign", label = L("Signature"), value = LF("%@ to sign", f.drafts.size.toString()),
                         extra = if (signer) L("Sign it now") else (a.assignedMember?.name?.let { LF("Waiting for %@", it) } ?: L("Waiting for a vet")),
-                        state = SchedJourneyStep.State.attention, systemImage = pen,
+                        state = SchedJourneyStep.State.waiting, systemImage = pen,
                     )
                     f.drafts.isNotEmpty() -> SchedJourneyStep(
                         id = "sign", label = L("Signature"), value = L("Draft saved"),
@@ -588,17 +595,17 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                         extra = invoice?.forgivenAmount?.takeIf { it > 0 }?.let { Money.format(it, currency) }, state = SchedJourneyStep.State.done, systemImage = coin,
                     )
                     SchedBillStage.noCharge -> SchedJourneyStep(id = "pay", label = L("Payment"), value = L("No charge"), state = SchedJourneyStep.State.done, systemImage = coin)
-                    SchedBillStage.ready, SchedBillStage.partPaid -> SchedJourneyStep(id = "pay", label = L("Payment"), value = Money.format(f.collectAmount, currency), extra = L("To pay"), state = SchedJourneyStep.State.attention, systemImage = coin)
+                    SchedBillStage.ready, SchedBillStage.partPaid -> SchedJourneyStep(id = "pay", label = L("Payment"), value = Money.format(f.collectAmount, currency), extra = L("To pay"), state = SchedJourneyStep.State.waiting, systemImage = coin)
                     SchedBillStage.building -> SchedJourneyStep(
                         id = "pay", label = L("Payment"), value = Money.format(invoice?.totalAmount, currency),
                         extra = if (completed) L("To pay") else L("On the bill"),
-                        state = if (completed) SchedJourneyStep.State.attention else SchedJourneyStep.State.next, systemImage = coin,
+                        state = if (completed) SchedJourneyStep.State.waiting else SchedJourneyStep.State.next, systemImage = coin,
                     )
                     SchedBillStage.needsPrice -> SchedJourneyStep(
                         id = "pay", label = L("Payment"), value = L("Needs a price"),
-                        state = if (completed) SchedJourneyStep.State.attention else SchedJourneyStep.State.next, systemImage = coin,
+                        state = SchedJourneyStep.State.attention, systemImage = coin,
                     )
-                    SchedBillStage.noBill -> SchedJourneyStep(id = "pay", label = L("Payment"), value = L("No bill yet"), state = SchedJourneyStep.State.next, systemImage = coin)
+                    SchedBillStage.noBill -> SchedJourneyStep(id = "pay", label = L("Payment"), value = L("No bill yet"), state = SchedJourneyStep.State.attention, systemImage = coin)
                     else -> SchedJourneyStep(id = "pay", label = L("Payment"), value = "—", state = if (f.missed) SchedJourneyStep.State.skip else SchedJourneyStep.State.next, systemImage = coin)
                 }
             )
@@ -612,7 +619,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
     @Composable
     fun VisitMenu(a: SchedAppointment) {
         val f = facts(a)
-        val late = f.status == "scheduled" && f.late && f.checkIn
+        val late = f.status == "scheduled" && (a.start ?: Instant.MAX) < Instant.now() && f.checkIn
         val cancels = (f.status == "scheduled" || f.status == "checked_in") && f.cancel
         val stops = a.seriesId != null && f.status == "scheduled" && f.cancel
         AppMenu(label = { IconCircleLabel() }, accessibilityLabel = L("More")) {
@@ -635,6 +642,9 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
             }
             f.openStay?.let { stay ->
                 item(L("Open the hospitalization"), icon = "bed-double") { nav.push(ProviderRoute.hospitalization(stay.id)) }
+            }
+            if (f.status == "completed" && f.edit && workspace.can(Permission.appointmentsCreate) && workspace.can(Permission.clientsView)) {
+                item(L("Book follow-up"), icon = "calendar-plus") { sheet = SchedVisitSheet.rebook }
             }
             if (workspace.can(Permission.appointmentsCreate) && workspace.can(Permission.clientsView) && !a.isRequested) {
                 item(L("Walk-in"), icon = "zap") { sheet = SchedVisitSheet.walkIn }
@@ -817,12 +827,15 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                 )
             }
         }
-        // Prescriptions written at this visit (docs/prescriptions.md).
-        if (a.isClinical) {
+        // Prescriptions written at this visit (docs/prescriptions.md), never on a cancelled or no-show visit.
+        if (a.isClinical && !f.missed) {
             SchedVisitPrescriptions(appointment = a)
         }
-        SchedVisitUpdatesCard(appointment = a, canSend = workspace.can(Permission.appointmentsComplete))
-        if (f.readsBills) {
+        if (!f.missed) {
+            SchedVisitUpdatesCard(appointment = a, canSend = workspace.can(Permission.appointmentsComplete))
+        }
+        // A visit that didn't happen has no bill of its own: its fee, if any, is said in the header.
+        if (f.readsBills && !(f.missed && invoice == null)) {
             SchedVisitBillCard(appointment = a, invoice = invoice, stage = f.stage, collectAmount = f.collectAmount, canCollect = f.canCollect)
         }
     }
@@ -875,6 +888,7 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
             SchedVisitChart(
                 appointmentId = a.id, petId = a.providerClientPetId, petWeightGrams = a.petWeight,
                 canLogWeight = w.can(Permission.appointmentsEdit) && (f.writable || f.waiting),
+                canReadChart = w.can(Permission.recordsView),
                 onAdd = if (f.writable && w.can(Permission.recordsCreate)) ({ type -> addRecord(a, type) }) else null,
             )
         }
@@ -970,13 +984,13 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                 onMoved = {
                     scope.launch {
                         load()
-                        sheet = SchedVisitSheet.checkIn
+                        reopenAs(SchedVisitSheet.checkIn)
                     }
                 },
-                onNoShow = if (f.checkIn) ({ sheet = SchedVisitSheet.noShow }) else null,
-                onWalkIn = if (workspace.can(Permission.appointmentsCreate) && workspace.can(Permission.clientsView)) ({ sheet = SchedVisitSheet.walkIn }) else null,
+                onNoShow = if (f.checkIn) ({ reopenAs(SchedVisitSheet.noShow) }) else null,
+                onWalkIn = if (workspace.can(Permission.appointmentsCreate) && workspace.can(Permission.clientsView)) ({ reopenAs(SchedVisitSheet.walkIn) }) else null,
                 onRecordPast = if (f.theyCame || (f.start && f.dayWhen == "past" && (a.start?.let { Instant.now().epochSecond - it.epochSecond } ?: 0L) <= 31L * 86_400)) {
-                    { sheet = SchedVisitSheet.recordPast }
+                    { reopenAs(SchedVisitSheet.recordPast) }
                 } else null,
             )
             SchedVisitSheet.finish -> SchedFinishSheet(
@@ -991,9 +1005,9 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
             SchedVisitSheet.stopSeries -> ConfirmSheet(
                 title = L("Stop repeating from here"),
                 message = L("Cancel this visit and every later one of the repeating booking?"),
-                confirmTitle = L("Stop repeating"), destructive = true,
-            ) {
-                val result: SchedStopSeriesResult = API.post("/provider-appointments/${a.id}/stop-series", mapOf("reason" to null))
+                confirmTitle = L("Stop repeating"), destructive = true, askReason = true,
+            ) { reason ->
+                val result: SchedStopSeriesResult = API.post("/provider-appointments/${a.id}/stop-series", mapOf("reason" to reason.nonEmpty))
                 announceDataChanged()
                 Toast.show(LF("%@ visits cancelled.", (result.cancelled ?: 0).toString()))
             }
