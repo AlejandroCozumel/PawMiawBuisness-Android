@@ -155,7 +155,7 @@ private fun CashStorePage(initialTab: CashStoreTab? = null) {
         CashKeepsRegister(device)
         ReloadsOnScope { load() }
         CashCartDock {
-            PageScroll(maxWidth = 1180.dp, refresh = { load() }) {
+            PageScroll(refresh = { load() }) {
                 StoreHeader(
                     device = device, settings = settings, todaysSales = todaysSales, current = current, owingOnly = owingOnly.value,
                     openTab = { next, owing ->

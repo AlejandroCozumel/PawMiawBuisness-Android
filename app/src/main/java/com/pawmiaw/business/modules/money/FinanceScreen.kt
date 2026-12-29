@@ -167,7 +167,7 @@ fun FinanceScreen(modifier: Modifier = Modifier) {
         if (level < MoneyLevel.frontDesk) {
             PageScroll { NoAccessState(message = L("Ask the workspace owner to give you front desk money or business finances.")) }
         } else {
-            PageScroll(maxWidth = 1000.dp, refresh = { loadDashboard() }) {
+            PageScroll(refresh = { loadDashboard() }) {
                 // MARK: Header (web ProviderModuleHeader: Banknote on the stable green)
                 val subtitle: String = run {
                     if (level < MoneyLevel.finances) return@run L("Who owes you and the day close")

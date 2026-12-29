@@ -234,7 +234,7 @@ fun InboxOlfatoThread(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(
-                    Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     if (!model.loaded) {
@@ -314,7 +314,6 @@ fun InboxOlfatoThread(
             Column(
                 Modifier
                     .align(Alignment.TopCenter)
-                    .widthIn(max = 768.dp)
                     .fillMaxWidth()
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),

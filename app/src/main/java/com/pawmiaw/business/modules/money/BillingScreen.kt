@@ -233,7 +233,7 @@ fun BillingScreen(modifier: Modifier = Modifier) {
     )
 
     providerPage(L("Subscription"), root = true, modifier = modifier) {
-        PageScroll(maxWidth = 900.dp, refresh = { load() }) {
+        PageScroll(refresh = { load() }) {
             if (!canView) {
                 NoAccessState(message = L("Ask the workspace owner for business finances to see the plan."))
             } else if (current != null) {

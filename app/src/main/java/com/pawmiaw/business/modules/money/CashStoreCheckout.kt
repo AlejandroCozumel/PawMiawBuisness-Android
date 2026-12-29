@@ -1,26 +1,13 @@
 package com.pawmiaw.business.money
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
@@ -77,7 +64,7 @@ private fun CashCheckoutPage(prefill: StorePrefill) {
     fun showRegister() {
         nav.push(ProviderRoute.page("store-register") {
             providerPage(L("Register")) {
-                PageScroll(maxWidth = 980.dp) {
+                PageScroll {
                     ModuleHeader(icon = "wallet", title = L("Register"), subtitle = device.register?.name, storageKey = "store-register")
                     CashRegisterTab(device = device)
                 }
@@ -91,7 +78,7 @@ private fun CashCheckoutPage(prefill: StorePrefill) {
         CashKeepsRegister(device)
         LaunchedEffect(Unit) { load() }
         CashCartDock {
-            PageScroll(maxWidth = 1180.dp) {
+            PageScroll {
                 // The Store's own header, on the Sell tab: the register at this device at the top.
                 ModuleHeader(icon = "shopping-cart", title = L("Store"), subtitle = what, storageKey = "store-checkout") {
                     val register = device.register

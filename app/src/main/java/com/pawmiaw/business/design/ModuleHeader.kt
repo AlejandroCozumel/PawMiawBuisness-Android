@@ -391,7 +391,7 @@ private fun StatChip(stat: ModuleStat) {
         Box(Modifier.size(8.dp).background(tone, CircleShape))
         Text(stat.label, style = brandText(12, FontWeight.Bold), color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            stat.value, style = Theme.heading(14), color = if (stat.attention) Color.White else Theme.inkStrong,
+            stat.value, style = brandText(14, FontWeight.ExtraBold).copy(fontFeatureSettings = "tnum"), color = if (stat.attention) Color.White else Theme.inkStrong,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = if (stat.attention) Modifier.background(Theme.destructive, CapsuleShape).padding(horizontal = 6.dp) else Modifier,
         )

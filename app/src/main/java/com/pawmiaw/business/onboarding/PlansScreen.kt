@@ -100,7 +100,7 @@ fun OnboardPlansScreen(
     }
 
     Box(modifier.fillMaxSize().background(Theme.canvas).then(if (onClose == null) Modifier.statusBarsPadding() else Modifier)) {
-        PageScroll(maxWidth = 1180.dp, refresh = { check() }) {
+        PageScroll(refresh = { check() }) {
             OnboardWordmark(28.dp)
             // Intro
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

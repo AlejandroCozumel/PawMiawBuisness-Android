@@ -93,7 +93,7 @@ private fun HospWardPage() {
         if (canManage) add(ToneTabs.Tab(HospWardTab.settings, L("Settings"), icon = "settings-2"))
     }
 
-    PageScroll(maxWidth = 1100.dp, refresh = { load() }) {
+    PageScroll(refresh = { load() }) {
         HospWardHeader(board, canManage) { admitting = true }
         ToneTabs(tabs = tabs, selection = tab, look = ToneTabs.Look.solid)
         when (tab.value) {

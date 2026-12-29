@@ -19,6 +19,10 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -27,6 +31,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -48,8 +54,8 @@ import kotlin.math.min
 //  a red edge and "Debía salir el …". Tapping an empty day books it.
 //
 
-// The web's grid: a 8.5rem room column, 3.6rem days, 2.9rem lanes (a 2.4rem bar).
-private val dayWidth: Dp = 57.6.dp
+// The web's grid: a 8.5rem room column, days of 3.6rem or more, 2.9rem lanes (a 2.4rem bar).
+private val dayWidthMin: Dp = 57.6.dp
 private val laneHeight: Dp = 46.4.dp
 private val barHeight: Dp = 38.4.dp
 private val labelWidth: Dp = 136.dp
@@ -89,6 +95,10 @@ fun StaysBoardView(
     onBook: (StaysBookingPreset) -> Unit,
 ) {
     val navigator = LocalNavigator.current
+    // The days share the room there is, so the board always reaches its edge.
+    var daysWidth by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+    val dayWidth = maxOf(dayWidthMin, daysWidth / days.coerceAtLeast(1))
     val dayKeys = (0 until days).map { StaysDay.add(fromDay, it) }
 
     /** Stays in one row as bars, each in the first lane free for its days. */
@@ -276,7 +286,7 @@ fun StaysBoardView(
                     }
                 }
             }
-            Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+            Box(Modifier.weight(1f).onSizeChanged { daysWidth = with(density) { it.width.toDp() } }.horizontalScroll(rememberScrollState())) {
                 Column {
                     Header()
                     for (row in rows) Lane(row)

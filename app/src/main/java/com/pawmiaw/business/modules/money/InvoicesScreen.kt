@@ -609,7 +609,7 @@ fun InvoicesScreen(opensOnCharging: Boolean = false, chargingLocationId: String?
             OnChange(model.kind) { model.pager.reload() }
             OnChange(model.period) { model.pager.reload() }
             OnChange(model.charging) { on -> if (on) model.chargingPager.reload() else model.pager.reload() }
-            PageScroll(maxWidth = 980.dp, refresh = { reload() }) {
+            PageScroll(refresh = { reload() }) {
                 InvoicesHeader(model, canSell = canSell, canCreate = canCreate, toggle = { toggle(it) }, sell = { nav.push(ProviderRoute.section(ProviderSection.store)) }, create = { creating = true })
                 if (!model.charging) {
                     SearchField(prompt = L("Folio, client or pet"), text = model.search)

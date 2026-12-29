@@ -20,12 +20,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,13 +35,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.pawmiaw.business.*
 import com.pawmiaw.business.hospital.*
@@ -49,6 +48,8 @@ import com.pawmiaw.business.stock.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.text.NumberFormat
 import java.time.Instant
@@ -573,6 +574,9 @@ fun SchedVisitReportCard(
     var edits by remember { mutableIntStateOf(0) }
     var prefilled by remember { mutableStateOf(false) }
     var adopted by remember { mutableStateOf<String?>(null) }
+    // Saves in a row that failed: the next try waits longer each time.
+    var failures by remember { mutableIntStateOf(0) }
+    val saves = remember { Mutex() }
 
     val arrived = listOf("in_progress", "completed").contains(appointment.status)
     val editable = canWrite && arrived
@@ -608,27 +612,48 @@ fun SchedVisitReportCard(
         onMissing(SvcReportText.missing(appointment.serviceCategory, next))
     }
 
-    suspend fun save() {
-        val current = report ?: return
-        state = ReportSaveState.saving
-        try {
-            API.putJson<SvcIgnored, SvcReport>("/provider-appointments/${appointment.id}/report", current)
-            if (state == ReportSaveState.saving) state = ReportSaveState.saved
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            state = ReportSaveState.error
-            Toast.error(e)
+    /** One save at a time; what is answered meanwhile goes in the next one. */
+    suspend fun save(): Unit = saves.withLock {
+        while (state == ReportSaveState.dirty || state == ReportSaveState.error) {
+            val sending = report ?: return@withLock
+            state = ReportSaveState.saving
+            try {
+                API.putJson<SvcIgnored, SvcReport>("/provider-appointments/${appointment.id}/report", sending)
+                failures = 0
+                if (state == ReportSaveState.saving) state = ReportSaveState.saved
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                state = ReportSaveState.error
+                // Said once, not at every try. A refusal would be refused again: it waits for a change.
+                if (failures == 0) Toast.error(e)
+                val status = (e as? APIError)?.status ?: 0
+                failures = if (status in 400..499 && status != 408 && status != 429) 0 else failures + 1
+                return@withLock
+            }
         }
+    }
+
+    /** On its own scope, so the next answer, or leaving the page, never cancels a save on its way. */
+    fun saveSoon() {
+        SchedNoteDraft.saves.launch { save() }
     }
 
     LaunchedEffect(appointment.id, appointment.reportUpdatedAt) { adopt() }
     LaunchedEffect(edits) {
         if (state != ReportSaveState.dirty) return@LaunchedEffect
         delay(1000)
-        if (state != ReportSaveState.dirty) return@LaunchedEffect
-        save()
+        if (state == ReportSaveState.dirty) saveSoon()
     }
+    // One that failed is tried again on its own: 5, 10, 20… up to 60 seconds later.
+    LaunchedEffect(failures) {
+        if (failures == 0 || state != ReportSaveState.error) return@LaunchedEffect
+        delay(minOf(60_000L, 5_000L shl (minOf(failures, 5) - 1)))
+        if (state == ReportSaveState.error) saveSoon()
+    }
+    // Leaving the page doesn't leave the last answer behind.
+    val leave by rememberUpdatedState { if (state == ReportSaveState.dirty) saveSoon() }
+    DisposableEffect(Unit) { onDispose { leave() } }
     LaunchedEffect(appointment.id) { prefill() }
 
     val badge: String? = when (state) {

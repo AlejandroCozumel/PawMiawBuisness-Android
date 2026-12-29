@@ -48,7 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.places.PlacesTimeZonePicker
 import com.pawmiaw.business.team.TeamHours
@@ -243,7 +242,6 @@ private fun OnboardSetupFooter(model: OnboardSetupModel, state: OnboardSetupStat
         Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.borderSoft))
         Column(
             Modifier
-                .widthIn(max = 820.dp)
                 .fillMaxWidth()
                 .align(Alignment.CenterHorizontally)
                 .windowInsetsPadding(WindowInsets.navigationBars)

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1038,7 +1037,6 @@ private fun SvcNextVisitBar(
     val shape = RoundedCornerShape(Theme.cardRadius)
     Row(
         Modifier
-            .widthIn(max = 820.dp)
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
             .softShadow(shape, Theme.navy.copy(alpha = 0.14f), radius = 24.dp, y = 24.dp)

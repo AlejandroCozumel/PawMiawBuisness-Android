@@ -24,7 +24,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,7 +49,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -66,7 +64,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -95,10 +92,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -127,7 +121,9 @@ import kotlinx.coroutines.launch
 //  phone: one white top bar (the sidebar button, the PawMiaw wordmark, the place, the search,
 //  the bell) and the sidebar sliding in from the left with every page, grouped OPERACIÓN ·
 //  COBROS · NEGOCIO; there is no tab bar. On a tablet the same sidebar stays docked beside the page,
-//  whole or as a rail of icons (SidebarRail.kt).
+//  whole or as a rail of icons (SidebarRail.kt). A folding phone is a phone closed and a tablet open:
+//  it is one frame for both, so opening or closing it moves the menu and leaves the page, and
+//  whatever is being written on it, where it was (iOS `WorkspaceFrame`).
 //
 //  A page wraps itself in `providerPage(title)`: a section's own page sits under the shell's top
 //  bar; a page pushed over another (or the root of a sheet's stack, or any page on a tablet)
@@ -178,8 +174,7 @@ fun AppShell(modifier: Modifier = Modifier) {
         LocalLeaveTeamEditor provides leave,
     ) {
         Box(modifier.fillMaxSize()) {
-            if (LocalSizeClass.current == SizeClass.regular) SidebarShell(selection = section, choose = chooseSection)
-            else PhoneShell(section = section, choose = chooseSection)
+            WorkspaceFrame(section = section, choose = chooseSection)
         }
     }
     pendingLeave?.let { pending ->
@@ -208,37 +203,55 @@ class OpenSidebarAction(val action: (() -> Unit)?) {
 /** iOS `@Environment(\.openSidebar)`. */
 val LocalOpenSidebar = compositionLocalOf { OpenSidebarAction(null) }
 
-// MARK: - Phone
+// MARK: - The frame
 
+/** The menu and the pages: docked on the left from 600 dp wide, sliding in from the left on a phone. */
 @Composable
-private fun PhoneShell(section: ProviderSection, choose: (ProviderSection) -> Unit) {
+private fun WorkspaceFrame(section: ProviderSection, choose: (ProviderSection) -> Unit) {
+    val docked = LocalSizeClass.current == SizeClass.regular
     var open by remember { mutableStateOf(false) }
-    val openAction = remember { OpenSidebarAction { open = true } }
+    val openAction = remember(docked) { OpenSidebarAction(if (docked) null else ({ open = true })) }
     val dark = LocalIsDark.current
+    LaunchedEffect(docked) { open = false }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(Theme.canvas)) {
         // With the menu open, TalkBack stays in it.
-        Box(if (open) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
-        // A new section starts its own stack (iOS `.id(section)`).
-        key(section) {
-            val navigator = remember { Navigator() }
-            CompositionLocalProvider(LocalOpenSidebar provides openAction) {
-                NavStack(
-                    navigator = navigator,
-                    root = {
-                        Column(Modifier.fillMaxSize().background(Theme.canvas)) {
-                            ProviderTopBar()
-                            Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars)) {
-                                SectionView(section = section)
-                            }
-                        }
-                    },
-                    page = { RouteView(it) },
-                )
+        Row(if (open) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
+            if (docked) {
+                DockedSidebar(selection = section, choose = choose)
+                Box(Modifier.width(1.dp).fillMaxHeight().background(Theme.borderSoft))
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                // A new section starts its own stack (iOS `.id(section)`).
+                key(section) {
+                    val navigator = remember { Navigator() }
+                    CompositionLocalProvider(LocalOpenSidebar provides openAction) {
+                        NavStack(
+                            navigator = navigator,
+                            root = {
+                                Column(Modifier.fillMaxSize().background(Theme.canvas)) {
+                                    if (!docked) ProviderTopBar()
+                                    // Beside the docked sidebar there is no top bar: the page itself keeps clear of the clock.
+                                    Box(
+                                        Modifier.weight(1f).fillMaxWidth()
+                                            .then(if (docked) Modifier.statusBarsPadding() else Modifier.consumeWindowInsets(WindowInsets.statusBars))
+                                    ) { SectionView(section = section) }
+                                }
+                            },
+                            page = { RouteView(it) },
+                        )
+                    }
+                }
             }
         }
-        }
+        if (!docked) MenuDrawer(open = open, dark = dark, section = section, close = { open = false }, choose = choose)
+    }
+}
 
+/** The whole menu over a phone's page. */
+@Composable
+private fun MenuDrawer(open: Boolean, dark: Boolean, section: ProviderSection, close: () -> Unit, choose: (ProviderSection) -> Unit) {
+    Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = open,
             enter = fadeIn(tween(300, easing = shellEasing)),
@@ -250,7 +263,7 @@ private fun PhoneShell(section: ProviderSection, choose: (ProviderSection) -> Un
                     .fillMaxSize()
                     .background(if (dark) Color.Black.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.18f))
                     .background(Color.Black.copy(alpha = 0.1f))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open = false }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() }
                     .semantics { contentDescription = L("Close") }
             )
         }
@@ -270,14 +283,14 @@ private fun PhoneShell(section: ProviderSection, choose: (ProviderSection) -> Un
                         var travelled = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { travelled = 0f },
-                            onDragEnd = { if (travelled < -dragLimit) open = false },
+                            onDragEnd = { if (travelled < -dragLimit) close() },
                         ) { _, dx -> travelled += dx }
                     }
             ) {
                 SidebarPanel(
                     selection = section,
                     choose = { chosen ->
-                        open = false
+                        close()
                         choose(chosen)
                     },
                     modifier = Modifier
@@ -287,7 +300,7 @@ private fun PhoneShell(section: ProviderSection, choose: (ProviderSection) -> Un
                 Box(Modifier.align(Alignment.CenterEnd).width(1.dp).fillMaxHeight().background(Theme.borderSoft))
             }
         }
-        BackHandler(enabled = open) { open = false }
+        BackHandler(enabled = open) { close() }
     }
 }
 
@@ -703,7 +716,7 @@ fun LocationMenu(modifier: Modifier = Modifier) {
  * Only its width changes: the page is the same one, with its place and what was typed.
  */
 @Composable
-private fun SidebarShell(selection: ProviderSection, choose: (ProviderSection) -> Unit) {
+private fun DockedSidebar(selection: ProviderSection, choose: (ProviderSection) -> Unit) {
     val choice = SidebarChoice.shared
     val collapsed = choice.collapsed
     val rail = remember(collapsed) { SidebarRail(collapsed, toggle = choice::toggle) }
@@ -721,31 +734,21 @@ private fun SidebarShell(selection: ProviderSection, choose: (ProviderSection) -
     val fade = remember(collapsed) { Animatable(if (opened[0] && moves) 0.4f else 1f).also { opened[0] = true } }
     LaunchedEffect(fade) { fade.animateTo(1f, tween(300)) }
 
-    Row(Modifier.fillMaxSize().background(Theme.canvas)) {
-        CompositionLocalProvider(LocalSidebarRail provides rail) {
-            SidebarPanel(
-                selection = selection,
-                choose = choose,
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .background(Theme.sidebarBackground)
-                    .windowInsetsPadding(insets)
-                    .clipToBounds()
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints.copy(minWidth = target.roundToPx(), maxWidth = target.roundToPx()))
-                        layout(width.value.roundToPx(), placeable.height) { placeable.placeRelative(0, 0) }
-                    }
-                    .graphicsLayer { alpha = fade.value },
-            )
-        }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Theme.borderSoft))
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            // Choosing a page starts its own stack (iOS `.id(selection)` and a fresh path).
-            key(selection) {
-                val navigator = remember { Navigator() }
-                NavStack(navigator = navigator, root = { SectionView(section = selection) }, page = { RouteView(it) })
-            }
-        }
+    CompositionLocalProvider(LocalSidebarRail provides rail) {
+        SidebarPanel(
+            selection = selection,
+            choose = choose,
+            modifier = Modifier
+                .fillMaxHeight()
+                .background(Theme.sidebarBackground)
+                .windowInsetsPadding(insets)
+                .clipToBounds()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minWidth = target.roundToPx(), maxWidth = target.roundToPx()))
+                    layout(width.value.roundToPx(), placeable.height) { placeable.placeRelative(0, 0) }
+                }
+                .graphicsLayer { alpha = fade.value },
+        )
     }
 }
 

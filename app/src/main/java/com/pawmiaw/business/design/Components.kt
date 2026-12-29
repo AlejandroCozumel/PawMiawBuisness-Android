@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.navigationBars
 
 import androidx.compose.foundation.layout.WindowInsets
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -73,7 +72,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -192,12 +190,11 @@ private class KeyboardDismissal(val keyboard: SoftwareKeyboardController?, val f
 // MARK: - Page
 
 /**
- * A page's scrolling column: the provider canvas, a readable width on iPad, pull to refresh.
+ * A page's scrolling column: the provider canvas, the full width of its container, pull to refresh.
  */
 @Composable
 fun PageScroll(
     spacing: Dp = 20.dp,
-    maxWidth: Dp = 820.dp,
     refresh: (suspend () -> Unit)? = null,
     /** For a page that moves itself (setup's steps start at their top). */
     scroll: ScrollState = rememberScrollState(),
@@ -232,7 +229,7 @@ fun PageScroll(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
-                Modifier.widthIn(max = maxWidth + 32.dp).fillMaxWidth().padding(16.dp),
+                Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing),
                 content = content,
             )

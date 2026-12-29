@@ -43,8 +43,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -748,20 +746,15 @@ fun RecordDetailScreen(recordId: String, modifier: Modifier = Modifier) {
     fun Content(record: RecordsRecord) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Header(record)
-            if (wide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { MainColumn(record) }
-                    Column(Modifier.width(340.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { Aside(record) }
-                }
-            } else {
-                MainColumn(record)
-                Aside(record)
-            }
+            BesideLayout(
+                beside = wide, side = 340.dp,
+                cards = { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { Aside(record) } },
+            ) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { MainColumn(record) } }
         }
     }
 
     providerPage(record?.titleText ?: L("Record@one"), modifier = modifier) {
-        PageScroll(maxWidth = if (wide) 1120.dp else 820.dp, refresh = { load() }) {
+        PageScroll(refresh = { load() }) {
             val shown = record
             val failure = loadError
             when {

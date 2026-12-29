@@ -266,7 +266,7 @@ fun HospDetailPage(id: String, signFirst: String? = null, admitAfterSigning: Boo
             add(ToneTabs.Tab(HospDetailTab.rounds, L("Rounds"), icon = "shield-check"))
             if (seesBill) add(ToneTabs.Tab(HospDetailTab.bill, L("Bill"), icon = "receipt"))
         }
-        PageScroll(maxWidth = 1100.dp, refresh = { model.load() }) {
+        PageScroll(refresh = { model.load() }) {
             val sheetDay = detail.sheet
             val today = sheetDay?.today
             val stayDays = sheetDay?.days.orEmpty()

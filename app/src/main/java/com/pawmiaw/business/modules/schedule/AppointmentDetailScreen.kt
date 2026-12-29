@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1035,17 +1034,13 @@ fun AppointmentDetailScreen(appointmentId: String, modifier: Modifier = Modifier
                 // The web's order: the header (the next step, the four steps, the family, the
                 // banners); on a phone the work first (the request, the arrival, the waiting room,
                 // or the note and the bill), the chart after; on an iPad the chart beside the work.
-                PageScroll(maxWidth = if (regular) 1600.dp else 820.dp, refresh = { load() }) {
+                PageScroll(refresh = { load() }) {
                     Header(current, f, steps)
-                    if (regular) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-                            Column(Modifier.width(272.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { SideCards(current, f) }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { Center(current, f) }
-                        }
-                    } else {
-                        Center(current, f)
-                        SideCards(current, f)
-                    }
+                    val gap = if (regular) 16.dp else 20.dp
+                    BesideLayout(
+                        beside = regular, side = 272.dp, share = 0.33f, sideFirst = true, spacing = gap,
+                        cards = { Column(verticalArrangement = Arrangement.spacedBy(gap)) { SideCards(current, f) } },
+                    ) { Column(verticalArrangement = Arrangement.spacedBy(gap)) { Center(current, f) } }
                     BookingCard(current, f)
                     AuditHistoryCard(
                         entityType = "provider_appointment", entityId = current.id,

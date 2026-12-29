@@ -274,7 +274,7 @@ private fun StaysPageView() {
         else careDay.value = next.takeUnless { it == today }
     }.takeIf { boardTab || careTab }
 
-    PageScroll(maxWidth = 1180.dp, refresh = { load() }) {
+    PageScroll(refresh = { load() }) {
         ModuleHeader(
             icon = "bed-double",
             title = L("Stays"),

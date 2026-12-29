@@ -8,7 +8,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -649,7 +648,7 @@ private fun CatalogPage(m: CashCatalogModel) {
     ReloadsOnScope { m.load() }
     val filterKey = m.filterKey
     LaunchedEffect(filterKey) { m.shown = 20 }
-    PageScroll(maxWidth = if (m.wide) 1180.dp else 820.dp, refresh = { m.load() }) {
+    PageScroll(refresh = { m.load() }) {
         CatalogHeader(m)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!m.canEdit && !m.canCreate) ReadOnlyNote()

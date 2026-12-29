@@ -839,7 +839,7 @@ fun BoardStrip(
     ) {
         CompositionLocalProvider(LocalContentColor provides Theme.inkStrong, LocalTextStyle provides style) {
             Text(title, style = style, modifier = Modifier.weight(1f, fill = false))
-            if (count != null) Text("$count", Modifier.background(dot, CapsuleShape).padding(horizontal = 9.dp, vertical = 2.dp), style = style.monospacedDigit(), color = Theme.navy)
+            if (count != null) Text("$count", Modifier.background(dot, CapsuleShape).padding(horizontal = 9.dp, vertical = 2.dp), style = style.monospacedDigit(), color = if (dot == Theme.blue) Theme.onBlue else Theme.navy)
             if (linkTitle != null && link != null) {
                 Row(
                     Modifier.plainButton(onClick = link).padding(horizontal = 8.dp),

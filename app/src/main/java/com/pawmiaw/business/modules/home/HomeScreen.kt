@@ -240,7 +240,7 @@ private fun HomeContent() {
     }
 
     HomeActionsHost(actions) {
-        PageScroll(maxWidth = 1180.dp, refresh = { refresh() }) {
+        PageScroll(refresh = { refresh() }) {
             if (current != null) {
                 // The plan before the setup, as the gate. Read-only (an owner or admin looking at a
                 // paused business) shows the day; what would change it is refused by the server.

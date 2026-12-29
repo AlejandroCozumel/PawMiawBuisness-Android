@@ -1,11 +1,6 @@
 package com.pawmiaw.business.team
 
 import com.pawmiaw.business.places.PlacesTimeZones
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -39,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -509,7 +502,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             val city = TeamSettingsAccess.city(current.availability?.timezone ?: "UTC")
             if (wide) {
                 // The web from 768: the rail on the left, the open section beside it.
-                PageScroll(maxWidth = 1200.dp, refresh = { model.load(workspace) }) {
+                PageScroll(refresh = { model.load(workspace) }) {
                     TeamSettingsHeader(model, open = railSection) { open(it) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Top) {
                         Column(Modifier.width(272.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { NavCards(current, city) }

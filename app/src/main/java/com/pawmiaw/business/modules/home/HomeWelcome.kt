@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -401,7 +400,7 @@ fun HomeWelcomeScreen(state: HomeWelcomeState, onClose: () -> Unit, modifier: Mo
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
-                Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(20.dp),
+                Modifier.fillMaxWidth().padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 // The scroll's "top" anchor (iOS `Color.clear.frame(height: 0).id("top")`).
