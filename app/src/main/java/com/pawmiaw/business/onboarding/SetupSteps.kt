@@ -120,7 +120,7 @@ internal fun OnboardSpacesPage(model: OnboardSetupModel, form: FormState) {
         return
     }
     if (model.spaceError) {
-        ErrorState(message = L("We couldn’t read your spaces.")) { if (!model.busy) model.enter(OnboardStep.work) }
+        ErrorState(message = L("We couldn’t read your spaces.")) { if (!model.busy) model.loadSpaces() }
         return
     }
     if (model.placeAreas.isEmpty() && !model.hasVisits) {
@@ -263,7 +263,7 @@ private fun OnboardStays(model: OnboardSetupModel, form: FormState) {
                     },
                 )
             }
-            if (model.stayPlace == OnboardSetupModel.StayPlace.one && model.activeUnits.size < 2) {
+            if (!model.severalPlaces) {
                 FormStepper(L("How many pets fit at once?"), value = model.stayCapacity, range = 1..200, icon = "paw-print", hue = Hue.lavender)
             } else {
                 OnboardSpaceList(model.activeUnits.map { it.name.orEmpty() to LP(it.capacity ?: 1, "1 pet", "%d pets") }, icon = "bed-double")

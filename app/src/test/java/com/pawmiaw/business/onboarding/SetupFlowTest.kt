@@ -21,24 +21,59 @@ class SetupFlowTest {
         }
     }
 
-    @Test fun restoredDraftSurvivesBackAndForward() = runBlocking {
+    private fun saved(name: String, address: String) = OnboardSetupState(
+        business = OnboardSetupState.Business(detailsConfirmed = true, name = name, email = "hola@sol.test", enabledCategories = listOf("vet")),
+        location = OnboardSetupState.Location(address = address),
+    )
+
+    @Test fun typedDraftSurvivesBackAndForward() = runBlocking {
         val model = OnboardSetupModel()
-        model.initialized = setOf(OnboardStep.business, OnboardStep.location)
-        model.name.value = "Sol"
-        model.address.value = "Centro"
-        model.timezone = "America/Bogota"
-        model.zoneTouched = true
-        model.services = mapOf("exam" to OnboardSetupModel.ServiceDraft(true, 45, 4200))
-        model.names = mapOf("stay" to "Suite")
-        val encoded = Json.encodeToString(SetupDraft.serializer(), model.snapshot())
-        val restored = OnboardSetupModel()
-        restored.state = OnboardSetupState()
-        restored.restore(Json.decodeFromString<SetupDraft>(encoded))
-        restored.enter(OnboardStep.location)
-        restored.back()
-        restored.back()
-        restored.enter(OnboardStep.location)
-        assertEquals(model.snapshot(), restored.snapshot())
+        model.state = saved("Sol", "Centro")
+        model.enter(OnboardPage.location)
+        model.address.value = "Roma Norte"
+        model.back()
+        model.back()
+        model.enter(OnboardPage.location)
+        assertEquals("Roma Norte", model.address.value)
+        // The app closed and opened again: only the page that differs was kept.
+        val kept = Json.decodeFromString(OnboardDrafts.serializer(), Json.encodeToString(OnboardDrafts.serializer(), model.drafts))
+        assertNull(kept.business)
+        val again = OnboardSetupModel()
+        again.state = saved("Sol", "Centro")
+        again.drafts = kept
+        again.enter(OnboardPage.location)
+        assertEquals("Roma Norte", again.address.value)
+    }
+
+    @Test fun aSavedPageOpensFromTheServerNotFromAnOldDraft() = runBlocking {
+        val model = OnboardSetupModel()
+        model.state = saved("Sol", "Centro")
+        model.enter(OnboardPage.business)
+        model.name.value = "Sol y Luna"
+        model.keepDrafts()
+        assertNotNull(model.drafts.business)
+        model.forgetDraft(OnboardPage.business)
+        assertTrue(model.drafts.isEmpty)
+        // Changed on the web since.
+        model.state = saved("Luna", "Centro")
+        model.enter(OnboardPage.business)
+        assertEquals("Luna", model.name.value)
+    }
+
+    @Test fun nightsNeedAPlaceToSleep() {
+        val model = OnboardSetupModel()
+        model.state = OnboardSetupState(business = OnboardSetupState.Business(enabledCategories = listOf("boarding", "daycare")))
+        model.stayPlace = OnboardSetupModel.StayPlace.many
+        assertNotNull(model.staysMissing)
+        model.units = listOf(OnboardStayUnit("1", "Patio", "playroom", 4), OnboardStayUnit("2", "Jardín", "playroom", 4))
+        assertNotNull(model.staysMissing)
+        model.stayPlace = OnboardSetupModel.StayPlace.one
+        assertNotNull(model.staysMissing)
+        model.units += OnboardStayUnit("3", "Suite", "suite", 1)
+        assertNull(model.staysMissing)
+        model.state = OnboardSetupState(business = OnboardSetupState.Business(enabledCategories = listOf("daycare")))
+        model.units = model.units.take(1)
+        assertNull(model.staysMissing)
     }
 
     @Test fun lostCreateResponseDoesNotDuplicatePlace() = runBlocking {

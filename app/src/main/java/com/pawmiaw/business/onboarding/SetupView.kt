@@ -51,7 +51,6 @@ import com.pawmiaw.business.team.TeamRegion
 import com.pawmiaw.business.team.TeamServiceCatalog
 import com.pawmiaw.business.team.TeamServicesSection
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 
 //
 //  The setup's page (iOS SetupView.swift): the same short header and one big button as every
@@ -71,14 +70,11 @@ fun OnboardSetupView(workspace: ProviderWorkspace, modifier: Modifier = Modifier
     LaunchedEffect(model, model.state != null) {
         if (model.state == null) return@LaunchedEffect
         var lastLogo: ByteArray? = null
-        snapshotFlow { model.snapshot() to model.logo.value.data }.collect { (draft, image) ->
+        snapshotFlow { model.written to model.logo.value.data }.collect { (_, image) ->
             if (model.state?.setupCompletedAt == null && SessionStore.shared.user?.id == account) {
-                val edit = setupPrefs.edit().putString(id, Json.encodeToString(SetupDraft.serializer(), draft))
-                if (image !== lastLogo) {
-                    edit.putString("$id.logo", image?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) })
-                    lastLogo = image
-                }
-                edit.apply()
+                model.keepDrafts()
+                if (image !== lastLogo) model.keepLogo(image)
+                lastLogo = image
             }
         }
     }
@@ -112,7 +108,6 @@ fun OnboardSetupView(workspace: ProviderWorkspace, modifier: Modifier = Modifier
                 suggestions = listOfNotNull(model.suggestedZone, model.countryZone, device),
                 notes = zoneNotes(model, device),
             ) { zone ->
-                model.zoneTouched = true
                 model.timezone = zone
                 form.clear("timezone")
             }
@@ -416,7 +411,7 @@ private fun OnboardOffers(model: OnboardSetupModel, form: FormState) {
 
 @Composable
 private fun OnboardServicesPage(model: OnboardSetupModel, form: FormState) {
-    val kinds = (model.catalog?.categories ?: emptyList()).map { it.id }.filter { it in model.categories }
+    val kinds = (model.catalog?.categories ?: emptyList()).map { it.id }.filter { it in model.offeredCategories }
     // Stays have no usual ones to tick.
     OnboardLine(if (kinds.all { it in OnboardSetupModel.stayOnly }) L("Prices can wait.") else L("We ticked the usual ones. Prices can wait."))
     val (first, second) = onboardHalves(kinds) { model.catalogServices(it).size }

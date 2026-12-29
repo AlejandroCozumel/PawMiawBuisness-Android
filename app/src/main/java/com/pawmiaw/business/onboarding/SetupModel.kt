@@ -135,6 +135,7 @@ data class OnboardRoom(
     val kind: String? = null,
     val capacity: Int? = null,
     val status: String? = null,
+    val serviceIds: List<String>? = null,
 )
 
 @Serializable
@@ -163,14 +164,25 @@ enum class OnboardPage {
     money, business, services, location, spaces;
 
     val bar: Int get() = ordinal + 1
+    val step: OnboardStep
+        get() = when (this) {
+            money -> OnboardStep.region
+            business, services -> OnboardStep.business
+            location -> OnboardStep.location
+            spaces -> OnboardStep.work
+        }
 }
 
 // MARK: - The drafts
 
 class OnboardSetupModel : androidx.lifecycle.ViewModel() {
     var draftKey = ""
-    var initialized by mutableStateOf(setOf<OnboardStep>())
-    var zoneTouched by mutableStateOf(false)
+    // What was typed (SetupDraft.kt).
+    internal var drafts = OnboardDrafts()
+    /** Each page as it was filled from the server. */
+    internal var base = OnboardDrafts()
+    /** The pages filled since their last save. */
+    internal var opened: Set<OnboardPage> = emptySet()
     var spaceError by mutableStateOf(false)
     var readingSpaces by mutableStateOf(false)
     var expanded by mutableStateOf<String?>(null)
@@ -182,15 +194,7 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
     var editingMoney by mutableStateOf(false)
     val busy get() = saving || readingSpaces || working != null
 
-    val page: OnboardPage
-        get() = when (step) {
-            OnboardStep.region -> OnboardPage.money
-            OnboardStep.business -> if (pane == Pane.services) OnboardPage.services else OnboardPage.business
-            OnboardStep.location -> OnboardPage.location
-            OnboardStep.work -> OnboardPage.spaces
-        }
-
-    enum class Pane { details, services }
+    var page by mutableStateOf(OnboardPage.money)
 
     @Serializable
     data class ServiceDraft(
@@ -204,8 +208,6 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
 
     var state by mutableStateOf<OnboardSetupState?>(null)
     var loadError by mutableStateOf<String?>(null)
-    var step by mutableStateOf(OnboardStep.region)
-    var pane by mutableStateOf(Pane.details)
     var saving by mutableStateOf(false)
     var countries by mutableStateOf<List<OnboardCountryDefaults.Entry>>(emptyList())
     var catalog by mutableStateOf<TeamServiceCatalog?>(null)
@@ -230,6 +232,8 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
     val logo = mutableStateOf(PhotoDraft())
     var categories by mutableStateOf<List<String>>(emptyList())
     var services by mutableStateOf<Map<String, ServiceDraft>>(emptyMap())
+    /** The kinds of care whose usual services were offered already. */
+    var ticked by mutableStateOf<Set<String>>(emptySet())
 
     // The main location.
     val address = mutableStateOf("")
@@ -237,7 +241,6 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
     var suggestedZone by mutableStateOf<String?>(null)
     val week = mutableStateOf(preset(WeekPreset.weekdays))
     var editingHours by mutableStateOf(false)
-    val buffer = mutableStateOf(0)
 
     // How you work.
     var usesRooms by mutableStateOf("")
@@ -252,8 +255,6 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
     val daycareEnd = mutableStateOf("")
     val allowOnline = mutableStateOf(false)
     val confirmMode = mutableStateOf("approve")
-    val notice = mutableStateOf(0)
-    var horizon by mutableStateOf<Int?>(null)
 
     // MARK: Loading
 
@@ -272,16 +273,13 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
                 countries = defaultsCall.await()?.countries ?: emptyList()
                 catalog = catalogCall.await()
                 person = personCall.await()
-                if (loaded.setupCompletedAt == null) restoreDraft() else clearDraft()
-                buffer.value = loaded.location?.availability?.defaultBufferMinutes ?: 0
-                notice.value = loaded.location?.availability?.minBookingNoticeMinutes ?: 0
-                horizon = loaded.location?.availability?.bookingHorizonDays
-                suggestedAlert = alertDefault(currency.value, countries)
-                step = OnboardStep.from(loaded.nextStep) ?: OnboardStep.work
                 state = loaded
-                if (loaded.setupCompletedAt != null) return@coroutineScope
-                enter(OnboardStep.from(loaded.nextStep) ?: OnboardStep.work,
-                    servicesPane = loaded.business?.detailsConfirmed == true && !loaded.done(OnboardStep.business))
+                if (loaded.setupCompletedAt != null) {
+                    clearDraft()
+                    return@coroutineScope
+                }
+                readDrafts()
+                enter(startPage(loaded))
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -292,19 +290,37 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
         }
     }
 
-    /** Opens a step with its draft filled from what is saved. */
-    suspend fun enter(next: OnboardStep, servicesPane: Boolean = false) {
+    /** Where setup stopped: the server's next step, and the services once the business is confirmed. */
+    fun startPage(state: OnboardSetupState): OnboardPage = when (OnboardStep.from(state.nextStep) ?: OnboardStep.work) {
+        OnboardStep.region -> OnboardPage.money
+        OnboardStep.business ->
+            if (state.business?.detailsConfirmed == true && !state.business.enabledCategories.isNullOrEmpty()) OnboardPage.services else OnboardPage.business
+        OnboardStep.location -> OnboardPage.location
+        OnboardStep.work -> OnboardPage.spaces
+    }
+
+    /** Opens a page: filled from what is saved, with what was typed and not saved over it. */
+    suspend fun enter(next: OnboardPage) {
         val state = state ?: return
-        val first = next !in initialized
-        if (!first && next == OnboardStep.business) pane = if (servicesPane) Pane.services else Pane.details
-        if (first || next == OnboardStep.work) when (next) {
-            OnboardStep.region -> fillRegion(state)
-            OnboardStep.business -> fillBusiness(state, servicesPane)
-            OnboardStep.location -> fillLocation(state)
-            OnboardStep.work -> fillWork(state)
+        if (next !in opened) {
+            when (next) {
+                OnboardPage.money -> fillRegion(state)
+                OnboardPage.business -> fillBusiness(state)
+                OnboardPage.services -> fillServices(state)
+                OnboardPage.location -> fillLocation(state)
+                OnboardPage.spaces -> fillSpaces(state)
+            }
+            base = base.with(next, written)
+            restore(next)
+            opened += next
         }
-        if (next != OnboardStep.work || !spaceError) initialized += next
-        step = next
+        when (next) {
+            OnboardPage.services -> tickUsual()
+            OnboardPage.location -> followCountryZone()
+            OnboardPage.spaces -> loadSpaces()
+            else -> {}
+        }
+        page = next
     }
 
     // MARK: Country and money (web region-step.tsx `initialRegionDraft`)
@@ -368,7 +384,7 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
 
     // MARK: The business (web business-step.tsx)
 
-    private fun fillBusiness(state: OnboardSetupState, servicesPane: Boolean) {
+    private fun fillBusiness(state: OnboardSetupState) {
         val business = state.business
         val done = state.done(OnboardStep.business)
         name.value = if (business?.detailsConfirmed == true || done) (business?.name ?: "") else ""
@@ -376,46 +392,51 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
         phone.value = business?.phone ?: ""
         logo.value = PhotoDraft()
         categories = business?.enabledCategories ?: emptyList()
-        val map = LinkedHashMap<String, ServiceDraft>()
-        for (service in business?.services ?: emptyList()) {
-            map[service.serviceId] = ServiceDraft(
+        personName.value = person?.name ?: ""
+        personPhone.value = person?.phone ?: ""
+    }
+
+    private fun fillServices(state: OnboardSetupState) {
+        services = (state.business?.services ?: emptyList()).associate { service ->
+            service.serviceId to ServiceDraft(
                 offered = service.offered ?: false,
                 minutes = service.durationMinutes ?: service.defaultDurationMinutes ?: 30,
                 price = service.priceAmount?.takeIf { it > 0 },
             )
         }
-        services = map
-        personName.value = person?.name ?: ""
-        personPhone.value = person?.phone ?: ""
-        pane = if (servicesPane || (business?.detailsConfirmed == true && !done)) Pane.services else Pane.details
+        expanded = null
+        // Saved once: what is ticked is what they chose, nothing more is offered.
+        ticked = if (state.done(OnboardStep.business)) offeredCategories.toSet() else emptySet()
     }
+
+    /** The kinds of care the business has on, as saved. */
+    val offeredCategories: List<String> get() = state?.business?.enabledCategories ?: emptyList()
 
     /** The catalog's services of a category, in its order. */
     fun catalogServices(category: String): List<TeamServiceCatalog.Service> =
         (catalog?.services ?: emptyList()).filter { it.category == category }
 
     fun toggle(category: String) {
-        if (categories.contains(category)) {
-            categories = categories - category
-            return
-        }
-        categories = categories + category
-        // A kind of care just chosen offers its usual services, unless some were already ticked.
-        // Boarding and daycare too: here the ticks are seen before anything is saved.
-        val own = catalogServices(category)
-        if (own.any { services[it.id]?.offered == true }) return
+        categories = if (category in categories) categories - category else categories + category
+    }
+
+    /**
+     * A kind of care just chosen starts with its usual services ticked, unless some already are.
+     * Boarding and daycare start with none: their nights and days live in Stays.
+     */
+    private fun tickUsual() {
+        if (catalog == null) return
         val suggested = (state?.business?.services ?: emptyList()).associate { it.serviceId to it.suggested }
-        // The server's suggestion when it gives one; else every named service, never the catch-alls.
-        val knows = own.any { suggested[it.id] != null }
-        var usual = own.filter { if (knows) suggested[it.id] == true else !(it.id.endsWith("_other") || it.id == "custom_service") }
-        if (usual.isEmpty()) usual = own
-        val usualIds = usual.map { it.id }.toSet()
-        val next = services.toMutableMap()
-        for (service in own) {
-            val draft = next[service.id] ?: ServiceDraft(offered = false, minutes = service.defaultMinutes, price = null)
-            next[service.id] = draft.copy(offered = service.id in usualIds)
+        for (category in offeredCategories) {
+            if (category in ticked || category in stayOnly) continue
+            val own = catalogServices(category)
+            if (own.any { services[it.id]?.offered == true }) continue
+            // The server's suggestion when it gives one; else every named service, never the catch-alls.
+            val knows = own.any { suggested[it.id] != null }
+            val usual = own.filter { if (knows) suggested[it.id] == true else !(it.id.endsWith("_other") || it.id == "custom_service") }
+            for (service in usual.ifEmpty { own }) setService(service, offered = true)
         }
-        services = next
+        ticked = offeredCategories.toSet()
     }
 
     /** `price`: null leaves it; `Optional(null)` clears it (iOS `Int??`). */
@@ -432,7 +453,7 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
 
     /** The categories that are on, need a service and have none ticked. */
     val categoriesWithoutServices: List<String>
-        get() = categories.filter { category ->
+        get() = offeredCategories.filter { category ->
             category !in stayOnly && catalogServices(category).none { services[it.id]?.offered == true }
         }
 
@@ -441,7 +462,7 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
         get() {
             val chosen = ArrayList<Map<String, Any?>>()
             val saved = (state?.business?.services ?: emptyList()).associateBy { it.serviceId }
-            for (category in categories) {
+            for (category in offeredCategories) {
                 for (service in catalogServices(category)) {
                     val draft = services[service.id] ?: continue
                     if (!draft.offered) continue
@@ -477,7 +498,17 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
         val saved = availability?.weeklySchedule ?: emptyList()
         week.value = if (missingHours || !confirmed || saved.isEmpty()) preset(WeekPreset.weekdays) else TeamHours.ordered(saved)
         editingHours = false
-        buffer.value = availability?.defaultBufferMinutes ?: 0
+    }
+
+    /** The country changed after this page was filled: a time zone nobody touched follows it. */
+    private fun followCountryZone() {
+        if (state?.location?.timezoneConfirmed == true) return
+        val untouched = timezone == base.location?.timezone
+        val zone = preferredZone(state?.region?.country, countryZone, java.util.TimeZone.getDefault().id)
+        suggestedZone = zone
+        if (!untouched || zone == null) return
+        timezone = zone
+        base = base.copy(location = base.location?.copy(timezone = zone))
     }
 
     /** The usual visit length, not asked: the length most offered services have (the shorter on a tie). */
@@ -505,36 +536,48 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
 
     val activeRooms: List<OnboardRoom> get() = rooms.filter { (it.status ?: "active") == "active" }
     val activeUnits: List<OnboardStayUnit> get() = units.filter { (it.status ?: "active") == "active" && (it.capacity ?: 0) > 0 }
+    /** The stays keep their own list of spaces: chosen here, or there are several already. */
+    val severalPlaces: Boolean get() = stayPlace == StayPlace.many || activeUnits.size > 1
 
-    private suspend fun fillWork(state: OnboardSetupState) {
-        val asks = placeAreas.isNotEmpty()
-        val first = OnboardStep.work !in initialized
-        if (first) {
-            usesRooms = if (!asks) "no" else state.work?.usesRooms?.let { if (it) "yes" else "no" } ?: ""
-            capacity.value = max(1, state.work?.maxConcurrentVisits ?: 1)
-            val availability = state.location?.availability
-            allowOnline.value = availability?.allowOnlineBooking ?: false
-            confirmMode.value = availability?.onlineConfirmMode ?: "approve"
-            notice.value = availability?.minBookingNoticeMinutes ?: 0
-            horizon = availability?.bookingHorizonDays
+    /** What the list of stay spaces still needs (the server's rule): a night needs a place to sleep, a play area is not one. */
+    val staysMissing: String?
+        get() = when {
+            !offersStays || !severalPlaces || typed(staySpace) != null -> null
+            activeUnits.isEmpty() -> L("Add at least one space")
+            offersBoarding && activeUnits.none { it.kind in sleepingKinds } -> L("Add at least one space for the nights")
+            else -> null
         }
-        if (!asks) usesRooms = "no"
+
+    private fun fillSpaces(state: OnboardSetupState) {
+        usesRooms = state.work?.usesRooms?.let { if (it) "yes" else "no" } ?: ""
+        capacity.value = max(1, state.work?.maxConcurrentVisits ?: 1)
+        val availability = state.location?.availability
+        allowOnline.value = availability?.allowOnlineBooking ?: false
+        confirmMode.value = availability?.onlineConfirmMode ?: "approve"
+        stayPlace = StayPlace.one
+        stayCapacity.value = 1
+        for (time in listOf(checkIn, checkOut, daycareStart, daycareEnd)) time.value = ""
+        names = emptyMap()
+        counts = emptyMap()
+    }
+
+    /** The rooms and the stays' times and spaces. One that can't be read is said, with "Try again". */
+    suspend fun loadSpaces() {
         readingSpaces = true
         try {
-            if (asks) loadRooms()
-            if (offersBoarding || offersDaycare) {
+            if (placeAreas.isNotEmpty()) loadRooms()
+            if (offersStays) {
                 val settings = API.get<JsonObject>("/provider-stays/settings")
                 loadUnits()
-                if (first || !stayLoaded) {
-                    checkIn.value = settings["checkInTime"].string.orEmpty()
-                    checkOut.value = settings["checkOutTime"].string.orEmpty()
-                    daycareStart.value = settings["daycareStartTime"].string.orEmpty()
-                    daycareEnd.value = settings["daycareEndTime"].string.orEmpty()
-                    stayPlace = StayPlace.one
-                    stayCapacity.value = max(1, activeUnits.singleOrNull()?.capacity ?: 1)
-                    stayLoaded = true
+                // Times nobody wrote yet take the saved ones; a draft keeps its own.
+                for ((time, name) in listOf(checkIn to "checkInTime", checkOut to "checkOutTime", daycareStart to "daycareStartTime", daycareEnd to "daycareEndTime")) {
+                    if (time.value.isEmpty()) time.value = settings[name].string.orEmpty()
                 }
-                if (activeUnits.size > 1) stayPlace = StayPlace.many
+                if (drafts.spaces == null) {
+                    stayPlace = if (activeUnits.size > 1) StayPlace.many else StayPlace.one
+                    stayCapacity.value = max(1, activeUnits.singleOrNull()?.capacity ?: 1)
+                    base = base.with(OnboardPage.spaces, written)
+                }
             }
             spaceError = false
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -545,8 +588,6 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
             readingSpaces = false
         }
     }
-
-    var stayLoaded by mutableStateOf(false)
 
     suspend fun loadUnits() {
         units = API.get<List<OnboardStayUnit>>("/provider-stays/units")
@@ -583,8 +624,7 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
                 spaceError -> "rooms" to L("We couldn’t read your spaces.")
                 placeAreas.isNotEmpty() && usesRooms.isEmpty() -> "rooms" to L("Choose one of the two")
                 placeAreas.isNotEmpty() && usesRooms == "yes" && activeRooms.isEmpty() && placeAreas.none { typed(it) != null } -> "rooms" to L("Add at least one space")
-                offersStays && stayPlace == StayPlace.many && activeUnits.isEmpty() && typed(staySpace) == null -> "stays" to L("Add at least one space")
-                else -> null
+                else -> staysMissing?.let { "stays" to it }
             }
         }
 
@@ -600,6 +640,9 @@ class OnboardSetupModel : androidx.lifecycle.ViewModel() {
     companion object {
         /** The key of a stay space being added, beside the areas' own. */
         const val staySpace = "stay"
+
+        /** The stay spaces a pet can spend the night in (backend lib/provider-setup-stays.ts). */
+        val sleepingKinds = setOf("kennel", "suite", "condo", "run")
 
         /** 500 (the owner's choice, 29 Sep 2026), or the currency's own when 500 is next to nothing in it (Colombian pesos). */
         fun alertDefault(currency: String, countries: List<OnboardCountryDefaults.Entry>): Int =
