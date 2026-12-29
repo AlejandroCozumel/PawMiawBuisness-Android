@@ -158,11 +158,41 @@ enum class OnboardStep(val rawValue: String) {
     }
 }
 
+/** The setup's pages, as the bars show them (the business is asked in two). */
+enum class OnboardPage {
+    money, business, services, location, spaces;
+
+    val bar: Int get() = ordinal + 1
+}
+
 // MARK: - The drafts
 
-class OnboardSetupModel {
+class OnboardSetupModel : androidx.lifecycle.ViewModel() {
+    var draftKey = ""
+    var initialized by mutableStateOf(setOf<OnboardStep>())
+    var zoneTouched by mutableStateOf(false)
+    var spaceError by mutableStateOf(false)
+    var readingSpaces by mutableStateOf(false)
+    var expanded by mutableStateOf<String?>(null)
+    var names by mutableStateOf(mapOf<String,String>())
+    var counts by mutableStateOf(mapOf<String,Int>())
+    /** The space being added right now: its area, or "stay". */
+    var working by mutableStateOf<String?>(null)
+    /** The money's boxes instead of its summary. */
+    var editingMoney by mutableStateOf(false)
+    val busy get() = saving || readingSpaces || working != null
+
+    val page: OnboardPage
+        get() = when (step) {
+            OnboardStep.region -> OnboardPage.money
+            OnboardStep.business -> if (pane == Pane.services) OnboardPage.services else OnboardPage.business
+            OnboardStep.location -> OnboardPage.location
+            OnboardStep.work -> OnboardPage.spaces
+        }
+
     enum class Pane { details, services }
 
+    @Serializable
     data class ServiceDraft(
         val offered: Boolean,
         val minutes: Int,
@@ -170,7 +200,7 @@ class OnboardSetupModel {
         val price: Int?,
     )
 
-    enum class StayPlace { unanswered, one, many }
+    enum class StayPlace { one, many }
 
     var state by mutableStateOf<OnboardSetupState?>(null)
     var loadError by mutableStateOf<String?>(null)
@@ -214,7 +244,7 @@ class OnboardSetupModel {
     val capacity = mutableStateOf(1)
     var rooms by mutableStateOf<List<OnboardRoom>>(emptyList())
     var units by mutableStateOf<List<OnboardStayUnit>>(emptyList())
-    var stayPlace by mutableStateOf(StayPlace.unanswered)
+    var stayPlace by mutableStateOf(StayPlace.one)
     val stayCapacity = mutableStateOf(1)
     val checkIn = mutableStateOf("")
     val checkOut = mutableStateOf("")
@@ -227,37 +257,53 @@ class OnboardSetupModel {
 
     // MARK: Loading
 
+    private var loading = false
     suspend fun load() {
+        if (loading) return
+        loading = true
         loadError = null
         try {
             coroutineScope {
                 val setupCall = async { API.get<OnboardSetupState>("/provider-setup") }
                 val defaultsCall = async { runCatching { API.get<OnboardCountryDefaults>("/provider-country-defaults") }.getOrNull() }
-                val catalogCall = async { runCatching { API.get<TeamServiceCatalog>("/appointment-services", mapOf("scope" to "all")) }.getOrNull() }
-                val personCall = async { runCatching { API.get<OnboardPerson>("/users/me") }.getOrNull() }
+                val catalogCall = async { API.get<TeamServiceCatalog>("/appointment-services", mapOf("scope" to "all")) }
+                val personCall = async { API.get<OnboardPerson>("/users/me") }
                 val loaded = setupCall.await()
                 countries = defaultsCall.await()?.countries ?: emptyList()
                 catalog = catalogCall.await()
                 person = personCall.await()
+                if (loaded.setupCompletedAt == null) restoreDraft() else clearDraft()
+                buffer.value = loaded.location?.availability?.defaultBufferMinutes ?: 0
+                notice.value = loaded.location?.availability?.minBookingNoticeMinutes ?: 0
+                horizon = loaded.location?.availability?.bookingHorizonDays
+                suggestedAlert = alertDefault(currency.value, countries)
+                step = OnboardStep.from(loaded.nextStep) ?: OnboardStep.work
                 state = loaded
-                enter(OnboardStep.from(loaded.nextStep) ?: OnboardStep.work)
+                if (loaded.setupCompletedAt != null) return@coroutineScope
+                enter(OnboardStep.from(loaded.nextStep) ?: OnboardStep.work,
+                    servicesPane = loaded.business?.detailsConfirmed == true && !loaded.done(OnboardStep.business))
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             loadError = errorText(e, fallback = L("We couldn’t load your setup"))
+        } finally {
+            loading = false
         }
     }
 
     /** Opens a step with its draft filled from what is saved. */
     suspend fun enter(next: OnboardStep, servicesPane: Boolean = false) {
         val state = state ?: return
-        when (next) {
+        val first = next !in initialized
+        if (!first && next == OnboardStep.business) pane = if (servicesPane) Pane.services else Pane.details
+        if (first || next == OnboardStep.work) when (next) {
             OnboardStep.region -> fillRegion(state)
             OnboardStep.business -> fillBusiness(state, servicesPane)
             OnboardStep.location -> fillLocation(state)
             OnboardStep.work -> fillWork(state)
         }
+        if (next != OnboardStep.work || !spaceError) initialized += next
         step = next
     }
 
@@ -291,6 +337,7 @@ class OnboardSetupModel {
     /** A country's defaults over the draft; a fixed currency stays. */
     fun pick(code: String) {
         country.value = code
+        editingMoney = false
         val preset = countries.firstOrNull { it.country == code }
         if (preset == null) {
             language.value = TeamRegion.defaultLanguage(code) ?: language.value
@@ -325,7 +372,7 @@ class OnboardSetupModel {
         val business = state.business
         val done = state.done(OnboardStep.business)
         name.value = if (business?.detailsConfirmed == true || done) (business?.name ?: "") else ""
-        email.value = business?.email ?: ""
+        email.value = business?.email?.nonEmpty ?: person?.email.orEmpty()
         phone.value = business?.phone ?: ""
         logo.value = PhotoDraft()
         categories = business?.enabledCategories ?: emptyList()
@@ -424,7 +471,7 @@ class OnboardSetupModel {
         val availability = state.location?.availability
         address.value = state.location?.address ?: ""
         val confirmed = state.location?.timezoneConfirmed == true
-        suggestedZone = preferredZone(countryZone, java.util.TimeZone.getDefault().id)
+        suggestedZone = preferredZone(state.region?.country, countryZone, java.util.TimeZone.getDefault().id)
         timezone = if (confirmed) (availability?.timezone ?: "") else (suggestedZone ?: "")
         val missingHours = state.missing(OnboardStep.location).contains("hours")
         val saved = availability?.weeklySchedule ?: emptyList()
@@ -450,56 +497,110 @@ class OnboardSetupModel {
     // MARK: How you work (web work-step.tsx, rooms-setup.tsx, stay-setup.tsx)
 
     val placeAreas: List<String>
-        get() {
-            val offered = state?.offeredServices ?: emptyList()
-            return (state?.business?.enabledCategories ?: emptyList()).filter { category ->
-                category in placeCategories && offered.any { it.category == category }
-            }
-        }
+        get() = state?.business?.enabledCategories.orEmpty().filter { it in placeCategories }
 
-    val offersBoarding: Boolean get() = state?.business?.enabledCategories?.contains("boarding") == true || state?.offeredServices?.any { it.category == "boarding" } == true
-    val offersDaycare: Boolean get() = state?.business?.enabledCategories?.contains("daycare") == true || state?.offeredServices?.any { it.category == "daycare" } == true
-    val hasVisits: Boolean get() = state?.offeredServices?.any { it.category != "boarding" && it.category != "daycare" } ?: false
+    val offersBoarding: Boolean get() = state?.business?.enabledCategories?.contains("boarding") == true
+    val offersDaycare: Boolean get() = state?.business?.enabledCategories?.contains("daycare") == true
+    val hasVisits: Boolean get() = state?.business?.enabledCategories?.any { it !in stayOnly } ?: false
 
     val activeRooms: List<OnboardRoom> get() = rooms.filter { (it.status ?: "active") == "active" }
     val activeUnits: List<OnboardStayUnit> get() = units.filter { (it.status ?: "active") == "active" && (it.capacity ?: 0) > 0 }
 
     private suspend fun fillWork(state: OnboardSetupState) {
         val asks = placeAreas.isNotEmpty()
-        usesRooms = if (!asks) "no" else state.work?.usesRooms?.let { if (it) "yes" else "no" } ?: ""
-        capacity.value = max(1, state.work?.maxConcurrentVisits ?: 1)
-        val availability = state.location?.availability
-        allowOnline.value = availability?.allowOnlineBooking ?: false
-        confirmMode.value = availability?.onlineConfirmMode ?: "approve"
-        notice.value = availability?.minBookingNoticeMinutes ?: 0
-        horizon = availability?.bookingHorizonDays
-        if (asks) loadRooms()
-        if (offersBoarding || offersDaycare) {
-            coroutineScope {
-                val settingsCall = async { runCatching { API.get<JsonObject>("/provider-stays/settings") }.getOrNull() }
-                val unitsCall = async { runCatching { API.get<List<OnboardStayUnit>>("/provider-stays/units") }.getOrNull() }
-                val settings = settingsCall.await()
-                units = unitsCall.await() ?: emptyList()
-                checkIn.value = settings?.get("checkInTime").string ?: ""
-                checkOut.value = settings?.get("checkOutTime").string ?: ""
-                daycareStart.value = settings?.get("daycareStartTime").string ?: ""
-                daycareEnd.value = settings?.get("daycareEndTime").string ?: ""
+        val first = OnboardStep.work !in initialized
+        if (first) {
+            usesRooms = if (!asks) "no" else state.work?.usesRooms?.let { if (it) "yes" else "no" } ?: ""
+            capacity.value = max(1, state.work?.maxConcurrentVisits ?: 1)
+            val availability = state.location?.availability
+            allowOnline.value = availability?.allowOnlineBooking ?: false
+            confirmMode.value = availability?.onlineConfirmMode ?: "approve"
+            notice.value = availability?.minBookingNoticeMinutes ?: 0
+            horizon = availability?.bookingHorizonDays
+        }
+        if (!asks) usesRooms = "no"
+        readingSpaces = true
+        try {
+            if (asks) loadRooms()
+            if (offersBoarding || offersDaycare) {
+                val settings = API.get<JsonObject>("/provider-stays/settings")
+                loadUnits()
+                if (first || !stayLoaded) {
+                    checkIn.value = settings["checkInTime"].string.orEmpty()
+                    checkOut.value = settings["checkOutTime"].string.orEmpty()
+                    daycareStart.value = settings["daycareStartTime"].string.orEmpty()
+                    daycareEnd.value = settings["daycareEndTime"].string.orEmpty()
+                    stayPlace = StayPlace.one
+                    stayCapacity.value = max(1, activeUnits.singleOrNull()?.capacity ?: 1)
+                    stayLoaded = true
+                }
+                if (activeUnits.size > 1) stayPlace = StayPlace.many
             }
-            val active = activeUnits
-            stayPlace = if (active.size > 1) StayPlace.many else StayPlace.one // The only way to start: more are added in Stays.
-            stayCapacity.value = if (active.size == 1) max(1, active[0].capacity ?: 1) else 1
+            spaceError = false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            spaceError = true
+        } finally {
+            readingSpaces = false
         }
     }
 
-    suspend fun loadRooms() {
-        rooms = runCatching { API.get<List<OnboardRoom>>("/provider-rooms") }.getOrNull() ?: rooms
+    var stayLoaded by mutableStateOf(false)
+
+    suspend fun loadUnits() {
+        units = API.get<List<OnboardStayUnit>>("/provider-stays/units")
     }
+
+    suspend fun loadRooms() {
+        rooms = API.get<List<OnboardRoom>>("/provider-rooms")
+    }
+
+    // MARK: What is still missing
+
+    /** The first thing missing on this page (its field, and what to say where the button will be); null once it can go on. */
+    val missing: Pair<String, String>?
+        get() = when (page) {
+            OnboardPage.money -> when {
+                state?.canEditRegion == false -> "country" to L("Only the owner or someone who manages billing can set the money. Ask them to finish this step.")
+                country.value.isEmpty() -> "country" to L("Choose your country")
+                else -> null
+            }
+            OnboardPage.business -> when {
+                name.value.isBlank() -> "name" to L("Add your business’s name")
+                categories.isEmpty() -> "categories" to L("Choose what you offer")
+                email.value.isBlank() -> "email" to L("Add your business’s email")
+                person != null && personName.value.isBlank() -> "personName" to L("Add your name")
+                else -> null
+            }
+            OnboardPage.services -> categoriesWithoutServices.firstOrNull()?.let { "services-$it" to LF("Tick at least one service of %@", categoryName(it)) }
+            OnboardPage.location -> when {
+                address.value.isBlank() -> "address" to L("Add your address or area")
+                timezone.isEmpty() -> "timezone" to L("Choose the time zone")
+                else -> null
+            }
+            OnboardPage.spaces -> when {
+                spaceError -> "rooms" to L("We couldn’t read your spaces.")
+                placeAreas.isNotEmpty() && usesRooms.isEmpty() -> "rooms" to L("Choose one of the two")
+                placeAreas.isNotEmpty() && usesRooms == "yes" && activeRooms.isEmpty() && placeAreas.none { typed(it) != null } -> "rooms" to L("Add at least one space")
+                offersStays && stayPlace == StayPlace.many && activeUnits.isEmpty() && typed(staySpace) == null -> "stays" to L("Add at least one space")
+                else -> null
+            }
+        }
+
+    val offersStays: Boolean get() = offersBoarding || offersDaycare
+    /** A space's name typed and not added yet. */
+    fun typed(area: String): String? = names[area].nonEmpty
+    fun categoryName(id: String): String = catalog?.categories?.firstOrNull { it.id == id }?.label ?: id
 
     /** The offered services of an area: what its rooms are for. */
     fun serviceIds(category: String): List<String> =
         (state?.offeredServices ?: emptyList()).filter { it.category == category }.map { it.serviceId }
 
     companion object {
+        /** The key of a stay space being added, beside the areas' own. */
+        const val staySpace = "stay"
+
         /** 500 (the owner's choice, 29 Sep 2026), or the currency's own when 500 is next to nothing in it (Colombian pesos). */
         fun alertDefault(currency: String, countries: List<OnboardCountryDefaults.Entry>): Int =
             maxOf(50_000, countries.firstOrNull { it.currency == currency }?.cashDifferenceAlertAmount ?: 0)
@@ -524,18 +625,31 @@ class OnboardSetupModel {
             }
         }
 
+        /** The countries with more than one zone (web lib/provider-setup.ts `COUNTRY_ZONES_FALLBACK`), the best known first. */
+        private val countryZones = mapOf(
+            "MX" to listOf(
+                "America/Mexico_City", "America/Cancun", "America/Merida", "America/Monterrey", "America/Chihuahua", "America/Ciudad_Juarez",
+                "America/Mazatlan", "America/Bahia_Banderas", "America/Hermosillo", "America/Tijuana", "America/Matamoros", "America/Ojinaga",
+            ),
+            "US" to listOf(
+                "America/New_York", "America/Chicago", "America/Denver", "America/Phoenix", "America/Los_Angeles", "America/Anchorage", "Pacific/Honolulu",
+            ),
+            "CA" to listOf("America/Toronto", "America/Winnipeg", "America/Edmonton", "America/Vancouver", "America/Halifax", "America/St_Johns"),
+        )
+
         /**
-         * The zone a new business starts on: this device's when it keeps the country's time now,
-         * else the country's main zone (web `preferredTimeZone`, without the country's zone list).
+         * The zone a new business starts on (web `preferredTimeZone`): this device's when it is one of
+         * the country's; else the country's zone showing the device's time now (a phone set to Bogotá
+         * in Cancún); else the country's main one.
          */
-        fun preferredZone(countryZone: String?, device: String): String? {
-            val main = countryZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: return device
-            val here = runCatching { ZoneId.of(device) }.getOrNull() ?: return countryZone
-            if (device == countryZone) return device
-            // Same clock now and the same part of the world: the device's (Cancún, not Mexico City).
+        fun preferredZone(country: String?, countryZone: String?, device: String): String? {
+            val zones = listOfNotNull(countryZone) + countryZones[country?.uppercase()].orEmpty()
+            val main = zones.firstOrNull() ?: return device
+            if (device in zones) return device
             val now = Instant.now()
-            val sameRegion = device.substringBefore("/") == countryZone.substringBefore("/")
-            return if (sameRegion && here.rules.getOffset(now) == main.rules.getOffset(now)) device else countryZone
+            fun offset(zone: String) = runCatching { ZoneId.of(zone).rules.getOffset(now) }.getOrNull()
+            val here = offset(device) ?: return main
+            return zones.firstOrNull { offset(it) == here } ?: main
         }
 
         /** The first kind of room an area takes (web `roomKindsForCategory`). */

@@ -330,7 +330,7 @@
  "First visits": "Primeras visitas",
  "Follow-ups": "Seguimientos",
  "Follow-ups due": "Seguimientos pendientes",
- "For later": "Después",
+ "Skip this step": "Saltar este paso",
  "For official health certificates.": "Para certificados de salud oficiales.",
  "For the app and the emails PawMiaw sends you. Families keep their own.": "Para la app y los correos que PawMiaw te envía. Las familias conservan el suyo.",
  "Forgive the fee": "Perdonar el cargo",
@@ -887,5 +887,14 @@
  "your cédula profesional": "tu cédula profesional",
  "your professional license": "tu licencia profesional",
  "your state license": "tu licencia estatal",
- "“We’re expecting you”": "“Te esperamos”"
+ "“We’re expecting you”": "“Te esperamos”",
+ "You work here as %1$@. It takes about %2$d minutes.": "Trabajas aquí como %1$@. Toma unos %2$d minutos.",
+ "So the team can reach you.": "Para que el equipo te encuentre.",
+ "You can change both any time in Settings.": "Puedes cambiar las dos cosas en Ajustes.",
+ "Security alerts always reach you.": "Los avisos de seguridad siempre te llegan.",
+ "Nothing to fill in: just check it looks right.": "No hay nada que llenar: solo revisa que esté bien.",
+ "Something off? Ask %@ to change it.": "¿Algo no está bien? Pide a %@ que lo cambie.",
+ "Something off? Ask the owner to change it.": "¿Algo no está bien? Pide al dueño que lo cambie.",
+ "After this, signing is one tap.": "Después de esto, firmas con un toque.",
+ "Draw it, type it or upload a scan.": "Dibújala, escríbela o sube una foto de ella."
 }

@@ -280,7 +280,7 @@ data class RecordPrefill(
 
 /** Every place a screen pushes (iOS `ProviderRoute`). Push with `LocalNavigator.current.push(...)`. */
 sealed class ProviderRoute {
-    data class section(val section: ProviderSection) : ProviderRoute()
+    data class section(val section: ProviderSection, val invite: Boolean = false) : ProviderRoute()
     data class appointment(val id: String) : ProviderRoute()
     data class client(val id: String) : ProviderRoute()
     data class clientPet(val clientId: String, val petId: String) : ProviderRoute()

@@ -300,7 +300,7 @@ fun PMButtonStyle(
             .offset(y = pressOffset)
             .graphicsLayer { alpha = (if (isEnabled) 1f else 0.5f) * pressAlpha }
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
-            .heightIn(min = height)
+            .heightIn(min = if (LocalOnboarding.current) maxOf(48.dp, height) else height)
             .background(background, shape)
             .then(if (edge != null) Modifier.border(Theme.borderWidth, edge, shape) else Modifier)
             .then(
@@ -372,7 +372,8 @@ fun PMButtonContent(
             }
             // A long label in a half-width footer button shrinks a little before it would cut,
             // while inside a horizontalScroll it keeps its full natural width.
-            FittedText(title, Modifier.layoutId("flex"), minimumScaleFactor = 0.8f)
+            if (LocalOnboarding.current) Text(title, Modifier.layoutId("flex"), textAlign = TextAlign.Center)
+            else FittedText(title, Modifier.layoutId("flex"), minimumScaleFactor = 0.8f)
             if (trailingIcon != null) Glyph(trailingIcon, glyph)
         }
     }

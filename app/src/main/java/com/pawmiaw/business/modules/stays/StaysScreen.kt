@@ -79,7 +79,10 @@ private fun StaysPageView() {
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
 
-    val tab = remember { mutableStateOf(StaysTab.board) }
+    // Setup's “Set your stay prices”: each room has its own.
+    val tab = remember {
+        mutableStateOf(if (com.pawmiaw.business.SetupSession.stayRooms) StaysTab.rooms else StaysTab.board).also { com.pawmiaw.business.SetupSession.stayRooms = false }
+    }
     /** The first day chosen: it becomes the board's together with its stays, never before them. */
     var askedFrom by remember { mutableStateOf(StaysDay.today()) }
     val careDay = remember { mutableStateOf<String?>(null) }

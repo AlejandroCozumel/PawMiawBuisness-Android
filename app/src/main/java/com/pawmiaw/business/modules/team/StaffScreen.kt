@@ -78,7 +78,8 @@ fun StaffScreen(modifier: Modifier = Modifier) {
     var roleFilter by remember { mutableStateOf<String?>(null) }
     var visitsOnly by remember { mutableStateOf(false) }
     var suspendedOnly by remember { mutableStateOf(false) }
-    var inviting by remember { mutableStateOf(false) }
+    val startInvite = LocalStartInvite.current
+    var inviting by remember { mutableStateOf(startInvite) }
     var cancelTarget by remember { mutableStateOf<TeamOpenInvitation?>(null) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var shownRole by remember { mutableStateOf("admin") }
@@ -473,7 +474,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                     ) {
                         Text(L("Permission").uppercase(appLocale), Modifier.weight(1f), style = brandText(10.6, FontWeight.ExtraBold).tracking(1.3), color = Theme.inkSoft)
                         columns.forEach { role ->
-                            Text(TeamRole.label(role), Modifier.width(88.dp), style = Theme.text(12, FontWeight.Bold), color = Theme.inkStrong, textAlign = TextAlign.Center)
+                            Text(TeamRole.label(role), Modifier.weight(0.6f), style = Theme.text(12, FontWeight.Bold), color = Theme.inkStrong, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -501,11 +502,10 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                                 Text(L(permission.label), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
                                 Text(L(permission.description), style = Theme.text(12), color = Theme.inkSoft)
                             }
-                            Spacer(Modifier.width(4.dp))
                             columns.forEach { role ->
                                 val on = has[role]?.contains(permission.key) ?: false
                                 val said = if (on) LF("%@: yes", TeamRole.label(role)) else LF("%@: no", TeamRole.label(role))
-                                Mark(on, Modifier.width(if (columns.size > 1) 88.dp else 24.dp).semantics { contentDescription = said })
+                                Mark(on, Modifier.weight(if (columns.size > 1) 0.6f else 0.15f).semantics { contentDescription = said })
                             }
                         }
                     }
@@ -619,7 +619,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
                         ) { roleFilter = if (roleFilter == role) null else role }
                     }
                     if (view == StaffView.people) {
-                        Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(Theme.borderSoft))
+                        Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 24.dp).background(Theme.borderSoft))
                         FilterChip(title = L("Take visits"), count = takingVisits.size.takeIf { showsCounts && roleFilter == null }, isSelected = visitsOnly, tone = Hue.mint.color, icon = "calendar-check") { visitsOnly = !visitsOnly }
                         if (suspended.isNotEmpty() || suspendedOnly) {
                             FilterChip(title = L("Suspended"), count = suspended.size.takeIf { showsCounts && roleFilter == null }, isSelected = suspendedOnly, tone = ProviderState.closed.color, icon = "circle-pause") { suspendedOnly = !suspendedOnly }
@@ -668,7 +668,7 @@ fun StaffScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        if (inviting) {
+        if (inviting && canInvite && membersLoaded && invitationsLoaded) {
             AppSheet(onDismissRequest = { inviting = false }) {
                 TeamInviteSheet(
                     workspaceName = workspace.current?.name ?: "PawMiaw",

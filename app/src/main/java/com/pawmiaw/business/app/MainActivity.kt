@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
-        takeAppleAnswer(intent)
+        if (!takeAppleAnswer(intent)) readPlanLink(intent)
         // A local design review signs in and opens a page from the launch extras (debug builds only).
         if (BuildConfig.DEBUG) DebugLaunch.read(intent?.extras)
         super.onCreate(savedInstanceState)
@@ -38,7 +38,17 @@ class MainActivity : ComponentActivity() {
         val taken = takeAppleAnswer(intent)
         super.onNewIntent(intent)
         // Any other link is kept as before.
-        if (!taken) setIntent(intent)
+        if (!taken) {
+            readPlanLink(intent)
+            setIntent(intent)
+        }
+    }
+
+    private fun readPlanLink(intent: Intent?) {
+        val url = intent?.data?.takeIf { it.isHierarchical && it.scheme == "pawmiawnegocios" } ?: return
+        val raw = url.getQueryParameter("plan")?.lowercase() ?: return
+        val plan = PlanCatalog.plans.find { it.key == raw || it.plan == raw }?.key ?: raw.takeIf { it == "free" }
+        if (plan != null) SetupSession.linkPlan = plan
     }
 
     // A new link always arrives before `onResume`: back here without one, Apple's page was closed.

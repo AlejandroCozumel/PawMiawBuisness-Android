@@ -413,7 +413,7 @@ private data class HomePricesCatalog(val services: List<Service>? = null) {
 }
 
 @Composable
-private fun HomePricesSheet() {
+internal fun HomePricesSheet() {
     val dismiss = LocalDismiss.current
     val form = remember { FormState() }
     var unpriced by remember { mutableStateOf<List<HomeSetupState.Service>>(emptyList()) }

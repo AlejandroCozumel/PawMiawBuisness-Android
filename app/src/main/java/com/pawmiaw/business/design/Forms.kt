@@ -116,7 +116,7 @@ import androidx.compose.ui.unit.sp
 //
 
 @Stable
-class FormState {
+class FormState(val inlineErrors: Boolean = false) {
     var errors: Map<String, String> by mutableStateOf(emptyMap())
     var scrollTarget: String? by mutableStateOf(null)
     /** Bumped on every scroll request, so the same first field scrolls again on a second try. */
@@ -141,7 +141,7 @@ class FormState {
         }
         errors = found
         if (first == null) return true
-        Toast.error(if (found.size == 1) (found[first] ?: "") else LF("Check the %d marked fields.", found.size))
+        if (!inlineErrors) Toast.error(if (found.size == 1) (found[first] ?: "") else LF("Check the %d marked fields.", found.size))
         scrollTo(first)
         return false
     }
@@ -162,7 +162,7 @@ class FormState {
             val key = known[path] ?: known.entries.firstOrNull { path.startsWith(it.key + ".") }?.value
             if (key != null && placed[key] == null) placed[key] = sentence
         }
-        Toast.error(api.message)
+        if (!inlineErrors || placed.isEmpty()) Toast.error(api.message)
         val first = placed.keys.firstOrNull() ?: return false
         errors = placed
         scrollTo(first)
@@ -189,7 +189,7 @@ fun FormScroll(form: FormState, content: @Composable () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.formScrollTarget(id: String, form: FormState?): Modifier = if (form == null) this else composed {
     val requester = remember { BringIntoViewRequester() }
-    val seen = remember { intArrayOf(form.scrollRequest) }
+    val seen = remember { intArrayOf(if (form.inlineErrors && form.error(id) != null) -1 else form.scrollRequest) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     val request = form.scrollRequest
@@ -234,7 +234,7 @@ fun FieldLabel(
         } else {
             Text(title, style = Theme.text(14, FontWeight.Medium), color = Theme.inkStrong)
         }
-        if (required) Text("*", style = Theme.text(if (caps) 12 else 14, FontWeight.Bold), color = Theme.destructive)
+        if (required && !LocalOnboarding.current) Text("*", style = Theme.text(if (caps) 12 else 14, FontWeight.Bold), color = Theme.destructive)
         if (optional) {
             if (caps) {
                 Text("· ${L("optional")}", style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
@@ -424,7 +424,7 @@ fun FormField(
 @Composable
 private fun TileLabel(label: String, caps: Boolean, required: Boolean, optional: Boolean, modifier: Modifier = Modifier) {
     val soft = Theme.inkSoft
-    val coral = Theme.destructive
+    val coral = if (LocalOnboarding.current) Theme.inkSoft else Theme.destructive
     val optionalWord = L("optional")
     Text(
         buildAnnotatedString {
@@ -437,7 +437,7 @@ private fun TileLabel(label: String, caps: Boolean, required: Boolean, optional:
             if (optional) withStyle(Theme.text(12).toSpanStyle().copy(color = soft)) { append(" · $optionalWord") }
         },
         style = Theme.text(12),
-        maxLines = 1,
+        maxLines = if (LocalOnboarding.current) Int.MAX_VALUE else 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
@@ -643,6 +643,9 @@ fun PMTextField(
         icon = icon, hue = hue, suffix = if (number == PMTextField.Number.none) suffix else null, modifier = modifier,
     ) {
         val requester = remember { FocusRequester() }
+        if (form?.inlineErrors == true && invalid && key == form.scrollTarget) {
+            LaunchedEffect(form.scrollRequest) { requester.requestFocus() }
+        }
         FieldChrome(
             invalid = invalid,
             multiline = multiline,
@@ -663,7 +666,7 @@ fun PMTextField(
                         onSubmit = onSubmit,
                     )
                     if (suffix != null) {
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.padding(horizontal = 3.dp))
                         Text(suffix, style = Theme.text(12), color = Theme.inkSoft)
                     }
                 }
@@ -716,14 +719,14 @@ fun MoneyField(
             modifier = Modifier.pointerInput(Unit) { detectTapGestures { runCatching { requester.requestFocus() } } },
         ) {
             Text("$", color = Theme.inkSoft)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.padding(horizontal = 3.dp))
             PlainTextField(
                 text, "0.00", Modifier.weight(1f).semantics { contentDescription = label }.then(box.focus),
                 keyboard = KeyboardType.Decimal, autocorrect = false, focusRequester = requester,
             )
             // Alone (no tile around it), the currency stays after the amount.
             if (!LocalFormTileActive.current) {
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.padding(horizontal = 3.dp))
                 Text(currency ?: Workspace.shared.currency, style = Theme.captionFont, color = Theme.inkSoft)
             }
         }
@@ -886,7 +889,7 @@ fun <Value> MenuField(
                     Text(
                         chosen ?: none?.second ?: L("Choose"),
                         color = if (chosen == null) Theme.inkSoft else Theme.inkStrong,
-                        maxLines = 1,
+                        maxLines = if (LocalOnboarding.current) Int.MAX_VALUE else 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )

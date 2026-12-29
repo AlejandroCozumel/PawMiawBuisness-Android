@@ -4,11 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -19,15 +16,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.*
 import com.pawmiaw.business.team.*
+import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlin.math.max
 
 //
 //  HomeWelcomeSigning.kt (iOS HomeWelcomeSigning.swift)
@@ -57,7 +53,6 @@ fun HomeWelcomeSignatureStep(
     var termsFailed by remember { mutableStateOf(false) }
     var termsChanged by remember { mutableStateOf(false) }
     var accepted by remember { mutableStateOf(false) }
-    var termsError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     val saved: SignatureMark? = state.signature?.saved
@@ -82,6 +77,7 @@ fun HomeWelcomeSignatureStep(
     }
 
     fun next() {
+        if (busy) return
         // Already adopted and nothing new: on to the next step.
         if (adopted && !replacing) {
             busy = true
@@ -91,11 +87,7 @@ fun HomeWelcomeSignatureStep(
             }
             return
         }
-        if (!accepted) {
-            termsError = L("Accept signing electronically to adopt your signature.")
-            Toast.error(L("Accept signing electronically to adopt your signature."))
-            return
-        }
+        if (!accepted) return
         val shown = terms ?: return
         val signature: CapturedSignature? = if (replacing || saved == null) {
             if (!form.check(listOf("signature" to draft.value.problem()))) return
@@ -135,71 +127,70 @@ fun HomeWelcomeSignatureStep(
 
     LaunchedEffect(Unit) { loadTerms() }
 
+    // What is still missing, said where the button will be: the signature first, then the terms.
+    val problem = if (replacing || saved == null) draft.value.problem() else null
+    val waiting: Pair<String, String>? = when {
+        adopted && !replacing -> null
+        problem != null -> "signature" to problem
+        accepted || terms == null -> null
+        else -> "terms" to L("Accept signing electronically to adopt your signature.")
+    }
+
     HomeWelcomeStepFrame(
-        state = state, step = "signature", title = L("Your signature, adopted once"),
-        description = L("Draw it, type it or upload a scan, and accept signing electronically. You do this once."),
+        state = state, step = "signature", title = L("Your signature"), line = L("After this, signing is one tap."),
         nextLabel = if (adopted && !replacing) L("Continue") else L("Adopt my signature"), busy = busy,
-        nextDisabled = !adopted && terms == null,
-        note = if (adopted) null else L("Skipping it is fine: you can still sign, but your documents carry no signature image until you adopt one."),
+        nextDisabled = !adopted && terms == null, form = form, hint = waiting?.second, onHint = { waiting?.first?.let(form::scrollTo) },
         onNext = { next() }, onBack = onBack, onSkip = if (adopted) null else onSkip,
         modifier = modifier,
     ) {
-        HomeWelcomeBlock(
-            systemImage = "pencil.and.scribble", title = L("Your signature"),
-            hint = L("As you sign on paper. A scan on white paper works too: PawMiaw trims it and clears the background."),
-        ) {
-            if (saved != null && !replacing) {
-                SignatureMarkView(mark = saved, name = name, height = 110.dp)
-                Text(name, style = Theme.captionFont, color = Theme.inkSoft)
-                saved.createdAt?.let { created -> Text(LF("Saved %@", DateText.date(created)), style = Theme.captionFont, color = Theme.inkSoft) }
-                PMButton(L("Change"), systemImage = "pencil", variant = ButtonVariant.outline, size = ButtonSize.compact) {
-                    replacing = true
-                    form.clear("signature")
+        OnboardColumns(trailing = {
+            if (adopted && !replacing) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Theme.blueWash, RoundedCornerShape(Theme.cardRadius))
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Glyph("badge-check", 16.dp, tint = Theme.blue)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(L("Adopted"), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
+                        state.signature?.adoption?.acceptedAt?.let { at ->
+                            Text(LF("You accepted signing electronically on %@. Signing is one tap.", DateText.date(at)), style = Theme.smallFont, color = Theme.inkStrong)
+                        }
+                    }
                 }
             } else {
-                SignatureCapture(modes = SignatureCaptureMode.professional, draft = draft, suggestedText = name, label = null, form = form)
-                if (saved != null) {
-                    PMButton(L("Keep the saved one"), variant = ButtonVariant.outline, size = ButtonSize.compact) {
-                        replacing = false
+                HomeWelcomeBlock(systemImage = "file-text", hue = Hue.lavender, modifier = Modifier.formScrollTarget("terms", form), title = L("Signing electronically"), hint = L("Read it once. It is what makes one tap your signature.")) {
+                    EsignTermsPanel(
+                        terms = terms, failed = termsFailed, changed = termsChanged,
+                        accepted = stateOf({ accepted }, { accepted = it }),
+                    ) {
+                        scope.launch { loadTerms() }
+                    }
+                }
+            }
+        }) {
+            HomeWelcomeBlock(systemImage = "signature", title = L("Draw it, type it or upload a scan.")) {
+                if (saved != null && !replacing) {
+                    SignatureMarkView(mark = saved, name = name, height = 110.dp)
+                    Text(name, style = Theme.captionFont, color = Theme.inkSoft)
+                    saved.createdAt?.let { created -> Text(LF("Saved %@", DateText.date(created)), style = Theme.captionFont, color = Theme.inkSoft) }
+                    PMButton(L("Change"), systemImage = "pencil", variant = ButtonVariant.outline, size = ButtonSize.compact) {
+                        replacing = true
                         form.clear("signature")
                     }
-                }
-            }
-        }
-        if (adopted && !replacing) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Theme.blueWash, RoundedCornerShape(Theme.cardRadius))
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Glyph("badge-check", 16.dp, tint = Theme.blue)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(L("Adopted"), style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
-                    state.signature?.adoption?.acceptedAt?.let { at ->
-                        Text(LF("You accepted signing electronically on %@. Signing is one tap.", DateText.date(at)), style = Theme.smallFont, color = Theme.inkStrong)
+                } else {
+                    SignatureCapture(modes = SignatureCaptureMode.professional, draft = draft, suggestedText = name, label = null, form = form)
+                    if (saved != null) {
+                        PMButton(L("Keep the saved one"), variant = ButtonVariant.outline, size = ButtonSize.compact) {
+                            replacing = false
+                            form.clear("signature")
+                        }
                     }
                 }
             }
-        } else {
-            HomeWelcomeBlock(systemImage = "doc.text.fill", title = L("Signing electronically"), hint = L("Read it once. It is what makes one tap your signature.")) {
-                EsignTermsPanel(
-                    terms = terms, failed = termsFailed, changed = termsChanged,
-                    accepted = stateOf({ accepted }, { accepted = it; termsError = null }),
-                    error = termsError,
-                ) {
-                    scope.launch { loadTerms() }
-                }
-            }
-        }
-        Card {
-            HomeSigningGlyphLabel(L("Then, one tap"), icon = "zap", style = Theme.sectionFont, color = Theme.inkStrong)
-            Text(
-                L("Prescriptions, signed records and discharges carry this signature when you press Sign. No drawing and no terms each time; each document keeps its own copy and the record of this acceptance."),
-                style = Theme.smallFont, color = Theme.inkSoft,
-            )
         }
     }
 }
@@ -237,10 +228,13 @@ fun HomeWelcomeCredentialsStep(
     }
 
     HomeWelcomeStepFrame(
-        state = state, step = "credentials", title = title, description = description,
+        state = state, step = "credentials", title = title, line = description,
         nextLabel = if (last) L("Finish") else L("Save and continue"), busy = busy,
         note = if (prescriber && !canPrescribe) L("Without it you work as usual; the first prescription you sign asks for it right there.") else null,
+        // Without it the step stays open and Home reminds of it: one button says both.
         onNext = {
+            if (busy) return@HomeWelcomeStepFrame
+            if (prescriber && !canPrescribe) return@HomeWelcomeStepFrame onSkip()
             busy = true
             scope.launch {
                 onDone()
@@ -248,7 +242,6 @@ fun HomeWelcomeCredentialsStep(
             }
         },
         onBack = onBack,
-        onSkip = if (prescriber && !canPrescribe) onSkip else null,
         modifier = modifier,
     ) {
         if (prescriber && required != null) {
@@ -350,14 +343,6 @@ private fun HomeCredentialRow(credential: HomeWelcomeState.Credential) {
 }
 
 // MARK: - Pieces of this file
-
-/** `GlyphLabel(…).font(f).foregroundStyle(c)`: the icon and the words in that font and ink. */
-@Composable
-private fun HomeSigningGlyphLabel(title: String, icon: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
-    CompositionLocalProvider(LocalContentColor provides color, LocalTextStyle provides style) {
-        GlyphLabel(title, icon, modifier = modifier)
-    }
-}
 
 /**
  * `LazyVGrid(columns: [GridItem(.adaptive(minimum:), spacing:)], spacing:)` inside a scrolling

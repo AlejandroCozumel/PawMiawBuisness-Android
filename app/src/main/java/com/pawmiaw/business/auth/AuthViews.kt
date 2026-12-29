@@ -124,11 +124,10 @@ fun AuthScaffold(screen: Any, back: (() -> Unit)?, modifier: Modifier = Modifier
         }
         if (maxWidth >= 760.dp) {
             val bars = WindowInsets.systemBars.asPaddingValues()
-            val panel = maxWidth * 0.44f
             val short = maxHeight < 700.dp
             val room = maxHeight - bars.calculateTopPadding() - bars.calculateBottomPadding()
             Row(Modifier.fillMaxSize()) {
-                AuthPanel(short = short, modifier = Modifier.width(panel).fillMaxHeight())
+                AuthPanel(short = short, modifier = Modifier.weight(1f).fillMaxHeight())
                 Column(
                     Modifier.weight(1f).fillMaxHeight().systemBarsPadding().imePadding().scrollDismissesKeyboard().verticalScroll(scroll)
                         .heightIn(min = room.coerceAtLeast(0.dp)),
@@ -399,7 +398,7 @@ fun AuthField(
             modifier = Modifier.pointerInput(Unit) { detectTapGestures { runCatching { requester.requestFocus() } } },
         ) {
             Glyph(icon, 18.dp, tint = Theme.inkSoft)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.padding(horizontal = 5.dp))
             Box(Modifier.weight(1f).heightIn(min = 36.dp), contentAlignment = Alignment.CenterStart) {
                 PlainTextField(
                     text,
@@ -507,7 +506,6 @@ private fun CodeBox(digit: Char?, current: Boolean, invalid: Boolean) {
     )
     Box(
         Modifier
-            .widthIn(max = 60.dp)
             .fillMaxWidth()
             .heightIn(min = 60.dp)
             .background(Theme.inputFill, shape)

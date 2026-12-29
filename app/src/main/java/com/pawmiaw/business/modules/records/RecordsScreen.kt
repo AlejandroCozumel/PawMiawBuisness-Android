@@ -509,7 +509,7 @@ fun RecordsScreen(initialView: RecordsListView? = null, modifier: Modifier = Mod
                     EmptyState(
                         systemImage = "paw-print",
                         title = L("Add your first client and pet"),
-                        message = L("Create the first provider client and pet here. After that, appointments, records, invoices, and care history can start from the same profile."),
+                        message = L("Then you can book visits, keep their records and charge, all from their profile."),
                         actionTitle = if (access.viewClients) L("Add first client and pet") else null,
                         action = if (access.viewClients) ({ nav.push(ProviderRoute.section(ProviderSection.clients)) }) else null,
                         panel = true,

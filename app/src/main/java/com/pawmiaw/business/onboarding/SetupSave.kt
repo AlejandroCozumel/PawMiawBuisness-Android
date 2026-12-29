@@ -11,6 +11,7 @@ import kotlin.math.min
 
 /** Next on the current step. Returns true when setup is finished. */
 suspend fun OnboardSetupModel.next(form: FormState): Boolean {
+    if (busy || (step == OnboardStep.work && spaceError)) return false
     when (step) {
         OnboardStep.region -> saveRegion(form)
         OnboardStep.business -> if (pane == OnboardSetupModel.Pane.details) saveDetails(form) else saveServices(form)
@@ -49,6 +50,8 @@ private suspend fun <T> OnboardSetupModel.whileSaving(work: suspend () -> T): T 
 
 private suspend fun OnboardSetupModel.saveRegion(form: FormState) {
     if (state?.canEditRegion == false) return
+    // The tax box is behind "Change": it opens when it is what needs a look.
+    if (taxBps == null) editingMoney = true
     if (!form.check(listOf(
             "country" to (if (country.value.isEmpty()) L("Choose a country from the list.") else null),
             "tax" to (if (taxBps == null) L("Enter the tax rate as a percentage, like 16.") else null),
@@ -60,13 +63,18 @@ private suspend fun OnboardSetupModel.saveRegion(form: FormState) {
                 "country" to country.value, "currency" to currency.value, "defaultTaxRateBps" to bps, "pricesIncludeTax" to included.value,
                 "clientLanguage" to language.value, "cashDifferenceAlertAmount" to cashAlert.value,
             ))
+            if (!zoneTouched && state?.region?.country != fresh.region?.country) {
+                suggestedZone = OnboardSetupModel.preferredZone(fresh.region?.country, countries.firstOrNull { it.country == fresh.region?.country }?.timezone, java.util.TimeZone.getDefault().id)
+                timezone = suggestedZone.orEmpty()
+            }
             state = fresh
             Workspace.shared.refresh()
             enter(OnboardStep.business)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            form.apply(e, mapOf("country" to "country", "currency" to "currency", "defaultTaxRateBps" to "tax", "cashDifferenceAlertAmount" to "cash"))
+            if (e is APIError) editingMoney = true
+            form.apply(e, mapOf("country" to "country", "currency" to "currency", "defaultTaxRateBps" to "tax", "clientLanguage" to "language", "pricesIncludeTax" to "tax"))
         }
     }
 }
@@ -88,12 +96,12 @@ private suspend fun OnboardSetupModel.saveDetails(form: FormState) {
     val cleanPhone = phone.value.trim()
     val emailOk = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(cleanEmail)
     if (!form.check(listOf(
-            "personName" to (if (person != null && personName.value.trim().isEmpty()) L("Add your name.") else null),
-            "personPhone" to (if (person != null) phoneProblem(personPhone.value, international = false) else null),
             "name" to (if (cleanName.isEmpty()) L("Your business needs a name.") else null),
+            "categories" to (if (categories.isEmpty()) L("Choose at least one thing you offer.") else null),
             "email" to (if (cleanEmail.isEmpty()) L("Email is required.") else if (emailOk) null else L("Check the email address.")),
             "phone" to phoneProblem(cleanPhone, international = true),
-            "categories" to (if (categories.isEmpty()) L("Choose at least one thing you offer.") else null),
+            "personName" to (if (person != null && personName.value.trim().isEmpty()) L("Add your name.") else null),
+            "personPhone" to (if (person != null) phoneProblem(personPhone.value, international = false) else null),
         ))) return
     whileSaving {
         try {
@@ -102,7 +110,12 @@ private suspend fun OnboardSetupModel.saveDetails(form: FormState) {
                 val p = personPhone.value.trim()
                 if (n != (saved.name ?: "") || p != (saved.phone ?: "")) {
                     // An empty phone clears it.
-                    person = API.patch<OnboardPerson>("/users/me", mapOf("name" to n, "phone" to p))
+                    try {
+                        person = API.patch<OnboardPerson>("/users/me", mapOf("name" to n, "phone" to p))
+                    } catch (e: APIError) {
+                        form.apply(e, mapOf("name" to "personName", "phone" to "personPhone"))
+                        return@whileSaving
+                    }
                 }
             }
             // The logo is optional: a refused one says so and the step goes on.
@@ -137,10 +150,7 @@ private suspend fun OnboardSetupModel.saveDetails(form: FormState) {
 
 private suspend fun OnboardSetupModel.saveServices(form: FormState) {
     val chosen = chosenServices
-    val problem: String? = if (chosen.isEmpty() && !(categories.isNotEmpty() && categories.all { it in OnboardSetupModel.stayOnly })) L("Tick at least one service you offer.")
-    else if (categoriesWithoutServices.isEmpty()) null
-    else L("Each kind of care needs at least one service. Tick one, or go back and switch that kind of care off.")
-    if (!form.check(listOf("services" to problem))) return
+    if (!form.check(categoriesWithoutServices.map { "services-$it" to LF("Tick at least one service of %@", categoryName(it)) })) return
     whileSaving {
         try {
             val fresh: OnboardSetupState = API.put("/provider-setup/business", mapOf(
@@ -156,7 +166,7 @@ private suspend fun OnboardSetupModel.saveServices(form: FormState) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            form.apply(e, mapOf("services" to "services"))
+            form.apply(e, mapOf("services" to "services-${categories.firstOrNull().orEmpty()}"))
         }
     }
 }
@@ -196,11 +206,11 @@ private suspend fun OnboardSetupModel.saveLocation(form: FormState) {
             when (api?.code) {
                 "invalid_timezone" -> {
                     form.errors = mapOf("timezone" to api.message)
-                    Toast.error(api.message)
+                    form.scrollTo("timezone")
                 }
                 "hours_required" -> {
                     form.errors = mapOf("hours" to api.message)
-                    Toast.error(api.message)
+                    form.scrollTo("hours")
                 }
                 else -> form.apply(e, mapOf("address" to "address", "timezone" to "timezone", "weeklySchedule" to "hours"))
             }
@@ -215,10 +225,13 @@ suspend fun OnboardSetupModel.addRoom(category: String, name: String, capacity: 
     val ids = serviceIds(category)
     if (ids.isEmpty()) return false
     return try {
-        API.post<OnboardRoom>("/provider-rooms", mapOf(
-            "name" to name, "kind" to OnboardSetupModel.roomKind(category), "capacity" to capacity, "serviceIds" to ids,
-        ))
+        // Read first: a press repeated after a lost answer never makes two.
         loadRooms()
+        if (activeRooms.none { it.name.equals(name, true) }) {
+            rooms = rooms + API.post<OnboardRoom>("/provider-rooms", mapOf(
+                "name" to name, "kind" to OnboardSetupModel.roomKind(category), "capacity" to capacity, "serviceIds" to ids,
+            ))
+        }
         true
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
@@ -241,16 +254,27 @@ val OnboardSetupModel.stayProblems: List<Pair<String, String?>>
             val order = valid(daycareStart.value) && valid(daycareEnd.value) && daycareStart.value >= daycareEnd.value
             rules.add("daycareEnd" to (if (!valid(daycareEnd.value)) L("Choose a pickup time.") else if (order) L("Pickup must be after arrival.") else null))
         }
-        if ((offersBoarding || offersDaycare) && stayPlace == OnboardSetupModel.StayPlace.unanswered) {
-            rules.add("stayPlace" to L("Say where the pets stay."))
-        }
+        if (offersStays && stayPlace == OnboardSetupModel.StayPlace.many && activeUnits.isEmpty() && typed(OnboardSetupModel.staySpace) == null) rules.add("stays" to L("Add at least one space"))
         return rules
     }
 
 /** "One place": the stays' single space, made or resized before the step so the server finds it. */
-private suspend fun OnboardSetupModel.saveOnePlace() {
+internal suspend fun OnboardSetupModel.saveOnePlace(
+    refresh: suspend () -> Unit = { loadUnits() },
+    create: suspend (String, Int) -> OnboardStayUnit = { kind, count ->
+        API.post("/provider-stays/units", mapOf(
+            "name" to L("Our place"), "kind" to kind, "species" to "any", "capacity" to count,
+            "nightlyRateCents" to 0, "dayRateCents" to 0, "notes" to null,
+        ))
+    },
+) {
     val kind = if (offersBoarding) "suite" else "playroom"
-    val existing = activeUnits.firstOrNull()
+    refresh()
+    if (activeUnits.size > 1) {
+        stayPlace = OnboardSetupModel.StayPlace.many
+        return
+    }
+    val existing = activeUnits.singleOrNull()
     if (existing != null) {
         val needsKind = offersBoarding && existing.kind == "playroom"
         if (existing.capacity == stayCapacity.value && !needsKind) return
@@ -258,10 +282,7 @@ private suspend fun OnboardSetupModel.saveOnePlace() {
         if (needsKind) values["kind"] = kind
         API.patch<OnboardStayUnit>("/provider-stays/units/${existing.id}", values)
     } else {
-        API.post<OnboardStayUnit>("/provider-stays/units", mapOf(
-            "name" to L("Our place"), "kind" to kind, "species" to "any", "capacity" to stayCapacity.value,
-            "nightlyRateCents" to 0, "dayRateCents" to 0, "notes" to null,
-        ))
+        units = units + create(kind, stayCapacity.value)
     }
 }
 
@@ -271,10 +292,14 @@ private suspend fun OnboardSetupModel.saveWork(form: FormState): Boolean {
     val roomsProblem: String? = when {
         !asks -> null
         usesRooms.isEmpty() -> L("Choose one of the two.")
-        usesRooms == "yes" && activeRooms.isEmpty() -> LF("Add at least one, or choose “%@”.", one)
+        usesRooms == "yes" && activeRooms.isEmpty() && placeAreas.none { typed(it) != null } -> LF("Add at least one, or choose “%@”.", one)
         else -> null
     }
     if (!form.check(listOf("rooms" to roomsProblem) + stayProblems)) return false
+    // A name typed and not added yet is added now: the person meant it.
+    val several = offersStays && stayPlace == OnboardSetupModel.StayPlace.many
+    val written = (if (asks && usesRooms == "yes") placeAreas else emptyList()) + (if (several) listOf(OnboardSetupModel.staySpace) else emptyList())
+    for (area in written) if (typed(area) != null && !addSpace(area)) return false
     return whileSaving {
         try {
             if ((offersBoarding || offersDaycare) && stayPlace == OnboardSetupModel.StayPlace.one) saveOnePlace()
@@ -301,9 +326,8 @@ private suspend fun OnboardSetupModel.saveWork(form: FormState): Boolean {
             val fresh: OnboardSetupState = API.put("/provider-setup/work", body)
             state = fresh
             if (fresh.setupCompletedAt != null) {
-                Toast.show(LF("%@ is ready.", fresh.business?.name ?: Workspace.shared.current?.name ?: ""))
-                Workspace.shared.refresh()
-                announceDataChanged()
+                SetupSession.ready = draftKey to fresh
+                clearDraft()
                 return@whileSaving true
             }
             // Something earlier is still missing (someone else changed it): back there.
@@ -319,9 +343,11 @@ private suspend fun OnboardSetupModel.saveWork(form: FormState): Boolean {
             val api = e as? APIError
             if (api?.code == "rooms_required") {
                 form.errors = mapOf("rooms" to api.message)
-                Toast.error(api.message)
+                form.scrollTo("rooms")
             } else {
-                Toast.error(errorText(e, fallback = L("Could not save this step.")))
+                form.apply(e, mapOf("stayTimes.checkInTime" to "checkIn", "stayTimes.checkOutTime" to "checkOut",
+                    "stayTimes.daycareStartTime" to "daycareStart", "stayTimes.daycareEndTime" to "daycareEnd",
+                    "usesRooms" to "rooms", "stayTimes" to "stays"))
             }
             false
         }
@@ -331,7 +357,7 @@ private suspend fun OnboardSetupModel.saveWork(form: FormState): Boolean {
 // MARK: Words
 
 /** How the Spaces step asks, in the business's own words (web rooms-setup.tsx `spaceWords`). */
-data class OnboardSpaceWords(val title: String, val question: String, val meaning: String, val why: String, val one: String, val many: String)
+data class OnboardSpaceWords(val title: String, val question: String, val one: String, val many: String)
 
 fun OnboardSetupModel.Companion.spaceWords(areas: List<String>): OnboardSpaceWords {
     fun noun(category: String) = when (category) {
@@ -343,20 +369,46 @@ fun OnboardSetupModel.Companion.spaceWords(areas: List<String>): OnboardSpaceWor
     val nouns = areas.map(::noun).toSet()
     return when (if (nouns.size == 1) nouns.first() else "space") {
         "consult" -> OnboardSpaceWords(
-            L("Your consult rooms"), L("How many consult rooms do you have?"), L("Each consult room, operating room or treatment room where you see a pet."),
-            L("So two visits never land in the same consult room at the same time."), L("Just one"), L("More than one"),
+            L("Your consult rooms"), L("How many consult rooms do you have?"), L("Just one"), L("More than one"),
         )
         "table" -> OnboardSpaceWords(
-            L("Your tables and tubs"), L("How many grooming tables or tubs do you have?"), L("Each grooming table or tub where you work on a pet."),
-            L("So two visits never land on the same table at the same time."), L("Just one table"), L("More than one table"),
+            L("Your tables and tubs"), L("How many grooming tables or tubs do you have?"), L("Just one table"), L("More than one table"),
         )
         "classroom" -> OnboardSpaceWords(
-            L("Your class rooms"), L("How many rooms do you hold classes in?"), L("Each room or area where you hold a class."),
-            L("So two classes never land in the same room at the same time."), L("Just one"), L("More than one"),
+            L("Your class rooms"), L("How many rooms do you hold classes in?"), L("Just one"), L("More than one"),
         )
         else -> OnboardSpaceWords(
-            L("Your spaces"), L("How many spaces do you have?"), L("A space is a place where a visit happens: a consult room, a grooming table, a tub or a class room."),
-            L("So two visits never land in the same place at the same time."), L("Just one"), L("More than one"),
+            L("Your spaces"), L("How many spaces do you have?"), L("Just one"), L("More than one"),
         )
+    }
+}
+
+/** Adds the room or the stay space whose name is typed. False when it couldn't (said in a toast, the name stays). */
+internal suspend fun OnboardSetupModel.addSpace(area: String): Boolean {
+    val title = typed(area) ?: return false
+    if (busy || spaceError) return false
+    val count = counts[area] ?: 1
+    working = area
+    try {
+        if (area == OnboardSetupModel.staySpace) {
+            // Read first: an answer that was lost must not make the same space twice.
+            loadUnits()
+            if (activeUnits.none { it.name.equals(title, true) }) {
+                units = units + API.post<OnboardStayUnit>("/provider-stays/units", mapOf(
+                    "name" to title, "kind" to if (offersBoarding) "suite" else "playroom",
+                    "species" to "any", "capacity" to count, "nightlyRateCents" to 0, "dayRateCents" to 0,
+                ))
+            }
+        } else if (!addRoom(area, title, count)) return false
+        names = names - area
+        counts = counts - area
+        return true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Toast.error(errorText(e, fallback = L("Could not add the room.")))
+        return false
+    } finally {
+        working = null
     }
 }

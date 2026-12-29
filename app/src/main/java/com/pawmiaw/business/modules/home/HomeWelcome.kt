@@ -2,11 +2,13 @@ package com.pawmiaw.business.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -14,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -32,18 +35,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.pawmiaw.business.*
 import com.pawmiaw.business.team.*
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import java.time.ZoneId
-import kotlin.math.max
 
 //
 //  HomeWelcome.kt (iOS HomeWelcome.swift)
@@ -322,7 +323,7 @@ fun HomeWelcomeScreen(state: HomeWelcomeState, onClose: () -> Unit, modifier: Mo
     var step by remember { mutableStateOf(state.currentStep ?: state.stepIds.firstOrNull() ?: "profile") }
     var leaving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val scroll = rememberScrollState()
+    var advancing by remember { mutableStateOf(false) }
     val welcome = current.value
 
     fun nextStep(after: String): String? {
@@ -340,6 +341,8 @@ fun HomeWelcomeScreen(state: HomeWelcomeState, onClose: () -> Unit, modifier: Mo
 
     /** Marks the step (the profile's save marks it itself), then the next one, or the done page. */
     suspend fun advanceAsync(from: String, action: String) {
+        if (advancing) return
+        advancing = true
         try {
             if (action == "skip" || from != "profile") {
                 current.value = API.post("/provider-member-onboarding/steps/$from", mapOf("action" to action))
@@ -356,6 +359,8 @@ fun HomeWelcomeScreen(state: HomeWelcomeState, onClose: () -> Unit, modifier: Mo
             throw e
         } catch (e: Throwable) {
             Toast.error(errorText(e, L("Could not save this step.")))
+        } finally {
+            advancing = false
         }
     }
 
@@ -369,6 +374,7 @@ fun HomeWelcomeScreen(state: HomeWelcomeState, onClose: () -> Unit, modifier: Mo
     }
 
     fun later() {
+        if (leaving || advancing) return
         leaving = true
         scope.launch {
             try {
@@ -385,67 +391,55 @@ fun HomeWelcomeScreen(state: HomeWelcomeState, onClose: () -> Unit, modifier: Mo
         }
     }
 
-    // Every step starts at the top, not where the last one ended.
-    LaunchedEffect(step, stage) { scroll.animateScrollTo(0) }
-
-    Column(modifier.fillMaxSize().background(Theme.canvas).statusBarsPadding()) {
-        HomeWelcomeTopBar(state = welcome, showsLater = stage != HomeWelcomeStage.done, leaving = leaving, onLater = { later() })
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(scroll)
-                .navigationBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                // The scroll's "top" anchor (iOS `Color.clear.frame(height: 0).id("top")`).
-                Spacer(Modifier.height(0.dp))
-                when (stage) {
-                    HomeWelcomeStage.hello -> HomeWelcomeHello(state = welcome) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalOnboarding provides true,
+        LocalModalAsPage provides true,
+        LocalDismiss provides { if (stage == HomeWelcomeStage.done) onClose() else later() },
+        LocalWelcomeBusy provides (leaving || advancing),
+    ) {
+        Box(modifier.fillMaxSize()) {
+            when (stage) {
+                HomeWelcomeStage.hello -> ProviderModal(welcome.businessName, cancelTitle = L("Later"),
+                    primaryTitle = if (welcome.status == "new") L("Let’s start") else L("Pick up where I left off"), isWorking = leaving, onPrimary = {
                         step = welcome.currentStep ?: welcome.stepIds.firstOrNull() ?: "profile"
                         stage = HomeWelcomeStage.steps
-                    }
-                    HomeWelcomeStage.done -> HomeWelcomeDone(state = welcome, onClose = onClose)
-                    HomeWelcomeStage.steps -> {
-                        HomeWelcomeProgress(state = welcome, step = step)
-                        when (step) {
-                            "profile" -> HomeWelcomeProfileStep(
-                                state = welcome,
-                                onSaved = { current.value = it },
-                                onDone = { advance("profile", "done") },
-                                onSkip = { advance("profile", "skip") },
-                            )
-                            "preferences" -> HomeWelcomePreferencesStep(
-                                state = welcome,
-                                onDone = { advanceAsync("preferences", "done") },
-                                onBack = { back("preferences") },
-                                onSkip = { advance("preferences", "skip") },
-                            )
-                            "work" -> HomeWelcomeWorkStep(
-                                state = welcome,
-                                onDone = { advanceAsync("work", "done") },
-                                onBack = { back("work") },
-                            )
-                            "signature" -> HomeWelcomeSignatureStep(
-                                state = welcome,
-                                onDone = { advanceAsync("signature", "done") },
-                                onBack = { back("signature") },
-                                onSkip = { advance("signature", "skip") },
-                            )
-                            else -> HomeWelcomeCredentialsStep(
-                                state = welcome,
-                                last = nextStep("credentials") == null,
-                                onReload = { reload() },
-                                onDone = { advanceAsync("credentials", "done") },
-                                onBack = { back("credentials") },
-                                onSkip = { advance("credentials", "skip") },
-                            )
-                        }
+                    }) { HomeWelcomeHello(welcome) }
+                HomeWelcomeStage.done -> ProviderModal(if (welcome.firstName.isEmpty()) L("All set!") else LF("All set, %@!", welcome.firstName), showsCancel = false,
+                    primaryTitle = L("Go to Home"), onPrimary = onClose) { HomeWelcomeDone(welcome) }
+                HomeWelcomeStage.steps -> {
+                    when (step) {
+                        "profile" -> HomeWelcomeProfileStep(
+                            state = welcome,
+                            onSaved = { current.value = it },
+                            onBack = { back("profile") },
+                            onDone = { advance("profile", "done") },
+                            onSkip = { advance("profile", "skip") },
+                        )
+                        "preferences" -> HomeWelcomePreferencesStep(
+                            state = welcome,
+                            onDone = { advanceAsync("preferences", "done") },
+                            onBack = { back("preferences") },
+                            onSkip = { advance("preferences", "skip") },
+                        )
+                        "work" -> HomeWelcomeWorkStep(
+                            state = welcome,
+                            onDone = { advanceAsync("work", "done") },
+                            onBack = { back("work") },
+                        )
+                        "signature" -> HomeWelcomeSignatureStep(
+                            state = welcome,
+                            onDone = { advanceAsync("signature", "done") },
+                            onBack = { back("signature") },
+                            onSkip = { advance("signature", "skip") },
+                        )
+                        else -> HomeWelcomeCredentialsStep(
+                            state = welcome,
+                            last = nextStep("credentials") == null,
+                            onReload = { reload() },
+                            onDone = { advanceAsync("credentials", "done") },
+                            onBack = { back("credentials") },
+                            onSkip = { advance("credentials", "skip") },
+                        )
                     }
                 }
             }
@@ -453,130 +447,69 @@ fun HomeWelcomeScreen(state: HomeWelcomeState, onClose: () -> Unit, modifier: Mo
     }
 }
 
-/** The business it is for, and "Más tarde" (web: an inline line on the page, a ghost button). */
-@Composable
-private fun HomeWelcomeTopBar(state: HomeWelcomeState, showsLater: Boolean, leaving: Boolean, onLater: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HomeBusinessMark(name = state.businessName, logoURL = state.welcome?.logoUrl, size = 32.dp)
-        Text(
-            state.businessName, Modifier.weight(1f), style = Theme.text(14, FontWeight.Bold), color = Theme.inkStrong,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        if (showsLater) {
-            if (leaving) {
-                HomeSpinner(modifier = Modifier.padding(horizontal = 12.dp))
-            } else {
-                PMButton(L("Later"), variant = ButtonVariant.link, size = ButtonSize.slim, tint = Theme.inkStrong) { onLater() }
-            }
-        }
-    }
-}
-
-// MARK: Hello
+private val LocalWelcomeBusy = androidx.compose.runtime.compositionLocalOf { false }
 
 @Composable
-private fun HomeWelcomeHello(state: HomeWelcomeState, onStart: () -> Unit) {
+private fun HomeWelcomeHello(state: HomeWelcomeState) {
     val categories = state.welcome?.categories ?: emptyList()
     val label = HomeWelcomeText.roleLabel(state.welcome?.role, categories)
     // Mid-sentence in Spanish the role reads in lower case ("como veterinario").
     val role = if (LocalizationManager.currentLanguage == AppLanguage.spanish) label.take(1).lowercase() + label.drop(1) else label
-    val minutes = if (state.stepIds.contains("signature") || state.stepIds.contains("credentials")) 3 else 1
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        HomeBusinessMark(name = state.businessName, logoURL = state.welcome?.logoUrl, size = 96.dp)
+    val minutes = if (state.stepIds.contains("signature") || state.stepIds.contains("credentials")) 3 else 2
+    val invitedBy = state.welcome?.invitedByName
+    HomeBusinessMark(name = state.businessName, logoURL = state.welcome?.logoUrl, size = 96.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(if (state.firstName.isEmpty()) L("Hi!") else LF("Hi, %@!", state.firstName), style = Theme.heading(32), color = Theme.inkStrong)
         Text(
-            (if (state.joinedBefore == true) L("New in your workspace") else L("Welcome to the team")).uppercase(),
-            style = brandText(12, FontWeight.Bold).tracking(1.68), color = Theme.blue,
+            if (state.joinedBefore != true && invitedBy != null) LF("%1\$@ invited you as %2\$@. It takes about %3\$d minutes.", invitedBy, role, minutes)
+            else LF("You work here as %1\$@. It takes about %2\$d minutes.", role, minutes),
+            style = Theme.text(17), color = Theme.inkSoft,
         )
-        Text(
-            if (state.firstName.isEmpty()) L("Hi!") else LF("Hi, %@!", state.firstName),
-            style = brandHeading(38), color = Theme.inkStrong,
-        )
-        val invitedBy = state.welcome?.invitedByName
-        Text(
-            if (state.joinedBefore == true) LF("%@ now has a short welcome for its team. Finish your profile once and everything you sign carries it.", state.businessName)
-            else if (invitedBy != null) LF("%@ invited you to %@ as %@.", invitedBy, state.businessName, role)
-            else LF("You joined %@ as %@.", state.businessName, role),
-            style = Theme.text(18), color = Theme.inkSoft,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            PMButton(if (state.status == "new") L("Let’s start") else L("Pick up where I left off"), systemImage = "arrow.right") { onStart() }
-            HomeWelcomeGlyphLabel(
-                if (minutes <= 1) L("Under a minute") else LF("About %d minutes", minutes), icon = "clock",
-                style = Theme.smallFont, color = Theme.inkSoft,
-            )
+    }
+    FilledGrid(minimum = 320.dp, stretch = true) {
+        (state.steps ?: emptyList()).forEach { entry ->
+            key(entry.id) { HomeWelcomeLine(icon = HomeWelcomeText.stepIcon(entry.id), text = HomeWelcomeText.stepPromise(entry.id), done = entry.done == true) }
         }
-        Card {
-            (state.steps ?: emptyList()).forEachIndexed { index, entry ->
-                key(entry.id) {
-                    if (index > 0) StitchedDivider()
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                        if (entry.done == true) {
-                            HomeDisc(icon = "check", size = 40.dp, iconSize = 20.dp, fill = Theme.blueFixed, ink = Color.White)
-                        } else {
-                            IconBadge(icon = HomeWelcomeText.stepIcon(entry.id), accent = Theme.blue, size = 40.dp, iconSize = 20.dp, ink = IconBadge.Ink.accent, washPercent = 10.0)
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("${index + 1}. ${HomeWelcomeText.stepPromise(entry.id)}", style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
-                            if (entry.id == "signature") Text(L("Because your role signs records and prescriptions."), style = Theme.captionFont, color = Theme.inkSoft)
-                            if (entry.id == "credentials") Text(L("All optional, except what the law asks to prescribe."), style = Theme.captionFont, color = Theme.inkSoft)
-                        }
-                    }
-                }
-            }
-        }
+    }
+}
+
+/** One step in a list: its icon (a check once done), what it is, and "Later" when it waits. */
+@Composable
+private fun HomeWelcomeLine(icon: String, text: String, done: Boolean, later: Boolean = false) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (done) HomeDisc(icon = "check", size = 36.dp, iconSize = 18.dp, fill = Theme.blueFixed, ink = Color.White)
+        else FormMark(icon, hue = if (later) Hue.butter else Hue.sky, size = 36.dp)
+        Text(text, Modifier.weight(1f), style = Theme.text(15, FontWeight.SemiBold), color = Theme.inkStrong)
+        if (later) Text(L("Later"), style = Theme.text(13, FontWeight.Bold), color = Theme.inkSoft)
     }
 }
 
 // MARK: Done
 
 @Composable
-private fun HomeWelcomeDone(state: HomeWelcomeState, onClose: () -> Unit) {
-    val waiting = (state.reminders ?: emptyList()).filter { it.id != "finish" }
-    val box = RoundedCornerShape(Theme.boxRadius)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        IconBadge(icon = "party-popper", accent = Theme.lime, size = 80.dp, iconSize = 36.dp, ink = IconBadge.Ink.strong, washPercent = 45.0)
-        Text(
-            if (state.firstName.isEmpty()) L("All set!") else LF("All set, %@!", state.firstName),
-            style = brandHeading(34), color = Theme.inkStrong, textAlign = TextAlign.Center,
-        )
-        Text(LF("Your profile at %@ is ready.", state.businessName), style = Theme.text(17), color = Theme.inkSoft, textAlign = TextAlign.Center)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (entry in state.steps ?: emptyList()) {
-                key(entry.id) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(Theme.surface, box)
-                            .border(Theme.borderWidth, Theme.borderSoft, box)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (entry.done == true) {
-                            HomeDisc(icon = "check", size = 28.dp, iconSize = 16.dp, fill = Theme.blueFixed, ink = Color.White)
-                        } else {
-                            Box(Modifier.size(28.dp).dashedBorder(Theme.borderWidth, Theme.borderSoft, on = 4.dp, off = 3.dp), contentAlignment = Alignment.Center) {
-                                Glyph("clock", 14.dp, tint = Theme.inkSoft)
-                            }
-                        }
-                        val saved = if (entry.id == "profile" && entry.done == true) homeSavedProfile(state) else HomeWelcomeText.stepPromise(entry.id)
-                        Text(saved, Modifier.weight(1f), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
-                        if (entry.done != true) Text(L("Later"), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft)
-                    }
-                }
+private fun HomeWelcomeDone(state: HomeWelcomeState) {
+    val waiting = (state.reminders ?: emptyList()).any { it.id != "finish" }
+    IconBadge(icon = "party-popper", accent = Theme.lime, size = 72.dp, iconSize = 32.dp, ink = IconBadge.Ink.strong, washPercent = 45.0)
+    Text(if (waiting) L("The rest waits on your Home.") else LF("Your profile at %@ is ready.", state.businessName), style = Theme.text(17), color = Theme.inkSoft)
+    FilledGrid(minimum = 320.dp, stretch = true) {
+        (state.steps ?: emptyList()).forEach { entry ->
+            key(entry.id) {
+                HomeWelcomeLine(
+                    icon = HomeWelcomeText.stepIcon(entry.id),
+                    text = if (entry.id == "profile" && entry.done == true) homeSavedProfile(state) else HomeWelcomeText.stepPromise(entry.id),
+                    done = entry.done == true, later = entry.done != true,
+                )
             }
         }
-        if (waiting.isNotEmpty()) {
-            Text(
-                L("What you left for later waits on your Home. Nothing is blocked: only signing asks for it, right there."),
-                Modifier, style = Theme.smallFont, color = Theme.inkSoft, textAlign = TextAlign.Center,
-            )
-        }
-        PMButton(L("Go to my Home"), systemImage = "arrow.right") { onClose() }
     }
 }
 
@@ -607,144 +540,53 @@ fun HomeBusinessMark(name: String, logoURL: String?, size: Dp = 48.dp, modifier:
     }
 }
 
-/** One pip per step the person gets, done ones ticked (web `MemberProgress`). */
-@Composable
-private fun HomeWelcomeProgress(state: HomeWelcomeState, step: String) {
-    val steps = state.steps ?: emptyList()
-    val active = steps.indexOfFirst { it.id == step }.let { if (it < 0) 0 else it }
-    Row(
-        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = LF("Step %d of %d", active + 1, steps.size) },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        steps.forEachIndexed { index, entry ->
-            key(entry.id) {
-                val current = index == active
-                val done = entry.done == true && !current
-                val fill = if (current || done) Theme.blueFixed else (if (entry.skipped == true) Color.Transparent else Theme.surfaceMuted)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier
-                            .size(28.dp)
-                            .background(fill, CircleShape)
-                            .then(if (entry.skipped == true && !done && !current) Modifier.dashedBorder(Theme.borderWidth, Theme.borderSoft, on = 4.dp, off = 3.dp) else Modifier),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (done) {
-                            Glyph("check", 16.dp, tint = Color.White)
-                        } else {
-                            Text("${index + 1}", style = Theme.text(12, FontWeight.Bold), color = if (current) Color.White else Theme.inkSoft)
-                        }
-                    }
-                    FittedText(
-                        HomeWelcomeText.stepLabel(entry.id),
-                        style = Theme.text(11.2, FontWeight.Bold), color = if (current) Theme.inkStrong else Theme.inkSoft,
-                        minimumScaleFactor = 0.8f,
-                    )
-                    Box(
-                        Modifier
-                            .padding(top = 6.dp)
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(if (index <= active || entry.done == true) Theme.blue else Theme.borderSoft)
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * A step's frame: "Paso N de M", its title and why, the questions, and Back / For later / Next.
- * `aside` follows the questions (the Swift's second view builder).
- */
+/** A step's page: the drawers' header with the steps as bars, its questions, and one button. */
 @Composable
 fun HomeWelcomeStepFrame(
     state: HomeWelcomeState,
     step: String,
     title: String,
-    description: String,
+    /** One short line, when the title doesn't say it all. */
+    line: String? = null,
     nextLabel: String,
+    form: FormState? = null,
     busy: Boolean = false,
     nextDisabled: Boolean = false,
+    /** Said instead of the button while something is missing. */
+    hint: String? = null,
+    onHint: (() -> Unit)? = null,
     note: String? = null,
     onNext: () -> Unit,
     onBack: (() -> Unit)? = null,
     onSkip: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
-    aside: @Composable ColumnScope.() -> Unit,
 ) {
     val ids = state.stepIds
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                LF("Step %d of %d", ids.indexOf(step).let { if (it < 0) 0 else it } + 1, ids.size).uppercase(),
-                style = brandText(12, FontWeight.Bold).tracking(1.68), color = Theme.blue,
-            )
-            Text(title, style = brandHeading(30), color = Theme.inkStrong)
-            Text(description, style = Theme.text(16), color = Theme.inkSoft)
-        }
+    val working = busy || LocalWelcomeBusy.current
+    ProviderModal(
+        title, modifier = modifier, form = form, cancelTitle = L("Later"),
+        steps = ModalSteps(ids.map(HomeWelcomeText::stepLabel), ids.indexOf(step).coerceAtLeast(0)),
+        onBack = onBack, primaryTitle = nextLabel, isWorking = working, primaryDisabled = nextDisabled,
+        primaryHint = hint, onHint = onHint, primaryNote = note, onPrimary = { if (!working) onNext() },
+        secondaryActions = if (onSkip == null) emptyList() else listOf(ModalAction(L("Skip this step"), variant = ButtonVariant.ghost, tint = Theme.blue, action = { if (!working) onSkip() })),
+    ) {
+        if (line != null) OnboardLine(line)
         content()
-        aside()
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
-                PMButton(L("Back"), systemImage = "arrow.left", variant = ButtonVariant.outline, size = ButtonSize.compact, enabled = !busy, action = onBack)
-            }
-            Spacer(Modifier.weight(1f))
-            if (onSkip != null) {
-                PMButton(L("For later"), variant = ButtonVariant.link, size = ButtonSize.slim, tint = Theme.inkStrong, enabled = !busy, action = onSkip)
-            }
-            PMButton(
-                if (busy) L("Saving…") else nextLabel, systemImage = if (busy) null else "arrow.right", size = ButtonSize.compact,
-                isWorking = busy, enabled = !nextDisabled, action = onNext,
-            )
-        }
-        if (note != null) Text(note, style = Theme.smallFont, color = Theme.inkSoft)
     }
 }
 
-/** The frame with only the questions (the Swift's `where Aside == EmptyView` init). */
-@Composable
-fun HomeWelcomeStepFrame(
-    state: HomeWelcomeState,
-    step: String,
-    title: String,
-    description: String,
-    nextLabel: String,
-    busy: Boolean = false,
-    nextDisabled: Boolean = false,
-    note: String? = null,
-    onNext: () -> Unit,
-    onBack: (() -> Unit)? = null,
-    onSkip: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    HomeWelcomeStepFrame(
-        state = state, step = step, title = title, description = description, nextLabel = nextLabel, busy = busy,
-        nextDisabled = nextDisabled, note = note, onNext = onNext, onBack = onBack, onSkip = onSkip, modifier = modifier,
-        content = content, aside = {},
-    )
-}
-
-/** A titled block inside a step (the web's SetupBlock). */
+/** A titled part of a step. */
 @Composable
 fun HomeWelcomeBlock(
     systemImage: String,
+    hue: Hue = Hue.sky,
     title: String,
     hint: String? = null,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(modifier = modifier) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(icon = systemImage, accent = Theme.blue, size = 32.dp, iconSize = 16.dp, ink = IconBadge.Ink.accent, washPercent = 10.0)
-            Text(title, style = Theme.sectionFont, color = Theme.inkStrong)
-        }
-        if (hint != null) Text(hint, style = Theme.smallFont, color = Theme.inkSoft)
-        content()
-    }
+    FormBlock(hue = hue, title = title, hint = hint, systemImage = systemImage, modifier = modifier, content = content)
 }
 
 // MARK: - 1. You
@@ -754,12 +596,13 @@ private data class HomeWelcomeUploaded(val photoUrl: String? = null)
 
 @Composable
 private fun HomeWelcomeProfileStep(
+    onBack: () -> Unit,
     state: HomeWelcomeState,
     onSaved: (HomeWelcomeState) -> Unit,
     onDone: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    val form = remember { FormState() }
+    val form = remember { FormState(inlineErrors = true) }
     // The Swift fills these once on appear (`started`); here they start with it.
     val name = remember { mutableStateOf(state.profile?.displayName ?: state.profile?.accountName ?: "") }
     val title = remember { mutableStateOf(state.profile?.professionalTitle ?: "") }
@@ -791,6 +634,7 @@ private fun HomeWelcomeProfileStep(
     }
 
     fun save() {
+        if (saving) return
         val clean = name.value.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
         val digits = phone.value.filter { it.isDigit() }
         if (!form.check(listOf(
@@ -825,48 +669,37 @@ private fun HomeWelcomeProfileStep(
     }
 
     HomeWelcomeStepFrame(
-        state = state, step = "profile", title = L("You, on the team"),
-        description = L("How your name prints on prescriptions, receipts and reports, and a photo so the team and families recognise you."),
-        nextLabel = L("Save and continue"), busy = saving, onNext = { save() }, onSkip = onSkip,
+        state = state, step = "profile", title = L("You, on the team"), line = L("This name is on what you sign."),
+        nextLabel = L("Save and continue"), form = form, busy = saving,
+        hint = if (name.value.isBlank()) L("Add your name") else null, onHint = { form.scrollTo("name") },
+        onNext = { save() }, onBack = onBack, onSkip = onSkip,
     ) {
-        FormScroll(form = form) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                HomeWelcomeBlock(systemImage = "person.fill", title = L("Photo and name")) {
-                    // The photo goes up as soon as it is chosen (the welcome saves it on its own).
-                    Disabled(uploading) {
-                        PhotoField(
-                            label = L("Photo"), hint = L("Optional. JPG, PNG or WebP up to 3 MB."), currentURL = photoURL ?: state.profile?.photoUrl,
-                            draft = photo, shape = PhotoField.Shape.circle, allowsRemove = false,
-                        )
-                    }
-                    PMTextField(
-                        L("Name as it prints on documents"), text = name, key = "name", form = form,
-                        hint = L("With your title if you use one, the way you sign."), capitalization = KeyboardCapitalization.Words, required = true,
-                    )
-                    PMTextField(
-                        L("Title"), text = title, prompt = HomeWelcomeText.titlePrompt(state.welcome?.role, categories, state.welcome?.country),
-                        hint = L("Optional. Printed under your name."), optional = true,
-                    )
+        OnboardColumns(trailing = {
+            FormBlock(question = FormQuestion.contact, title = L("Phone"), hint = L("So the team can reach you.")) {
+                PhoneField(L("Mobile phone"), phone = phone, key = "phone", form = form, optional = true)
+            }
+        }) {
+            FormBlock(question = FormQuestion.who, title = L("Photo and name")) {
+                // The photo goes up as soon as it is chosen (the welcome saves it on its own).
+                Disabled(uploading) {
+                    PhotoField(label = L("Photo"), currentURL = photoURL ?: state.profile?.photoUrl, draft = photo, shape = PhotoField.Shape.circle, allowsRemove = false)
                 }
-                HomeWelcomeBlock(systemImage = "phone.fill", title = L("Phone"), hint = L("So the team can reach you. It is your account’s number.")) {
-                    PhoneField(L("Mobile phone"), phone = phone, key = "phone", form = form, optional = true)
-                }
+                PMTextField(L("Name as it prints on documents"), text = name, key = "name", form = form, capitalization = KeyboardCapitalization.Words)
+                PMTextField(L("Title"), text = title, prompt = HomeWelcomeText.titlePrompt(state.welcome?.role, categories, state.welcome?.country), optional = true)
                 // How it prints: the line under a signature.
-                val card = RoundedCornerShape(Theme.cardRadius)
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .semantics(mergeDescendants = true) { contentDescription = L("How your name prints") }
-                        .background(Theme.surface, card)
-                        .border(Theme.borderWidth, Theme.borderSoft, card)
-                        .padding(16.dp),
+                        .semantics(mergeDescendants = true) {}
+                        .background(Theme.surfaceMuted, RoundedCornerShape(Theme.boxRadius))
+                        .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(L("How it prints").uppercase(), style = brandText(10, FontWeight.ExtraBold).tracking(1.4), color = Theme.inkSoft)
-                    Box(Modifier.padding(top = 22.dp).fillMaxWidth().height(1.dp).background(Theme.borderSoft))
-                    Text(shown.ifEmpty { "—" }, style = brandHeading(18), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(title.value.nonEmpty ?: role, style = Theme.smallFont, color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(state.businessName, style = Theme.captionFont, color = Theme.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(L("How it prints"), style = Theme.text(12, FontWeight.SemiBold), color = Theme.inkSoft)
+                    Box(Modifier.padding(top = 18.dp).fillMaxWidth().height(1.dp).background(Theme.borderStrong))
+                    Text(shown.ifEmpty { "—" }, style = brandHeading(18), color = Theme.inkStrong)
+                    Text(title.value.nonEmpty ?: role, style = Theme.smallFont, color = Theme.inkSoft)
+                    Text(state.businessName, style = Theme.captionFont, color = Theme.inkSoft)
                 }
             }
         }
@@ -929,6 +762,7 @@ private fun HomeWelcomePreferencesStep(
     }
 
     fun save() {
+        if (busy) return
         val clinicId = workspace.current?.clinicId ?: return
         busy = true
         scope.launch {
@@ -974,55 +808,59 @@ private fun HomeWelcomePreferencesStep(
     LaunchedEffect(Unit) { load() }
 
     HomeWelcomeStepFrame(
-        state = state, step = "preferences", title = L("Language and alerts"),
-        description = L("Choose the language you work in and which alerts from this workspace reach you. You can change both any time in Settings."),
+        state = state, step = "preferences", title = L("Language and alerts"), line = L("You can change both any time in Settings."),
         nextLabel = L("Save and continue"), busy = busy, onNext = { save() }, onBack = onBack, onSkip = onSkip,
     ) {
-        HomeWelcomeBlock(systemImage = "character.bubble.fill", title = L("Your language"), hint = L("For the app and the emails PawMiaw sends you. Families keep their own.")) {
-            ChoiceCards(
-                options = listOf(Triple("es", "Español", L("México y Latinoamérica")), Triple("en", "English", L("United States"))),
-                selection = language,
-            )
-        }
-        HomeWelcomeBlock(systemImage = "bell.fill", title = L("Alerts from this workspace"), hint = L("Only what your role handles. Security alerts always reach you.")) {
-            if (!loaded) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Theme.inkSoft)
-                }
-            } else if (categories.isEmpty()) {
-                Text(L("Your role gets no workspace alerts yet. Security alerts always reach you."), style = Theme.smallFont, color = Theme.inkSoft)
-            } else {
-                for (category in categories) {
-                    key(category) {
-                        val copy = HomeWelcomeText.alertCopy(category)
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(copy.first, style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
-                            Text(copy.second, style = Theme.text(13), color = Theme.inkSoft)
-                            HomeWelcomeGrid(items = listOf(false, true), minimum = 150.dp, spacing = 8.dp) { email ->
-                                ToggleRow(title = if (email) L("Email") else L("In app"), isOn = binding(category, email), modifier = Modifier.fillMaxWidth())
-                            }
-                        }
-                        if (category != categories.last()) StitchedDivider()
+        OnboardColumns(trailing = {
+            HomeWelcomeBlock(systemImage = "bell-ring", hue = Hue.butter, title = L("Alerts from this workspace"), hint = L("Security alerts always reach you.")) {
+                if (!loaded) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Theme.inkSoft)
                     }
+                } else if (categories.isEmpty()) {
+                    Text(L("Your role gets no workspace alerts yet. Security alerts always reach you."), style = Theme.smallFont, color = Theme.inkSoft)
+                } else {
+                    HomeWelcomeAlerts(categories, ::binding)
                 }
             }
+        }) {
+            HomeWelcomeBlock(systemImage = "languages", hue = Hue.lavender, title = L("Your language")) {
+                ChoiceCards(options = listOf(Triple("es", "Español", null), Triple("en", "English", null)), selection = language)
+            }
         }
-        // This device's push: shown, marked, not built yet (as on the web).
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .dashedBorder(Theme.borderWidth, Theme.borderSoft, Theme.cardRadius, on = 5.dp, off = 5.dp)
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            HomeDisc(icon = "smartphone", size = 40.dp, iconSize = 20.dp, fill = Theme.surface, ink = Theme.inkSoft)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(L("This device"), style = Theme.sectionFont, color = Theme.inkStrong)
-                    HueChip(text = L("Coming soon"), hue = Hue.grey, systemImage = "bell")
+    }
+}
+
+/** One row a kind of alert, with its two switches at the end: "App" and "Email". */
+@Composable
+private fun HomeWelcomeAlerts(categories: List<String>, binding: (String, Boolean) -> MutableState<Boolean>) {
+    Column {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            for (word in listOf(L("In app"), L("Email"))) {
+                Text(word, Modifier.widthIn(min = 64.dp), style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft, textAlign = TextAlign.Center)
+            }
+        }
+        categories.forEachIndexed { index, category ->
+            key(category) {
+                val (title, body) = HomeWelcomeText.alertCopy(category)
+                if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.borderSoft))
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(title, style = Theme.text(15, FontWeight.Bold), color = Theme.inkStrong)
+                        Text(body, style = Theme.text(13), color = Theme.inkSoft)
+                    }
+                    for (email in listOf(false, true)) {
+                        val label = title + ", " + if (email) L("Email") else L("In app")
+                        val on = binding(category, email)
+                        Box(
+                            Modifier
+                                .size(width = 64.dp, height = 48.dp)
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { on.value = !on.value }
+                                .semantics(mergeDescendants = true) { contentDescription = label },
+                            contentAlignment = Alignment.Center,
+                        ) { PMSwitchStyle(isOn = on) }
+                    }
                 }
-                Text(L("Push notifications on this computer or phone. For now alerts arrive in the app and by email."), style = Theme.smallFont, color = Theme.inkSoft)
             }
         }
     }
@@ -1046,11 +884,11 @@ private fun HomeWelcomeWorkStep(
     val count = state.work?.locationCount ?: places.size
     val invitedBy = state.welcome?.invitedByName
     HomeWelcomeStepFrame(
-        state = state, step = "work", title = L("Where and how you work"),
-        description = LF("What your role at %@ lets you do. Nothing to fill in: just check it looks right.", state.businessName),
+        state = state, step = "work", title = L("Where and how you work"), line = L("Nothing to fill in: just check it looks right."),
         nextLabel = L("Looks right"), busy = busy,
-        note = if (invitedBy != null) LF("Something off? Ask %@ to change it on the Staff page.", invitedBy) else L("Something off? Ask the owner to change it on the Staff page."),
+        note = if (invitedBy != null) LF("Something off? Ask %@ to change it.", invitedBy) else L("Something off? Ask the owner to change it."),
         onNext = {
+            if (busy) return@HomeWelcomeStepFrame
             busy = true
             scope.launch {
                 onDone()
@@ -1059,66 +897,44 @@ private fun HomeWelcomeWorkStep(
         },
         onBack = onBack,
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(ProviderState.done.wash, RoundedCornerShape(Theme.cardRadius))
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(56.dp).background(Theme.blueFixed, RoundedCornerShape(Theme.boxRadius)), contentAlignment = Alignment.Center) {
-                Glyph("user-cog", 24.dp, tint = Color.White)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(L("Your role").uppercase(), style = brandText(11, FontWeight.ExtraBold).tracking(1.2), color = Theme.inkSoft)
-                Text(role, style = brandHeading(24), color = Theme.inkStrong)
-            }
-        }
-        HomeWelcomeBlock(systemImage = "checkmark.seal.fill", title = L("What you can do")) {
-            if (can.isEmpty()) {
-                Text(L("Your role can’t do anything yet. Ask the owner to give it permissions."), style = Theme.smallFont, color = Theme.inkSoft)
-            } else {
-                HomeWelcomeGrid(items = can, minimum = 240.dp, spacing = 8.dp) { line ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(Theme.surfaceMuted, RoundedCornerShape(Theme.chipRadius))
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        HomeDisc(icon = line.first, size = 28.dp, iconSize = 14.dp, fill = Theme.surface, ink = Theme.blue)
-                        Text(line.second, Modifier.weight(1f), style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong)
-                    }
+        OnboardColumns(trailing = {
+            HomeWelcomeBlock(
+                systemImage = "map-pin", hue = Hue.mint, title = L("Where you work"),
+                hint = if (state.work?.everyLocation == true) null else L("You see the visits, bills and stays of these locations."),
+            ) {
+                if (state.work?.everyLocation == true) {
+                    HomeWelcomeGlyphLabel(
+                        if (count > 1) LF("Every location (%d)", count) else LF("At %@", places.firstOrNull()?.name ?: state.businessName), icon = "check",
+                        style = Theme.text(15, FontWeight.SemiBold), color = Theme.inkStrong,
+                    )
                 }
-            }
-            if (others.isNotEmpty()) {
-                Text(
-                    L("Someone else handles").uppercase(), Modifier.padding(top = 6.dp),
-                    style = brandText(11, FontWeight.ExtraBold).tracking(1.2), color = Theme.inkSoft,
-                )
-                Text(others.joinToString(" · "), style = Theme.smallFont, color = Theme.inkSoft)
-            }
-        }
-        HomeWelcomeBlock(systemImage = "mappin.and.ellipse", title = L("Where you work")) {
-            if (state.work?.everyLocation == true) {
-                HomeWelcomeGlyphLabel(
-                    if (count > 1) LF("Every location (%d)", count) else LF("At %@", places.firstOrNull()?.name ?: state.businessName), icon = "check",
-                    style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkStrong,
-                )
-            }
-            if (state.work?.everyLocation != true || count > 1) {
-                FlowLayout(spacing = 8.dp) {
-                    for (place in places) {
-                        key(place.id) {
-                            HueChip(text = (place.name ?: "—") + (if (place.isPrimary == true) " · " + L("main") else ""), hue = Hue.grey, systemImage = "mappin")
+                if (state.work?.everyLocation != true || count > 1) {
+                    FlowLayout(spacing = 8.dp) {
+                        for (place in places) {
+                            key(place.id) {
+                                HueChip(text = (place.name ?: "—") + (if (place.isPrimary == true) " · " + L("main") else ""), hue = Hue.grey, systemImage = "mappin")
+                            }
                         }
                     }
                 }
             }
-            if (state.work?.everyLocation != true) {
-                Text(L("You see the visits, bills and stays of these locations."), style = Theme.smallFont, color = Theme.inkSoft)
+        }) {
+            HomeWelcomeBlock(systemImage = "user-cog", title = role) {
+                if (can.isEmpty()) {
+                    Text(L("Your role can’t do anything yet. Ask the owner to give it permissions."), style = Theme.smallFont, color = Theme.inkSoft)
+                }
+                can.forEach { (icon, words) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FormMark(icon, hue = Hue.sky, size = 32.dp)
+                        Text(words, Modifier.weight(1f), style = Theme.text(15, FontWeight.SemiBold), color = Theme.inkStrong)
+                    }
+                }
+                if (others.isNotEmpty()) {
+                    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(L("Someone else handles"), style = Theme.text(13, FontWeight.Bold), color = Theme.inkSoft)
+                        Text(others.joinToString(" · "), style = Theme.smallFont, color = Theme.inkSoft)
+                    }
+                }
             }
         }
     }
@@ -1131,25 +947,6 @@ private fun HomeWelcomeWorkStep(
 private fun HomeWelcomeGlyphLabel(title: String, icon: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
     CompositionLocalProvider(LocalContentColor provides color, LocalTextStyle provides style) {
         GlyphLabel(title, icon, modifier = modifier)
-    }
-}
-
-/**
- * `LazyVGrid(columns: [GridItem(.adaptive(minimum:), spacing:)], spacing:)` inside a scrolling
- * page: as many equal columns as fit at `minimum` wide, rows `spacing` apart.
- */
-@Composable
-private fun <T> HomeWelcomeGrid(items: List<T>, minimum: Dp, spacing: Dp, cell: @Composable (T) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = max(1, ((maxWidth + spacing) / (minimum + spacing)).toInt())
-        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
-            items.chunked(columns).forEach { chunk ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.CenterVertically) {
-                    chunk.forEach { item -> Box(Modifier.weight(1f)) { cell(item) } }
-                    repeat(columns - chunk.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
     }
 }
 

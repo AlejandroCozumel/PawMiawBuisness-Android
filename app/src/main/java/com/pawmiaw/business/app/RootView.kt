@@ -216,6 +216,11 @@ fun WorkspaceGate(modifier: Modifier = Modifier) {
             }
             Workspace.Phase.ready -> {
                 val current = workspace.current
+                val draftKey = session.user?.id + ":" + current?.clinicId
+                val ready = SetupSession.ready?.takeIf { it.first == draftKey }?.second
+                LaunchedEffect(draftKey, current?.setupCompletedAt) {
+                    if (current?.setupCompletedAt != null) setupPrefs.edit().remove(draftKey).remove("$draftKey.logo").apply()
+                }
                 when {
                     current == null -> AppShell()
                     // As on the web: the plan first, then setup. A business that never paid shows whoever
@@ -226,6 +231,7 @@ fun WorkspaceGate(modifier: Modifier = Modifier) {
                         if (reading.fromServer && reading.reason == "never_paid" && PlanAccess.managesPlan(current)) OnboardPlansScreen(workspace = current)
                         else PlanLockedView(workspace = current)
                     }
+                    !PlanAccess.of(current).locked && ready != null -> ReadyPage(current, ready)
                     !PlanAccess.of(current).locked && current.setupCompletedAt == null -> key(current.clinicId) { OnboardSetupView(workspace = current) }
                     workspace.inReadOnly -> Column(Modifier.fillMaxSize()) {
                         PlanReadOnlyStrip(workspace = current)

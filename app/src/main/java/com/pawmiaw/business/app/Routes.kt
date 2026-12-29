@@ -71,7 +71,7 @@ fun RouteView(route: ProviderRoute, modifier: Modifier = Modifier) {
     CompositionLocalProvider(LocalPageSlot provides PageSlot(navigator, depth), LocalChartReading provides false) {
         Box(modifier) {
             when (route) {
-                is ProviderRoute.section -> SectionView(section = route.section)
+                is ProviderRoute.section -> CompositionLocalProvider(LocalStartInvite provides route.invite) { SectionView(section = route.section) }
                 is ProviderRoute.appointment -> AppointmentDetailScreen(appointmentId = route.id)
                 is ProviderRoute.client -> ClientDetailScreen(clientId = route.id)
                 is ProviderRoute.clientPet -> ClientPetScreen(clientId = route.clientId, petId = route.petId)
@@ -104,7 +104,7 @@ fun RouteView(route: ProviderRoute, modifier: Modifier = Modifier) {
 fun SectionView(section: ProviderSection, modifier: Modifier = Modifier) {
     Box(modifier) {
         when (section) {
-            ProviderSection.home -> HomeScreen()
+            ProviderSection.home -> { HomeScreen(); ReadyDestination() }
             ProviderSection.schedule -> ScheduleScreen()
             ProviderSection.appointments -> AppointmentsListScreen()
             ProviderSection.stays -> StaysScreen()

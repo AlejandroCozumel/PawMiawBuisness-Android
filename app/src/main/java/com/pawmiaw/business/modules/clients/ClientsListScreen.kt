@@ -301,7 +301,7 @@ private fun ClientsDirectoryContent(m: ClientsDirectoryModel) {
             EmptyState(
                 systemImage = "paw-print",
                 title = L("Add your first client and pet"),
-                message = L("Create the first provider client and pet here. After that, appointments, records, invoices, and care history can start from the same profile."),
+                message = L("Then you can book visits, keep their records and charge, all from their profile."),
                 actionTitle = if (m.canCreate) L("Add client and pet") else null,
                 action = { m.creating = true },
                 accent = Theme.lime,

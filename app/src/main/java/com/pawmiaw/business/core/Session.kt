@@ -213,6 +213,8 @@ class SessionStore private constructor() {
         AppContext.defaults.edit().remove(userKey).apply()
         phase = Phase.signedOut
         // Unsent presses and unsaved notes never stay on a shared phone.
+        setupPrefs.edit().clear().apply()
+        SetupSession.reset()
         SvcDeviceStore.clearAll()
     }
 }

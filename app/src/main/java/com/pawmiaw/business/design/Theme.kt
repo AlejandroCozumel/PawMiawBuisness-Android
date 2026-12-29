@@ -56,7 +56,7 @@ object Theme {
     val inkSoftPair = scheme(Triple(102, 117, 138), Triple(174, 174, 184))
     val inputFillPair = scheme(Triple(255, 255, 255), Triple(34, 34, 37))
     val switchOnPair = scheme(Triple(5, 150, 105), Triple(16, 185, 129))
-    val switchOffPair = scheme(Triple(254, 202, 202), Triple(124, 66, 66))
+    val switchOffPair = scheme(Triple(203, 213, 225), Triple(71, 85, 105)) // slate: red is for what is missing
     val destructivePair = scheme(Triple(214, 60, 47), Triple(255, 138, 111))
     val bluePair = scheme(Triple(0, 106, 252), Triple(154, 206, 250))
     val blueStrongPair = scheme(Triple(0, 84, 202), Triple(198, 227, 253))

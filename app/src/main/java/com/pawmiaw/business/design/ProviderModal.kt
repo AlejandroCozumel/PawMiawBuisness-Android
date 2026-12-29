@@ -179,7 +179,7 @@ private fun ModalStepBars(model: ModalSteps) {
     val label = LF("Step %d of %d", current + 1, steps.size) + (if (current in steps.indices) ". " + steps[current] else "")
     @Composable
     fun Name(text: String, on: Boolean) {
-        Text(text, style = Theme.text(12, if (on) FontWeight.Bold else FontWeight.SemiBold), color = if (on) Theme.inkStrong else Theme.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(text, style = Theme.text(12, if (on) FontWeight.Bold else FontWeight.SemiBold), color = if (on) Theme.inkStrong else Theme.inkSoft, maxLines = if (LocalOnboarding.current) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
     }
     Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = label }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -187,11 +187,11 @@ private fun ModalStepBars(model: ModalSteps) {
                 val bar by animateColorAsState(if (index <= current) Theme.blue else Theme.borderSoft, tween(420, easing = stepEasing), label = "step bar")
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.fillMaxWidth().height(4.dp).background(bar, CapsuleShape))
-                    if (steps.size <= 3) Name(name, on = index == current)
+                    if (steps.size <= 3 && !LocalOnboarding.current) Name(name, on = index == current)
                 }
             }
         }
-        if (steps.size > 3 && current in steps.indices) Name("${current + 1}/${steps.size} · ${steps[current]}", on = true)
+        if ((steps.size > 3 || LocalOnboarding.current) && current in steps.indices) Name("${current + 1}/${steps.size} · ${steps[current]}", on = true)
     }
 }
 
@@ -241,6 +241,7 @@ val LocalDrawerHeadings = compositionLocalOf<Set<String>> { emptySet() }
  * another screen): its header runs under the status bar and has no grab handle
  * (iOS `\.modalAsPage`). Provide `true` around the page.
  */
+internal val LocalOnboarding = compositionLocalOf { false }
 val LocalModalAsPage = compositionLocalOf { false }
 
 /**
@@ -252,6 +253,7 @@ val LocalModalAsPage = compositionLocalOf { false }
  * - `onBack`: past the first step, an arrow before the title.
  * - `secondaryActions`: more footer buttons, under the primary action.
  * - `primaryHint`: what is still missing, said where the primary action will be. Null once it can go on.
+ * - `onHint`: a press on that hint (goes to the field it names).
  * - `footerSummary`: a line over the footer's buttons (a total, the vaccines' state).
  * - `primaryNote`: one line under the primary action saying what it does.
  * - `showsCancel`: false for a drawer whose work is done ("Done").
@@ -282,6 +284,7 @@ fun ProviderModal(
     primaryIcon: String? = null,
     primaryDisabled: Boolean = false,
     primaryHint: String? = null,
+    onHint: (() -> Unit)? = null,
     footerSummary: (@Composable () -> Unit)? = null,
     primaryNote: String? = null,
     showsCancel: Boolean = true,
@@ -347,7 +350,7 @@ fun ProviderModal(
             .background(Theme.surface),
     ) {
         // "Keep it", "Not now": an answer to the question, said under the "yes" and not as a Cancel.
-        val answersNo = showsCancel && (!hasBody || cancelTitle !in listOf(L("Cancel"), L("Close"), L("Back"), L("Done")))
+        val answersNo = !asPage && showsCancel && (!hasBody || cancelTitle !in listOf(L("Cancel"), L("Close"), L("Back"), L("Done")))
         val onCancel = { if (isDirty) confirmDiscard = true else dismiss() }
         // The header draws the handle in place of the sheet's generic one.
         PresentationDragIndicator(false)
@@ -395,6 +398,7 @@ fun ProviderModal(
             footerSummary = footerSummary,
             choice = stage.choice,
             hint = stage.choice?.hint ?: primaryHint,
+            onHint = onHint.takeIf { stage.choice?.hint == null },
             primaryNote = primaryNote,
             primaryTitle = primaryTitle,
             onPrimary = onPrimary?.let { save -> { if (!amounts.stop()) save() } },
@@ -460,13 +464,13 @@ private fun ModalHeader(
             } else {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (onBack != null) {
                             Box(
-                                Modifier.size(40.dp).background(Theme.surfaceMuted, CircleShape).plainButton(enabled = !isWorking, label = L("Back"), onClick = onBack),
+                                Modifier.size(48.dp).background(Theme.surfaceMuted, CircleShape).plainButton(enabled = !isWorking, label = L("Back"), onClick = onBack),
                                 contentAlignment = Alignment.Center,
                             ) { Glyph("arrow-left", 20.dp, tint = Theme.blue) }
                         }
@@ -498,8 +502,8 @@ private fun DrawerTitle(title: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun DrawerCancel(title: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(Modifier.heightIn(min = 44.dp).plainButton(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(title, style = Theme.text(15, FontWeight.Bold), color = Theme.blue, maxLines = 1)
+    Box(Modifier.heightIn(min = 48.dp).plainButton(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(title, style = Theme.text(15, FontWeight.Bold), color = Theme.blue, maxLines = if (LocalOnboarding.current) Int.MAX_VALUE else 1)
     }
 }
 
@@ -515,7 +519,7 @@ fun DrawerHead(title: String, closeTitle: String = L("Cancel"), showsHandle: Boo
             DrawerHandle()
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = ModalSide, vertical = 8.dp).heightIn(min = 44.dp),
+            Modifier.fillMaxWidth().padding(horizontal = ModalSide, vertical = 8.dp).heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -570,6 +574,7 @@ private fun ModalFooter(
     footerSummary: (@Composable () -> Unit)?,
     choice: ModalChoice?,
     hint: String?,
+    onHint: (() -> Unit)?,
     primaryNote: String?,
     primaryTitle: String?,
     onPrimary: (() -> Unit)?,
@@ -616,7 +621,7 @@ private fun ModalFooter(
         if (choice != null && choice.hint == null) ModalChoiceRow(choice)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (hint != null) {
-                Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (onHint != null) Modifier.plainButton(onClick = onHint) else Modifier), contentAlignment = Alignment.Center) {
                     Text(hint, style = Theme.text(14, FontWeight.SemiBold), color = Theme.inkSoft, textAlign = TextAlign.Center)
                 }
             } else if (primaryTitle != null && onPrimary != null) {
@@ -821,7 +826,6 @@ fun DiscardChangesDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
         Column(
             Modifier
                 .padding(horizontal = 20.dp)
-                .widthIn(max = 440.dp)
                 .fillMaxWidth()
                 .clip(shape)
                 .background(Theme.surface)

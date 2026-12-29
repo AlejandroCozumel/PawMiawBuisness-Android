@@ -86,6 +86,7 @@ fun ContinueOnFreeSheet(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { load() }
 
     fun submit() {
+        if (working) return
         val shown = preview ?: return
         working = true
         refusal = null
