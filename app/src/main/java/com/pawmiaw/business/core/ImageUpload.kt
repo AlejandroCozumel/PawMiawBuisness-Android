@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
@@ -27,9 +28,10 @@ object ImageUpload {
         val longest = max(image.width, image.height)
         if (longest <= 0) return null
         val scale = if (longest > maxSide) maxSide.toFloat() / longest else 1f
-        val resized = if (scale < 1f) {
+        var resized = if (scale < 1f) {
             Bitmap.createScaledBitmap(image, (image.width * scale).roundToInt().coerceAtLeast(1), (image.height * scale).roundToInt().coerceAtLeast(1), true)
         } else image
+        if (resized.hasAlpha()) resized = onWhite(resized)
         var quality = 85
         var out = compress(resized, quality)
         while (out != null && out.size > maxBytes && quality > 30) {
@@ -40,7 +42,10 @@ object ImageUpload {
     }
 
     /** Image bytes (any format the system reads) as upload-ready JPEG, turned the way the photo was taken. */
-    fun jpeg(from: ByteArray, maxSide: Int = 1600): ByteArray? {
+    fun jpeg(from: ByteArray, maxSide: Int = 1600): ByteArray? = decoded(from, maxSide)?.let { jpeg(it, maxSide) }
+
+    /** The photo as it is seen (turned the way it was taken), its long side near [maxSide]. */
+    fun decoded(from: ByteArray, maxSide: Int = 1600): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(from, 0, from.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -48,7 +53,26 @@ object ImageUpload {
         var sample = 1
         while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
         val bitmap = BitmapFactory.decodeByteArray(from, 0, from.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-        return jpeg(upright(bitmap, from), maxSide)
+        return upright(bitmap, from)
+    }
+
+    /** A see-through logo gets white behind it, not black. */
+    private fun onWhite(image: Bitmap): Bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888).also { out ->
+        android.graphics.Canvas(out).run {
+            drawColor(android.graphics.Color.WHITE)
+            drawBitmap(image, 0f, 0f, null)
+        }
+    }
+
+    /** A picked or taken photo to be placed or turned before it is used. */
+    suspend fun image(item: Uri): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val bytes = AppContext.context.contentResolver.openInputStream(item)?.use { it.readBytes() } ?: return@runCatching null
+            decoded(bytes, 2400)?.let { image ->
+                val scale = 2400f / max(image.width, image.height)
+                if (scale >= 1f) image else Bitmap.createScaledBitmap(image, (image.width * scale).roundToInt().coerceAtLeast(1), (image.height * scale).roundToInt().coerceAtLeast(1), true)
+            }
+        }.getOrNull()
     }
 
     /** A picked or taken photo (iOS `PhotosPickerItem`) as upload-ready JPEG data. */
@@ -101,6 +125,9 @@ data class PhotoDraft(
     val preview: ImageBitmap? = null,
     /** The saved photo is to be removed on save. */
     val removed: Boolean = false,
+    /** The whole photo it was cut from and the part kept, to place it again. */
+    val original: Bitmap? = null,
+    val placement: Rect? = null,
 ) {
     val isEmpty: Boolean get() = data == null && !removed
 

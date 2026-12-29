@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -258,6 +259,8 @@ val LocalModalAsPage = compositionLocalOf { false }
  * - `showsBody`: false for a question with nothing between its header and its answer; no
  *   `content` means the same (Swift `EmptyView`). Such a drawer fits its header and footer.
  *
+ * - `hugsBody`: a short drawer (a photo's): as tall as what it holds, not the whole sheet.
+ *
  * The root takes `modifier` first, so a caller's `Modifier.sheetPresentation(…)` (iOS
  * `.presentationDetents`) wins over the default whole height of a drawer with a body.
  */
@@ -284,6 +287,7 @@ fun ProviderModal(
     showsCancel: Boolean = true,
     pebbleImageURL: String? = null,
     showsBody: Boolean = true,
+    hugsBody: Boolean = false,
     onPrimary: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     content: (@Composable ColumnScope.() -> Unit)? = null,
@@ -334,7 +338,9 @@ fun ProviderModal(
     Column(
         modifier
             .then(
-                if (hasBody) Modifier.sheetPresentation(setOf(PresentationDetent.large))
+                // As a page it takes the whole page: a sheet's height would leave a strip under it.
+                if (asPage) Modifier.fillMaxHeight()
+                else if (hasBody && !hugsBody) Modifier.sheetPresentation(setOf(PresentationDetent.large))
                 else Modifier.sheetPresentation(hugsContent = true)
             )
             .fillMaxWidth()
@@ -360,7 +366,7 @@ fun ProviderModal(
                 stage.pinned?.let { pinned -> Box(Modifier.fillMaxWidth().padding(horizontal = ModalSide)) { pinned() } }
                 Column(
                     Modifier
-                        .weight(1f)
+                        .weight(1f, fill = !hugsBody)
                         .fillMaxWidth()
                         .background(Theme.surface)
                         .scrollDismissesKeyboard()

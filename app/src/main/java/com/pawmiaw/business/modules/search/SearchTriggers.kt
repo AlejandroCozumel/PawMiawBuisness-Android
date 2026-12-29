@@ -39,6 +39,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import com.pawmiaw.business.coverScreen
 import com.pawmiaw.business.*
 import com.pawmiaw.business.clients.ClientsCreateSheet
 
@@ -242,7 +243,7 @@ private fun SearchFullScreenCover(
         val window = (view.parent as? DialogWindowProvider)?.window
         SideEffect {
             if (window != null) {
-                window.setDimAmount(0f)
+                window.coverScreen()
                 val bars = WindowCompat.getInsetsController(window, view)
                 bars.isAppearanceLightStatusBars = !dark
                 bars.isAppearanceLightNavigationBars = !dark

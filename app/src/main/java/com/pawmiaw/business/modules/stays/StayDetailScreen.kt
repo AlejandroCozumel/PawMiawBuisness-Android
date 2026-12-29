@@ -26,7 +26,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.pawmiaw.business.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -544,10 +543,8 @@ fun StaysReportCardView(
             .background(Theme.surface, shape)
             .border(Theme.borderWidth, if (incident) Theme.destructive else Theme.borderSoft, shape),
     ) {
-        APIConfig.assetURL(update.photoUrl)?.let { url ->
-            Box(Modifier.fillMaxWidth().height(220.dp).background(Theme.surfaceMuted)) {
-                AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            }
+        update.photoUrl.nonEmpty?.let { url ->
+            PhotoThumb(url) { PhotoPicture(url = url, fills = true, modifier = Modifier.fillMaxWidth().height(220.dp).background(Theme.surfaceMuted)) }
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowLayout(spacing = 6.dp) {

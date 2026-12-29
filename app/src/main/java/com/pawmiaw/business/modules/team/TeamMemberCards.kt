@@ -88,6 +88,7 @@ fun TeamMemberProfileCard(
     onSave: suspend (TeamProfileFields) -> Unit,
     modifier: Modifier = Modifier,
     onUploadPhoto: suspend (ByteArray) -> Unit,
+    onRemovePhoto: suspend () -> Unit,
 ) {
     val saved = TeamProfileFields(member)
     var draft by remember { mutableStateOf(saved) }
@@ -95,7 +96,7 @@ fun TeamMemberProfileCard(
     var saving by remember { mutableStateOf(false) }
     val flash = remember { TeamSavedFlash() }
     val scope = rememberCoroutineScope()
-    val dirty = !draft.same(saved) || photo.value.data != null
+    val dirty = !draft.same(saved) || !photo.value.isEmpty
 
     // iOS `.onChange(of: member)`: untouched fields follow what the server now says.
     var previous by remember { mutableStateOf(member) }
@@ -129,6 +130,16 @@ fun TeamMemberProfileCard(
                         Toast.error(LF("The details were saved, but the photo didn’t upload: %@", errorText(e)))
                         return@launch
                     }
+                } else if (photo.value.removed) {
+                    try {
+                        onRemovePhoto()
+                        photo.value = PhotoDraft()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Toast.error(L("The details were saved, but the photo could not be removed. Try again."))
+                        return@launch
+                    }
                 }
                 flash.mark()
             } finally {
@@ -156,7 +167,7 @@ fun TeamMemberProfileCard(
                 currentURL = member.image,
                 draft = photo,
                 shape = PhotoField.Shape.circle,
-                allowsRemove = false,
+                allowsRemove = member.hasOwnPhoto == true,
             )
         }
         Disabled(!canEdit || saving) {

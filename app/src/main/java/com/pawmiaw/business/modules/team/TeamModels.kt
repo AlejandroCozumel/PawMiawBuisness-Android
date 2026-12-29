@@ -40,6 +40,8 @@ data class TeamMember(
     val userName: String? = null,
     val email: String? = null,
     val image: String? = null,
+    /** The photo is this business's own, not their account's: it can be removed here. */
+    val hasOwnPhoto: Boolean? = null,
     val displayName: String? = null,
     val professionalTitle: String? = null,
     val specialty: String? = null,

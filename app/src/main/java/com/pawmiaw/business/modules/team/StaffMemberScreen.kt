@@ -334,6 +334,13 @@ fun StaffMemberScreen(memberId: String, modifier: Modifier = Modifier) {
                             load()
                         }
                     },
+                    onRemovePhoto = {
+                        val clinic = clinicId
+                        if (clinic != null) {
+                            API.send("DELETE", "/provider-workspaces/$clinic/members/${current.id}/photo")
+                            load()
+                        }
+                    },
                 )
 
                 TeamMemberAccessCard(member = current, canEdit = canEditAccess, roleAccess = waitingAccess, patientAccess = patientAccess, modifier = Modifier.bringIntoViewRequester(accessAnchor)) { accessOpen = true }

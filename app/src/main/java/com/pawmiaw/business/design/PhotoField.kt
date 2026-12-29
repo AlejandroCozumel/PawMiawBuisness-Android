@@ -35,6 +35,7 @@ object PhotoField {
  * - `allowsRemove`: whether the saved photo can be removed from here.
  * - `removeSavedTitle`: the words that remove the SAVED photo, when they should read
  *   differently from removing a new pick ("Use the business’s logo").
+ * - `cut`: how much of the photo is kept: a circle for a face, all of it unless told.
  * - `placeholder`: what shows until there is a photo (a person's initials, a pet's species).
  */
 @Composable
@@ -54,6 +55,7 @@ fun PhotoField(
     key: String? = null,
     form: FormState? = null,
     placeholder: FormPhoto.Placeholder = FormPhoto.Placeholder.image,
+    cut: PhotoCut? = null,
     modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableIntStateOf(0) }
@@ -65,7 +67,7 @@ fun PhotoField(
                 shape = if (shape == PhotoField.Shape.circle) FormPhoto.Shape.circle else FormPhoto.Shape.rounded,
                 size = if (shape == PhotoField.Shape.circle) 72.dp else 88.dp,
                 allowsRemove = allowsRemove, removeSavedTitle = removeSavedTitle,
-                removedNote = removedNote, openRequest = open,
+                removedNote = removedNote, openRequest = open, cut = cut,
                 modifier = Modifier.padding(top = 6.dp),
             )
             Text(

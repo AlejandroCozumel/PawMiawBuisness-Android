@@ -166,7 +166,7 @@ fun ClientsPetFields(
         title = L("Pet profile"),
         systemImage = "paw-print",
         action = if (!linked) ({
-            FormPhoto(label = L("Pet photo"), currentURL = currentPhotoURL, draft = draft.photoState, placeholder = FormPhoto.Placeholder.species(draft.species), allowsRemove = false)
+            FormPhoto(label = L("Pet photo"), currentURL = currentPhotoURL, draft = draft.photoState, placeholder = FormPhoto.Placeholder.species(draft.species))
         }) else null,
     ) {
         FormGrid {
@@ -317,7 +317,7 @@ private fun ClientsContactFields(
         title = L("Client profile"),
         systemImage = "contact-round",
         action = {
-            FormPhoto(label = L("Client photo"), currentURL = currentPhotoURL, draft = photo, placeholder = FormPhoto.Placeholder.initials("${firstName.value} ${lastName.value}"), allowsRemove = false)
+            FormPhoto(label = L("Client photo"), currentURL = currentPhotoURL, draft = photo, placeholder = FormPhoto.Placeholder.initials("${firstName.value} ${lastName.value}"))
         },
     ) {
         FormGrid {
@@ -630,7 +630,7 @@ fun ClientsEditClientSheet(
     var selfLinkAsk by remember { mutableStateOf(false) }
 
     val dirty = firstName.value != (client.ownerFirstName ?: client.ownerName) || lastName.value != (client.ownerLastName ?: "") || email.value != (client.ownerEmail ?: "") ||
-        phone.value != (client.ownerPhone ?: "") || language.value != (client.recipientLanguage ?: "") || notes.value != (client.notes ?: "") || photo.value.data != null
+        phone.value != (client.ownerPhone ?: "") || language.value != (client.recipientLanguage ?: "") || notes.value != (client.notes ?: "") || !photo.value.isEmpty
 
     fun save(selfLink: String?) {
         if (!form.check(listOf(
@@ -658,6 +658,15 @@ fun ClientsEditClientSheet(
                         throw cancelled
                     } catch (failure: Throwable) {
                         Toast.error(L("Client details were saved, but the client photo upload failed. You can add it again later."))
+                    }
+                }
+                if (photo.value.removed && client.photoUrl != null) {
+                    try {
+                        API.send("DELETE", "/provider-clients/${client.id}/photo")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Throwable) {
+                        Toast.error(L("The details were saved, but the photo could not be removed. Try again."))
                     }
                 }
                 Toast.show(LF("%@ was updated.", saved.ownerName))
@@ -821,6 +830,14 @@ fun ClientsEditPetSheet(clientName: String, pet: ClientsPet, onSaved: () -> Unit
                         throw cancelled
                     } catch (failure: Throwable) {
                         Toast.error(L("Pet details were saved, but the pet photo upload failed. You can add it again later."))
+                    }
+                } else if (draft.photo.removed && pet.photoUrl != null && !pet.isLinked) {
+                    try {
+                        API.send("DELETE", "/provider-client-pets/${pet.id}/photo")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Throwable) {
+                        Toast.error(L("The details were saved, but the photo could not be removed. Try again."))
                     }
                 }
                 Toast.show(LF("%@ was updated for %@.", if (pet.isLinked) pet.petName else draft.name.trim(), clientName))

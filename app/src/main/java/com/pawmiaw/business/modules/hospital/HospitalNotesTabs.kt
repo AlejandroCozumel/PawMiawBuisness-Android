@@ -31,7 +31,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
 import com.pawmiaw.business.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -150,18 +149,10 @@ fun HospUpdatesTab(model: HospDetailModel, detail: HospDetail, canCare: Boolean,
                     update.condition?.let { HospConditionBadge(condition = it) }
                 }
                 update.message.nonEmpty?.let { Text(it, style = Theme.text(14), color = Theme.inkStrong) }
-                APIConfig.assetURL(update.photoUrl)?.let { url ->
-                    SubcomposeAsyncImage(
-                        model = url,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        loading = { Spacer(Modifier.height(120.dp)) },
-                        error = { Spacer(Modifier.height(120.dp)) },
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .heightIn(max = 288.dp)
-                            .clip(RoundedCornerShape(Theme.boxRadius)),
-                    )
+                update.photoUrl.nonEmpty?.let { url ->
+                    PhotoThumb(url, among = detail.updates.orEmpty().mapNotNull { it.photoUrl.nonEmpty }, modifier = Modifier.padding(top = 4.dp)) {
+                        PhotoPicture(url = url, fills = true, modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(Theme.boxRadius)).background(Theme.surfaceMuted))
+                    }
                 }
             }
         }

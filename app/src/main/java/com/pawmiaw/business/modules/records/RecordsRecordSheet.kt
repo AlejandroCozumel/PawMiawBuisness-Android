@@ -713,18 +713,19 @@ private fun RecordsRecordSheetBody(
     @Composable
     fun Attachments() {
         val removedCount = savedFiles.count { removedSaved.contains(it.id) }
-        val limits = "${L("Images and PDFs")} · ${LF("up to %@ each", "10 MB")}"
         // Saved files ("s:…") and new ones ("n:…") as the gallery's items.
         val items = savedFiles.map { file ->
             val removed = removedSaved.contains(file.id)
             FormPhotoItem(
-                id = "s:${file.id}", dimmed = removed, caption = if (removed) L("Removed on save") else file.fileName,
+                id = "s:${file.id}", dimmed = removed, movable = false,
+                caption = if (removed) L("Removed on save") else if (file.isImage) null else file.fileName,
+                load = if (file.isImage) ({ RecordsFileStore.shared.image(file.url) }) else null,
                 removeIcon = if (removed) "undo-2" else "x",
                 removeLabel = if (removed) LF("Keep %@", file.fileName) else LF("Remove %@@file", file.fileName),
             )
-        } + newFiles.mapIndexed { index, file ->
+        } + newFiles.map { file ->
             FormPhotoItem(
-                id = "n:${file.id}", image = file.preview, caption = file.name, place = if (newFiles.size > 1) index + 1 else null,
+                id = "n:${file.id}", image = file.preview, caption = if (file.preview == null) file.name else null,
                 removeLabel = LF("Remove %@@file", file.name),
             )
         }
@@ -747,11 +748,9 @@ private fun RecordsRecordSheetBody(
                 },
                 // A new file dragged onto another new one takes its place.
                 onMove = { from, to ->
-                    val source = newFiles.indexOfFirst { "n:${it.id}" == from }
-                    val target = newFiles.indexOfFirst { "n:${it.id}" == to }
-                    if (source >= 0 && target >= 0) {
-                        newFiles = newFiles.toMutableList().also { list -> list.add(target, list.removeAt(source)) }
-                    }
+                    val source = newFiles.firstOrNull { "n:${it.id}" == from }
+                    val target = newFiles.firstOrNull { "n:${it.id}" == to }
+                    if (source != null && target != null) newFiles = newFiles.moved(source, target)
                 },
                 face = { item ->
                     val saved = savedFiles.firstOrNull { "s:${it.id}" == item.id }
@@ -773,7 +772,6 @@ private fun RecordsRecordSheetBody(
                     }
                 },
             )
-            Text(if (newFiles.size > 1) L("Drag to change the order.") else limits, style = Theme.text(12), color = Theme.inkSoft)
         }
     }
 

@@ -723,28 +723,34 @@ private fun ClientsPetsCard(
                 accent = Theme.lime,
             )
         } else {
-            pets.forEachIndexed { index, pet ->
-                key(pet.id) {
-                    if (index > 0) RowDivider()
-                    ClientsPetRow(
-                        client = client,
-                        pet = pet,
-                        activity = page.petActivity[pet.id],
-                        wide = wide,
-                        canBook = canBook && pet.isActive && !client.isArchived,
-                        canAddRecord = canAddRecords,
-                        canEdit = workspace.can(Permission.petsEdit),
-                        onOpen = { nav.push(ProviderRoute.clientPet(clientId = client.id, petId = pet.id)) },
-                        onBook = { nav.push(ProviderRoute.bookVisit(BookingPrefill(clientId = client.id, petId = pet.id))) },
-                        onRecord = { nav.push(ProviderRoute.newRecord(RecordPrefill(clientId = client.id, petId = pet.id))) },
-                        onEdit = { onEditPet(pet) },
-                        onCombine = if (workspace.can(Permission.petsEdit)) ({ onCombine(pet) }) else null,
-                        onMove = if (workspace.can(Permission.petsEdit) && workspace.isOwnerOrAdmin && pet.isActive && !client.isArchived) ({ onMove(pet) }) else null,
-                        onUnlink = if (workspace.can(Permission.clientsEdit) && pet.isLinked) ({ onUnlink(pet) }) else null,
-                        onClose = { kind -> onClose(pet, kind) },
-                        // A pet archived with its client comes back with the client; one that changed family is moved back from its new record.
-                        onRestore = if (client.isArchived || pet.closing?.reason == "client_archived" || pet.movedTo != null) null else ({ onRestore(pet) }),
-                    )
+            // The columns need room beside the pet's name: a fold and a narrow tablet stack them.
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val roomy = wide && maxWidth >= 880.dp
+                Column(Modifier.fillMaxWidth()) {
+                    pets.forEachIndexed { index, pet ->
+                        key(pet.id) {
+                            if (index > 0) RowDivider()
+                            ClientsPetRow(
+                                client = client,
+                                pet = pet,
+                                activity = page.petActivity[pet.id],
+                                wide = roomy,
+                                canBook = canBook && pet.isActive && !client.isArchived,
+                                canAddRecord = canAddRecords,
+                                canEdit = workspace.can(Permission.petsEdit),
+                                onOpen = { nav.push(ProviderRoute.clientPet(clientId = client.id, petId = pet.id)) },
+                                onBook = { nav.push(ProviderRoute.bookVisit(BookingPrefill(clientId = client.id, petId = pet.id))) },
+                                onRecord = { nav.push(ProviderRoute.newRecord(RecordPrefill(clientId = client.id, petId = pet.id))) },
+                                onEdit = { onEditPet(pet) },
+                                onCombine = if (workspace.can(Permission.petsEdit)) ({ onCombine(pet) }) else null,
+                                onMove = if (workspace.can(Permission.petsEdit) && workspace.isOwnerOrAdmin && pet.isActive && !client.isArchived) ({ onMove(pet) }) else null,
+                                onUnlink = if (workspace.can(Permission.clientsEdit) && pet.isLinked) ({ onUnlink(pet) }) else null,
+                                onClose = { kind -> onClose(pet, kind) },
+                                // A pet archived with its client comes back with the client; one that changed family is moved back from its new record.
+                                onRestore = if (client.isArchived || pet.closing?.reason == "client_archived" || pet.movedTo != null) null else ({ onRestore(pet) }),
+                            )
+                        }
+                    }
                 }
             }
         }

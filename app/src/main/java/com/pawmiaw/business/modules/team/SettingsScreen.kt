@@ -728,6 +728,7 @@ private fun TeamProfileSection(model: TeamSettingsModel) {
                         changeTitle = L("Change logo"),
                         removeTitle = L("Remove the logo"),
                         removedNote = L("The logo is removed when you save."),
+                        cut = PhotoCut.logo,
                     )
                     PMTextField(
                         L("Business name"),

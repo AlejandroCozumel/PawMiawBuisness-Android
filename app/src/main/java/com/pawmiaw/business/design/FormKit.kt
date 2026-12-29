@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -273,6 +274,8 @@ fun FormBlock(
     CompositionLocalProvider(LocalFormHue provides shownHue) {
         BoxWithConstraints(modifier.fillMaxWidth()) {
             val wide = maxWidth >= FormBlock.sideBySide
+            // What sits at the end of the title never pushes the title out (a removed photo's words wrap).
+            val actionWidth = maxWidth * 0.42f
             if (wide) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Top) {
                     Column(Modifier.width(176.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -287,7 +290,7 @@ fun FormBlock(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (mark != null) FormMark(mark, hue = shownHue)
                         BlockTitle(title, hint, required, Modifier.weight(1f))
-                        action?.invoke()
+                        if (action != null) Box(Modifier.widthIn(max = actionWidth)) { action() }
                     }
                     content()
                 }
@@ -404,6 +407,8 @@ fun FormChoice(
     multiple: Boolean = false,
     disabled: Boolean = false,
     invalid: Boolean = false,
+    /** The mark over the title, for several side by side on a phone (the words get the whole card). */
+    markOver: Boolean = false,
     modifier: Modifier = Modifier,
     onSelect: () -> Unit,
     footer: (@Composable RowScope.() -> Unit)? = null,
@@ -427,22 +432,39 @@ fun FormChoice(
                 else Modifier.selectable(selected, interaction, null, isEnabled, Role.RadioButton, onSelect)
             ),
     ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon.nonEmpty != null || emoji.nonEmpty != null || photoURL.nonEmpty != null) {
-                FormMark(icon.nonEmpty ?: "map-pin", hue = shownHue, dimmed = disabled, emoji = emoji, photoURL = photoURL)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                FlowLayout(spacing = 8.dp) {
-                    Text(title, style = Theme.heading(16), color = Theme.inkStrong)
-                    badge.nonEmpty?.let { Chip(it, color = shownHue.color, percent = 24.0, dot = true, size = Chip.Size.small) }
-                }
-                detail.nonEmpty?.let { Text(it, style = Theme.text(12), color = Theme.inkSoft) }
-            }
+        val mark: (@Composable () -> Unit)? = if (icon.nonEmpty != null || emoji.nonEmpty != null || photoURL.nonEmpty != null) {
+            { FormMark(icon.nonEmpty ?: "map-pin", hue = shownHue, dimmed = disabled, emoji = emoji, photoURL = photoURL) }
+        } else {
+            null
+        }
+        val tick: @Composable () -> Unit = {
             ChoiceTick(on = selected, invalid = invalid, modifier = Modifier.graphicsLayer { alpha = if (selected || (multiple && !disabled)) 1f else 0f })
+        }
+        val words: @Composable () -> Unit = {
+            FlowLayout(spacing = 8.dp) {
+                Text(title, style = Theme.heading(16), color = Theme.inkStrong)
+                badge.nonEmpty?.let { Chip(it, color = shownHue.color, percent = 24.0, dot = true, size = Chip.Size.small) }
+            }
+            detail.nonEmpty?.let { Text(it, style = Theme.text(12), color = Theme.inkSoft) }
+        }
+        if (markOver && mark != null) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    mark()
+                    tick()
+                }
+                words()
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                mark?.invoke()
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { words() }
+                tick()
+            }
         }
         if (footer != null) {
             StitchedDivider()

@@ -661,7 +661,7 @@ private fun DetailsSection(m: CashCatalogEditorModel) {
     FormBlock(question = FormQuestion.what, title = L("What it is"), systemImage = "tag", modifier = Modifier.jumpTarget("section-details", m)) {
         PhotoField(
             label = L("Photo"), hint = L("JPG, PNG or WebP, up to 3 MB."), currentURL = m.item?.photoUrl, draft = m.photo,
-            removeTitle = L("Remove the new photo"), removeSavedTitle = L("Remove photo"), removedNote = L("The photo is removed when you save."),
+            removeTitle = L("Remove the new photo"), removeSavedTitle = L("Remove photo"), removedNote = L("The photo is removed when you save."), cut = PhotoCut.square,
         )
         PMTextField(
             L("Name"), text = m.name, key = "name", form = form,

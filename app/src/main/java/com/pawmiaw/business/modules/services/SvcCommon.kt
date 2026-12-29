@@ -21,7 +21,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.pawmiaw.business.*
 import java.text.NumberFormat
 import java.time.Instant
@@ -436,18 +435,8 @@ fun SvcReportView(report: SvcReport, compact: Boolean = false, modifier: Modifie
                                     .clip(shape)
                                     .border(Theme.borderWidth, Theme.borderSoft, shape),
                             ) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(if (compact) 1f else 4f / 3f)
-                                        .background(Theme.surfaceMuted),
-                                ) {
-                                    AsyncImage(
-                                        model = APIConfig.assetURL(url),
-                                        contentDescription = label,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.matchParentSize(),
-                                    )
+                                PhotoThumb(url, among = photos.map { it.second }, name = label) {
+                                    PhotoPicture(url = url, fills = true, modifier = Modifier.fillMaxWidth().aspectRatio(if (compact) 1f else 4f / 3f).background(Theme.surfaceMuted))
                                 }
                                 if (photos.size > 1) {
                                     Text(label, style = Theme.text(12, FontWeight.Bold), color = Theme.inkSoft, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))

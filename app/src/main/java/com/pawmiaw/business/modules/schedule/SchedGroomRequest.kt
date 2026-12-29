@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.pawmiaw.business.*
 import com.pawmiaw.business.services.*
 import kotlinx.coroutines.CancellationException
@@ -259,6 +258,7 @@ fun SchedGroomRequestFields(
                 disabled = disabled,
                 onAdd = { datas -> scope.launch { upload(datas) } },
                 onRemove = { url -> update { copy(photoUrls = photoUrls.filter { it != url }) } },
+                onMove = { from, to -> update { copy(photoUrls = photoUrls.moved(from, to)) } },
             )
         }
         Disabled(disabled) {
@@ -315,14 +315,8 @@ fun SchedGroomSummary(
             val description = L("Reference photo")
             FlowLayout(spacing = 8.dp) {
                 photoUrls.forEach { url ->
-                    Box(
-                        Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(Theme.chipRadius))
-                            .background(Theme.surfaceMuted)
-                            .semantics { contentDescription = description },
-                    ) {
-                        APIConfig.assetURL(url)?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    PhotoThumb(url, among = photoUrls, name = description) {
+                        PhotoPicture(url = url, fills = true, modifier = Modifier.size(84.dp).clip(RoundedCornerShape(Theme.chipRadius)).background(Theme.surfaceMuted))
                     }
                 }
             }

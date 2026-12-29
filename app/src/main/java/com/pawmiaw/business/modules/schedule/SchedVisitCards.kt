@@ -79,17 +79,6 @@ private inline fun <T> orNull(block: () -> T): T? = try {
 private fun appNumber(value: Double, maxFraction: Int = 3): String =
     NumberFormat.getNumberInstance(LocalizationManager.locale).apply { minimumFractionDigits = 0; maximumFractionDigits = maxFraction }.format(value)
 
-/** A photo from the API, cropped to fill, the muted ground until it loads (Swift `AsyncImage` + `scaledToFill`). */
-@Composable
-private fun AssetPhoto(url: String?, modifier: Modifier, description: String? = null) {
-    Box(modifier.background(Theme.surfaceMuted)) {
-        val asset = APIConfig.assetURL(url)
-        if (asset != null) {
-            AsyncImage(model = asset, contentDescription = description, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
-    }
-}
-
 // MARK: - Triage
 
 /**
@@ -766,8 +755,10 @@ fun SchedVisitUpdatesCard(appointment: SchedAppointment, canSend: Boolean, modif
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        if (APIConfig.assetURL(update.photoUrl) != null) {
-                            AssetPhoto(update.photoUrl, Modifier.size(60.dp).clip(RoundedCornerShape(Theme.chipRadius)))
+                        update.photoUrl.nonEmpty?.let { url ->
+                            PhotoThumb(url, among = updates.mapNotNull { it.photoUrl.nonEmpty }) {
+                                PhotoPicture(url = url, fills = true, modifier = Modifier.size(60.dp).clip(RoundedCornerShape(Theme.chipRadius)).background(Theme.surfaceMuted))
+                            }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(update.message ?: "", style = Theme.text(14), color = Theme.inkStrong)

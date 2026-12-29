@@ -471,6 +471,7 @@ fun OnboardDetailsStep(model: OnboardSetupModel, form: FormState) {
                     changeTitle = L("Change logo"),
                     removeTitle = L("Remove the logo"),
                     removedNote = L("The logo is removed when you continue."),
+                    cut = PhotoCut.logo,
                 )
                 PMTextField(L("Business name"), text = model.name, key = "name", form = form, prompt = L("e.g. Veterinaria Sol"), capitalization = KeyboardCapitalization.Words, required = true)
             }

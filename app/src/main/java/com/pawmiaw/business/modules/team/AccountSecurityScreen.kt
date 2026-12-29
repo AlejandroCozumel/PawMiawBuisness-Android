@@ -90,7 +90,7 @@ private fun TeamAccountProfileCard() {
     var saving by remember { mutableStateOf(false) }
 
     val dirty = profile?.let { p ->
-        name.value.trim() != (p.name ?: "") || phone.value.trim() != (p.phone ?: "") || photo.value.data != null
+        name.value.trim() != (p.name ?: "") || phone.value.trim() != (p.phone ?: "") || !photo.value.isEmpty
     } ?: false
 
     fun fill() {
@@ -131,6 +131,9 @@ private fun TeamAccountProfileCard() {
                 if (data != null) {
                     ImageUpload.upload<EmptyResponse>(data, to = "/users/me/photo")
                     profile = runCatching { API.get<TeamUserProfile>("/users/me") }.getOrNull()
+                } else if (photo.value.removed && profile?.image != null) {
+                    API.send("DELETE", "/users/me/photo")
+                    profile = runCatching { API.get<TeamUserProfile>("/users/me") }.getOrNull()
                 }
                 fill()
                 flash.mark()
@@ -169,7 +172,7 @@ private fun TeamAccountProfileCard() {
             FormScroll(form) {
                 Disabled(saving) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        PhotoField(label = L("Photo"), hint = L("JPG, PNG or WebP, up to 3 MB."), currentURL = profile?.image, draft = photo, shape = PhotoField.Shape.circle, allowsRemove = false)
+                        PhotoField(label = L("Photo"), hint = L("JPG, PNG or WebP, up to 3 MB."), currentURL = profile?.image, draft = photo, shape = PhotoField.Shape.circle)
                         PMTextField(L("Name"), text = name, key = "name", required = true, form = form, prompt = L("Your name"), capitalization = KeyboardCapitalization.Words)
                         PhoneField(L("Phone"), phone = phone, key = "phone", form = form, optional = true)
                         FormField(L("Email"), hint = L("The address you sign in with.")) {

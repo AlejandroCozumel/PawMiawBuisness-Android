@@ -841,6 +841,7 @@ fun <Value> ChoiceCards(
                 title = tile.title,
                 icon = tile.icon,
                 selected = tile.value == selection.value,
+                markOver = true,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 onSelect = { selection.value = tile.value },
             )

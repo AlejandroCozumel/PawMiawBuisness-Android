@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -317,7 +319,6 @@ fun IncidentItem(
 ) {
     var adding by remember { mutableStateOf(false) }
     var reopening by remember { mutableStateOf(false) }
-    var viewing by remember { mutableStateOf<IncidentPhoto?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun addPhoto(item: Uri) {
@@ -394,24 +395,10 @@ fun IncidentItem(
         IncidentBlock(L("Who was involved"), incident.involved)
         val photos = incident.photos ?: emptyList()
         if (photos.isNotEmpty()) {
-            IncidentGrid(photos, minimum = 72.dp, spacing = 8.dp) { index, url ->
+            IncidentGrid(photos, minimum = 84.dp, spacing = 8.dp) { index, url ->
                 val description = LF("Photo %d of the incident", index + 1)
-                Box(
-                    Modifier
-                        .incidentPlainPress { viewing = IncidentPhoto(url = url, index = index) }
-                        .clearAndSetSemantics { contentDescription = description }
-                ) {
-                    AsyncImage(
-                        model = APIConfig.assetURL(url),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        placeholder = ColorPainter(Theme.surfaceMuted),
-                        error = ColorPainter(Theme.surfaceMuted),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(72.dp)
-                            .clip(RoundedCornerShape(12.dp)),
-                    )
+                PhotoThumb(url, among = photos, name = description) {
+                    PhotoPicture(url = url, fills = true, modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Theme.surfaceMuted))
                 }
             }
         }
@@ -460,12 +447,6 @@ fun IncidentItem(
             }
         }
     }
-
-    viewing?.let { photo ->
-        AppSheet(onDismissRequest = { viewing = null }) {
-            IncidentPhotoSheet(photos = incident.photos ?: emptyList(), start = photo.index, title = incident.petName)
-        }
-    }
 }
 
 /** A titled paragraph of an incident: the head 11 heavy uppercase, the words under it. */
@@ -478,51 +459,13 @@ private fun IncidentBlock(label: String, text: String?) {
     }
 }
 
-data class IncidentPhoto(val url: String, val index: Int) {
-    val id: Int get() = index
-}
-
-/** An incident's photos, large, one after another. */
-@Composable
-fun IncidentPhotoSheet(photos: List<String>, start: Int, title: String? = null, modifier: Modifier = Modifier) {
-    val pager = rememberPagerState(initialPage = start.coerceIn(0, max(0, photos.size - 1))) { photos.size }
-    ProviderModal(
-        title = title ?: L("Photos"),
-        subtitle = LF("Photo %d of the incident", pager.currentPage + 1),
-        systemImage = "photo.on.rectangle",
-        accent = ModalAccent.pink,
-        cancelTitle = L("Close"),
-        modifier = modifier,
-    ) {
-        Box(Modifier.fillMaxWidth().height(420.dp)) {
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
-                SubcomposeAsyncImage(
-                    model = APIConfig.assetURL(photos[index]),
-                    contentDescription = LF("Photo %d of the incident", index + 1),
-                    contentScale = ContentScale.Fit,
-                    loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IncidentSpinner() } },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            // The page TabView's dots.
-            if (photos.size > 1) {
-                Row(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 10.dp)
-                        .clearAndSetSemantics {},
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    repeat(photos.size) { index ->
-                        Box(Modifier.size(7.dp).background(Color.White.copy(alpha = if (index == pager.currentPage) 1f else 0.45f), CircleShape))
-                    }
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Record an incident
+
+/** A photo chosen and not sent yet. */
+private class PickedPhoto(val data: ByteArray) {
+    val id: String = UUID.randomUUID().toString()
+    val image = runCatching { BitmapFactory.decodeByteArray(data, 0, data.size)?.asImageBitmap() }.getOrNull()
+}
 
 /**
  * What kind, how serious, when, what happened and what was done, who was there,
@@ -547,7 +490,7 @@ fun IncidentRecordSheet(
     val whatHappened = remember { mutableStateOf("") }
     val actionsTaken = remember { mutableStateOf("") }
     val involved = remember { mutableStateOf("") }
-    var photos by remember { mutableStateOf<List<ByteArray>>(emptyList()) }
+    var photos by remember { mutableStateOf<List<PickedPhoto>>(emptyList()) }
     var confirming by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -588,7 +531,7 @@ fun IncidentRecordSheet(
         )
         actionsTaken.value.nonEmpty?.let { fields.add("actionsTaken" to it) }
         involved.value.nonEmpty?.let { fields.add("involved" to it) }
-        val files = photos.mapIndexed { index, data -> API.UploadFile("photos", "photo-${index + 1}.jpg", "image/jpeg", data) }
+        val files = photos.mapIndexed { index, photo -> API.UploadFile("photos", "photo-${index + 1}.jpg", "image/jpeg", photo.data) }
         val parts = fields.toList()
         working = true
         scope.launch {
@@ -724,16 +667,20 @@ fun IncidentRecordSheet(
             )
             ModalSection(title = L("Photos"), subtitle = L("Up to 6. They go to the family with the report.")) {
                 FormField(label = "", key = "photos", form = form) {
-                    val previews = photos.map { data -> remember(data) { runCatching { BitmapFactory.decodeByteArray(data, 0, data.size)?.asImageBitmap() }.getOrNull() } }
                     FormPhotos(
                         label = L("Photo"),
-                        items = previews.mapIndexed { index, image -> FormPhotoItem(id = "$index", image = image) },
+                        items = photos.map { FormPhotoItem(id = it.id, image = it.image) },
                         max = IncidentWords.photoMax,
                         onAdd = { added ->
-                            photos = photos + added.take(maxOf(0, IncidentWords.photoMax - photos.size))
+                            photos = photos + added.take(maxOf(0, IncidentWords.photoMax - photos.size)).map { PickedPhoto(it) }
                             form.clear("photos")
                         },
-                        onRemove = { id -> id.toIntOrNull()?.let { index -> if (index in photos.indices) photos = photos.filterIndexed { i, _ -> i != index } } },
+                        onRemove = { id -> photos = photos.filter { it.id != id } },
+                        onMove = { from, to ->
+                            val source = photos.firstOrNull { it.id == from }
+                            val target = photos.firstOrNull { it.id == to }
+                            if (source != null && target != null) photos = photos.moved(source, target)
+                        },
                     )
                 }
             }

@@ -34,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.pawmiaw.business.*
 import com.pawmiaw.business.schedule.*
 import kotlinx.coroutines.CancellationException
@@ -502,9 +501,9 @@ private fun StaysHomeVisitSheetBody(
                                     .clip(shape)
                                     .border(Theme.borderWidth, Theme.borderSoft, shape),
                             ) {
-                                APIConfig.assetURL(report.photoUrl)?.let { url ->
-                                    Box(Modifier.fillMaxWidth().height(180.dp).background(Theme.surfaceMuted)) {
-                                        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                                report.photoUrl.nonEmpty?.let { url ->
+                                    PhotoThumb(url, among = reports.mapNotNull { it.photoUrl.nonEmpty }) {
+                                        PhotoPicture(url = url, fills = true, modifier = Modifier.fillMaxWidth().height(180.dp).background(Theme.surfaceMuted))
                                     }
                                 }
                                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

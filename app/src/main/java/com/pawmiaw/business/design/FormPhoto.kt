@@ -3,26 +3,29 @@ package com.pawmiaw.business
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,7 +34,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,18 +46,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -61,15 +65,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import coil.compose.SubcomposeAsyncImage
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
 
@@ -77,14 +80,12 @@ import kotlin.math.max
 //  Photos in a form (iOS FormPhoto.swift; web form-photo.tsx, form-kit.css "Photos").
 //
 //  - `FormPhoto`: one photo (a client's, a pet's) as their avatar — 72, round, the camera badge
-//    on its edge, initials or a paw until there is one. A tap chooses one (the photo picker, or
-//    the camera where there is one); it shows at once, and × takes a new one back out before
-//    saving. Put it in its block's title (`FormBlock(action = …)`). A photo is shrunk to fit
-//    (ImageUpload), never refused for its size; and the SAVED photo can be removed ("Removed
-//    when you save. Undo") from the × on it, its long-press menu, or the menu a tap opens.
-//  - `FormPhotos`: several (references, a report's, evidence): thumbnails that open full screen,
-//    × on each, a spinner while one uploads, then the tile that adds more ("2 of 6"), several at
-//    once up to the limit.
+//    on its edge, initials or a paw until there is one. A tap opens the photo's drawer
+//    (PhotoDrawer.kt): take or choose one, place it, turn it, delete it. × takes it off at once; a
+//    SAVED one says "Removed when you save. Undo". Put it in its block's title (`FormBlock(action = …)`).
+//  - `FormPhotos`: several (references, an incident's, a record's files): big squares across the
+//    whole width. A tap opens them whole (PhotoViewer.kt); hold one and drag it to change the
+//    order; × takes one out; the last square adds more ("2 of 6"), several at once up to the limit.
 //  - `Initials(name)`: a form photo's placeholder.
 //
 //  Android: the system photo picker (`PickVisualMedia`) and the camera app (`TakePicture`, into
@@ -138,13 +139,6 @@ fun rememberCameraPicker(onImage: (Uri) -> Unit): () -> Unit {
     }
 }
 
-/** Upload-ready JPEG and its preview from a picked or taken photo; null when it can't be read. */
-private suspend fun readPhoto(uri: Uri): Pair<ByteArray, ImageBitmap?>? {
-    val data = ImageUpload.load(uri) ?: return null
-    val preview = withContext(Dispatchers.Default) { runCatching { BitmapFactory.decodeByteArray(data, 0, data.size)?.asImageBitmap() }.getOrNull() }
-    return data to preview
-}
-
 /** `FormPhoto.Placeholder`, `FormPhoto.Shape`. */
 object FormPhoto {
     sealed class Placeholder {
@@ -164,9 +158,9 @@ object FormPhoto {
  * the form uploads it when it saves. `label`: what the photo is, for TalkBack ("Client photo").
  * `currentURL`: the photo already saved, shown until another is chosen or it is removed.
  * `removeSavedTitle`: the words that remove the SAVED photo ("Use the business’s logo").
+ * `cut`: how much of the photo is kept; a circle for a round one, all of it otherwise.
  * `openRequest`: counts taps on something beside the photo that opens the same choice ("Change photo").
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FormPhoto(
     label: String,
@@ -183,12 +177,10 @@ fun FormPhoto(
     key: String? = null,
     form: FormState? = null,
     openRequest: Int = 0,
+    cut: PhotoCut? = null,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var loading by remember { mutableStateOf(false) }
-    val choosing = remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
     val shownHue = hue ?: LocalFormHue.current ?: Hue.sky
     val saved = if (draft.value.removed) null else APIConfig.assetURL(currentURL)
     val hasImage = draft.value.preview != null || saved != null
@@ -196,51 +188,24 @@ fun FormPhoto(
     val savedRemovable = allowsRemove && draft.value.preview == null && saved != null
     val outline: Shape = if (shape == FormPhoto.Shape.circle) CircleShape else RoundedCornerShape(Theme.boxRadius)
     val error = key?.let { form?.error(it) }
-    val camera = CameraPicker.available(context)
 
-    fun take(uri: Uri) {
-        loading = true
-        scope.launch {
-            try {
-                val read = readPhoto(uri)
-                if (read == null) {
-                    Toast.error(L("That photo could not be read. Try another one."))
-                } else {
-                    draft.value = draft.value.copy(data = read.first, preview = read.second, removed = false)
-                    if (key != null) form?.clear(key)
-                }
-            } finally {
-                loading = false
-            }
-        }
-    }
-
-    val library = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) take(uri) }
-    val openCamera = rememberCameraPicker { take(it) }
-    fun openLibrary() = library.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-    fun clearNew() {
-        draft.value = draft.value.copy(data = null, preview = null)
-    }
     fun removeShown() {
-        if (draft.value.preview != null) clearNew() else draft.value = draft.value.copy(removed = true)
+        draft.value = PhotoDraft(removed = draft.value.preview == null)
     }
-    // The camera or anything to remove: ask; else straight to the library.
-    fun tap() {
-        if (camera || draft.value.preview != null || savedRemovable) choosing.value = true else openLibrary()
-    }
+    LaunchedEffect(draft.value.data) { if (draft.value.data != null && key != null) form?.clear(key) }
 
     val seen = remember { intArrayOf(openRequest) }
     LaunchedEffect(openRequest) {
         if (openRequest != seen[0]) {
             seen[0] = openRequest
-            if (!disabled) tap()
+            if (!disabled) open = true
         }
     }
 
     Column(modifier.formScrollTarget(key ?: label, form), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
-            val isEnabled = !disabled && !loading && LocalIsEnabled.current
-            val words = "$label: ${if (hasImage) L("change photo") else L("add a photo")}"
+            val isEnabled = !disabled && LocalIsEnabled.current
+            val words = "$label: ${if (hasImage) L("see or change the photo") else L("add a photo")}"
             Box(
                 Modifier
                     .size(size)
@@ -255,14 +220,7 @@ fun FormPhoto(
                         else if (shape == FormPhoto.Shape.circle) Modifier.dashedBorder(Theme.borderWidth, Theme.mix(shownHue.color, 70.0, Theme.borderSoft), null, 5.dp, 4.dp)
                         else Modifier.dashedBorder(Theme.borderWidth, Theme.mix(shownHue.color, 70.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
                     )
-                    .combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        enabled = isEnabled,
-                        onClickLabel = null,
-                        onLongClick = { if (!disabled) choosing.value = true },
-                        onClick = { tap() },
-                    )
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = isEnabled) { open = true }
                     .semantics { contentDescription = words },
                 contentAlignment = Alignment.Center,
             ) {
@@ -289,7 +247,6 @@ fun FormPhoto(
                         }
                     }
                 }
-                if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Theme.blue, strokeWidth = 2.dp)
             }
             if (!disabled) {
                 // The camera badge on its edge.
@@ -310,18 +267,6 @@ fun FormPhoto(
                     modifier = Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-12).dp),
                 ) { removeShown() }
             }
-            // The choice a tap (or a long press) opens, under the photo (iOS's confirmation dialog / context menu).
-            Box(Modifier.align(Alignment.BottomStart)) {
-                AppMenu(label = { Box(Modifier.size(0.dp)) }, expanded = choosing) {
-                    item(L("Choose from library"), icon = "images") { openLibrary() }
-                    if (camera) item(L("Take a photo"), icon = "camera") { openCamera() }
-                    if (draft.value.preview != null) {
-                        item(L("Remove the new photo"), icon = "x", destructive = true) { clearNew() }
-                    } else if (savedRemovable) {
-                        item(removeSavedTitle ?: L("Remove photo"), icon = "trash-2", destructive = true) { draft.value = draft.value.copy(removed = true) }
-                    }
-                }
-            }
         }
         if (draft.value.removed) {
             FlowLayout(spacing = 4.dp, centered = true, modifier = Modifier) {
@@ -338,6 +283,13 @@ fun FormPhoto(
             FieldError(error)
         }
     }
+    if (open) {
+        PhotoDrawer(
+            title = label, currentURL = currentURL, draft = draft,
+            cut = cut ?: if (shape == FormPhoto.Shape.circle) PhotoCut.circle else PhotoCut.whole,
+            allowsRemove = allowsRemove, removeSavedTitle = removeSavedTitle,
+        ) { open = false }
+    }
 }
 
 /** The × (or ↶) on a photo's corner: a 24 navy circle with a white edge, in a 40 touch area. */
@@ -353,9 +305,10 @@ private fun CornerButton(icon: String, label: String, modifier: Modifier = Modif
 
 /**
  * One of `FormPhotos`' photos. `busy`: still uploading (shown, not yet removable); `dimmed`:
- * faded (a saved one to be removed on save); `caption`: under the thumbnail (a file's name,
- * "Removed on save"); `place`: its place in the upload order, on its corner; `removeIcon`: the
- * corner control (× unless told: ↶ to keep a removed one).
+ * faded (a saved one to be removed on save); `caption`: over its foot (a file's name, "Removed on
+ * save"); `movable`: it can change places with the others; `load`: reads the picture where an
+ * address alone is not enough (a record's file); `removeIcon`: the corner control (× unless told:
+ * ↶ to keep a removed one).
  */
 data class FormPhotoItem(
     val id: String,
@@ -364,19 +317,55 @@ data class FormPhotoItem(
     val busy: Boolean = false,
     val dimmed: Boolean = false,
     val caption: String? = null,
-    val place: Int? = null,
+    val movable: Boolean = true,
+    val load: (suspend () -> ImageBitmap?)? = null,
     val removeIcon: String = "x",
     val removeLabel: String? = null,
-)
+) {
+    val isPicture: Boolean get() = image != null || url != null || load != null
+}
+
+/** Where each of `FormPhotos`' squares goes: three across a phone, more where there is room (pixels). */
+class PhotoGrid(val width: Int, private val gap: Int, least: Int) {
+    val columns: Int = max(3, (width + gap) / (least + gap))
+    val side: Int = ((width - gap * (columns - 1)) / columns).coerceAtLeast(0)
+
+    fun origin(index: Int) = IntOffset((index % columns) * (side + gap), (index / columns) * (side + gap))
+
+    fun height(count: Int): Int {
+        val rows = (count + columns - 1) / columns
+        return if (rows == 0) 0 else rows * side + (rows - 1) * gap
+    }
+
+    /** The place whose square is under a point, among [count]. */
+    fun place(at: Offset, count: Int): Int {
+        val column = (at.x / (side + gap)).toInt().coerceIn(0, columns - 1)
+        val row = (at.y / (side + gap)).toInt().coerceAtLeast(0)
+        return (row * columns + column).coerceIn(0, max(0, count - 1))
+    }
+}
+
+/** Moves one entry to the place of another. */
+fun <T> List<T>.moved(from: T, to: T): List<T> {
+    val source = indexOf(from)
+    val target = indexOf(to)
+    if (source < 0 || target < 0 || source == target) return this
+    return toMutableList().also { it.add(target, it.removeAt(source)) }
+}
+
+/** Several at once, in the order they are tapped (Android 13 on). */
+private class PickPhotosInOrder(most: Int) : ActivityResultContracts.PickMultipleVisualMedia(most) {
+    override fun createIntent(context: Context, input: PickVisualMediaRequest) =
+        super.createIntent(context, input).putExtra("android.provider.extra.PICK_IMAGES_IN_ORDER", true)
+}
 
 /**
- * Several photos (web `FormPhotos`): 88 thumbnails that open full screen with a tap, × on each (a
- * spinner instead while one uploads), then the tile that adds more — "Add a photo", "2 of 6",
- * several at once up to `max`, the camera too. Photos come shrunk and as JPEG (`onAdd`), or as
- * the picker's addresses (`onPick`) where the form reads them itself (a camera photo too).
- * `face` draws a thumbnail that isn't a picture (a PDF); `onMove` lets a long-press drag change
- * the order (and TalkBack's Move earlier / Move later); `onOpen` opens an item itself (a file)
- * instead of the full-screen photo; `extra`: more ways to add, after the add tile ("Choose files").
+ * Several photos (web `FormPhotos`): squares across the whole width, then the one that adds more
+ * ("Add a photo", "2 of 6"). A tap opens them whole; `onMove` lets one be held and dragged to
+ * another place, with its number on its corner (and TalkBack's Move before / Move after); × takes
+ * one out (a spinner instead while it uploads). Photos come shrunk and as JPEG (`onAdd`), or as the
+ * picker's addresses (`onPick`) where the form reads them itself (a camera photo too). `face` draws
+ * one that isn't a picture (a PDF); `extra`: more ways to add, under the photos ("Choose files").
  */
 @Composable
 fun FormPhotos(
@@ -390,25 +379,27 @@ fun FormPhotos(
     onPick: ((List<Uri>) -> Unit)? = null,
     onRemove: (String) -> Unit,
     onMove: ((String, String) -> Unit)? = null,
-    onOpen: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     face: @Composable (FormPhotoItem) -> Unit = { FormPhotoFace(it) },
     extra: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     var loading by remember { mutableStateOf(false) }
-    val choosing = remember { mutableStateOf(false) }
-    var opened by remember { mutableStateOf<FormPhotoItem?>(null) }
+    var choosing by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf<String?>(null) }
+    var width by remember { mutableIntStateOf(0) }
     val shownHue = hue ?: LocalFormHue.current ?: Hue.sky
     val left = max(0, max - items.size)
-    val tile = RoundedCornerShape(Theme.boxRadius)
     val camera = CameraPicker.available(context)
     val leftNow by rememberUpdatedState(left)
+    val reorders = onMove != null && !disabled && items.count { it.movable } > 1
 
     fun take(uris: List<Uri>) {
         val usable = uris.take(leftNow)
         if (usable.isEmpty()) return
+        choosing = false
         if (onPick != null) {
             onPick(usable)
             return
@@ -425,8 +416,8 @@ fun FormPhotos(
         }
     }
 
-    // PhotosPicker(maxSelectionCount:): several at a time while two or more fit, one when one does.
-    val pickMany = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(max(2, left))) { take(it) }
+    // Several at a time while two or more fit, one when one does.
+    val pickMany = rememberLauncherForActivityResult(remember(left) { PickPhotosInOrder(max(2, left)) }) { take(it) }
     val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) take(listOf(uri)) }
     val openCamera = rememberCameraPicker { take(listOf(it)) }
     fun openLibrary() {
@@ -434,174 +425,211 @@ fun FormPhotos(
         if (left >= 2) pickMany.launch(request) else pickOne.launch(request)
     }
 
-    // A long-press drag onto another thumbnail moves it there.
-    val bounds = remember { mutableStateMapOf<String, Rect>() }
-    var dragging by remember { mutableStateOf<String?>(null) }
-    var pointer by remember { mutableStateOf(Offset.Zero) }
-    var grab by remember { mutableStateOf(Offset.Zero) }
-    val itemsNow by rememberUpdatedState(items)
+    val density = LocalDensity.current
+    val grid = remember(width, density) { with(density) { PhotoGrid(width, 12.dp.roundToPx(), 116.dp.roundToPx()) } }
+    val side = with(density) { grid.side.toDp() }
+    val count = items.size + if (!disabled && left > 0) 1 else 0
 
-    FlowLayout(spacing = 12.dp, modifier = modifier.semantics { contentDescription = label }) {
-        items.forEachIndexed { index, item ->
-            val moving = dragging == item.id
-            val earlier = items.getOrNull(index - 1)?.id
-            val later = items.getOrNull(index + 1)?.id
-            val earlierWords = L("Move earlier")
-            val laterWords = L("Move later")
-            Column(
-                Modifier
-                    .onGloballyPositioned { bounds[item.id] = it.boundsInRoot() }
-                    .zIndex(if (moving) 1f else 0f)
-                    .graphicsLayer {
-                        if (moving) {
-                            val box = bounds[item.id]
-                            if (box != null) {
-                                translationX = pointer.x - grab.x - box.left
-                                translationY = pointer.y - grab.y - box.top
-                            }
-                            scaleX = 1.04f
-                            scaleY = 1.04f
-                        }
-                    }
-                    .then(
-                        if (onMove == null || disabled) Modifier else Modifier
-                            .pointerInput(item.id) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = { at ->
-                                        val box = bounds[item.id]
-                                        if (box != null) {
-                                            dragging = item.id
-                                            grab = at
-                                            pointer = box.topLeft + at
-                                        }
-                                    },
-                                    onDrag = { change, amount ->
-                                        if (dragging != item.id) return@detectDragGesturesAfterLongPress
-                                        change.consume()
-                                        pointer += amount
-                                        // Moves into the place of the one it is over, as it passes (the web's `rectSortingStrategy`).
-                                        val target = itemsNow.firstOrNull { it.id != item.id && bounds[it.id]?.contains(pointer) == true }
-                                        if (target != null) onMove(item.id, target.id)
-                                    },
-                                    onDragEnd = { dragging = null },
-                                    onDragCancel = { dragging = null },
-                                )
-                            }
-                            .semantics {
-                                customActions = listOfNotNull(
-                                    earlier?.let { CustomAccessibilityAction(earlierWords) { onMove(item.id, it); true } },
-                                    later?.let { CustomAccessibilityAction(laterWords) { onMove(item.id, it); true } },
-                                )
-                            }
-                    ),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box {
-                    val words = item.caption ?: "$label ${index + 1}"
-                    Box(
-                        Modifier
-                            .size(88.dp)
-                            .graphicsLayer { alpha = if (item.dimmed) 0.4f else 1f }
-                            .clip(tile)
-                            .background(Theme.surfaceMuted)
-                            .border(Theme.borderWidth, Theme.borderSoft, tile)
-                            .plainButton(label = words) {
-                                if (onOpen != null) onOpen(item.id) else if (item.image != null || item.url != null) opened = item
+    // The one held, where the finger is and where it took it; the order while it is held: two quick
+    // moves can come before the form's own order is drawn again.
+    var held by remember { mutableStateOf<String?>(null) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+    var grab by remember { mutableStateOf(Offset.Zero) }
+    var order by remember { mutableStateOf(emptyList<String>()) }
+    val itemsNow by rememberUpdatedState(items)
+    val moveNow by rememberUpdatedState(onMove)
+
+    Column(modifier.fillMaxWidth().semantics { contentDescription = label }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .onSizeChanged { width = it.width }
+                .height(with(density) { grid.height(count).toDp() })
+                .then(
+                    if (!reorders) Modifier else Modifier.pointerInput(grid) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { at ->
+                                val index = grid.place(at, itemsNow.size)
+                                val origin = grid.origin(index).toOffset()
+                                val item = itemsNow.getOrNull(index)
+                                val inside = at.x - origin.x in 0f..grid.side.toFloat() && at.y - origin.y in 0f..grid.side.toFloat()
+                                if (item != null && inside && item.movable && !item.busy) {
+                                    grab = at - origin
+                                    finger = at
+                                    order = itemsNow.map { it.id }
+                                    held = item.id
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
                             },
-                        contentAlignment = Alignment.Center,
-                    ) { face(item) }
-                    if (item.busy) {
-                        Box(Modifier.size(88.dp).background(Theme.surface.copy(alpha = 0.55f), tile), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(20.dp), color = Theme.blue, strokeWidth = 2.dp)
+                            onDrag = { change, _ ->
+                                val id = held ?: return@detectDragGesturesAfterLongPress
+                                change.consume()
+                                finger = change.position
+                                val target = grid.place(finger - grab + Offset(grid.side / 2f, grid.side / 2f), order.size)
+                                val taken = order.getOrNull(target)
+                                if (taken != null && taken != id && itemsNow.firstOrNull { it.id == taken }?.movable == true) {
+                                    order = order.moved(id, taken)
+                                    moveNow?.invoke(id, taken)
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
+                            onDragEnd = { held = null },
+                            onDragCancel = { held = null },
+                        )
+                    }
+                ),
+        ) {
+            if (width > 0) {
+                items.forEachIndexed { index, item ->
+                    key(item.id) {
+                        val moving = held == item.id
+                        PhotoPlaceSlot(target = grid.origin(index), held = if (moving) (finger - grab).round() else null) {
+                            PhotoSquare(
+                                item, side, moving = moving,
+                                words = item.caption ?: "$label ${index + 1}",
+                                number = if (reorders && item.movable) items.take(index + 1).count { it.movable } else null,
+                                removeLabel = item.removeLabel ?: LF("Remove photo %d", index + 1),
+                                before = items.getOrNull(index - 1)?.takeIf { reorders && item.movable && it.movable }?.let { other -> { onMove?.invoke(item.id, other.id); Unit } },
+                                after = items.getOrNull(index + 1)?.takeIf { reorders && item.movable && it.movable }?.let { other -> { onMove?.invoke(item.id, other.id); Unit } },
+                                onOpen = if (item.isPicture) ({ if (held == null) opened = item.id }) else null,
+                                onRemove = if (item.busy || disabled) null else ({ onRemove(item.id) }),
+                                face = face,
+                            )
                         }
                     }
-                    item.place?.let { place ->
-                        Box(
-                            Modifier.align(Alignment.BottomStart).padding(5.dp).size(22.dp).background(Theme.inkStrong, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { Text("$place", style = brandText(11, FontWeight.ExtraBold), color = Theme.surface) }
-                    }
-                    if (!item.busy && !disabled) {
-                        CornerButton(
-                            icon = item.removeIcon,
-                            label = item.removeLabel ?: LF("Remove photo %d", index + 1),
-                            modifier = Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-12).dp),
-                        ) { onRemove(item.id) }
-                    }
                 }
-                item.caption?.let {
-                    Text(it, style = Theme.text(11, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(88.dp))
-                }
-            }
-        }
-        if (!disabled && left > 0) {
-            val busy = adding || loading
-            Box {
-                Column(
-                    Modifier
-                        .size(88.dp)
-                        .background(Theme.wash(shownHue.color, 10.0), tile)
-                        .dashedBorder(Theme.borderWidth, Theme.mix(shownHue.color, 70.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
-                        .plainButton(enabled = !busy) { if (camera) choosing.value = true else openLibrary() },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                ) {
-                    if (busy) {
-                        CircularProgressIndicator(Modifier.size(20.dp), color = shownHue.ink, strokeWidth = 2.dp)
-                    } else {
-                        Glyph("image-plus", 20.dp, tint = shownHue.ink)
-                    }
-                    Text(L("Add a photo"), style = Theme.text(12, FontWeight.Bold), color = Theme.inkStrong, textAlign = TextAlign.Center)
-                    Text(LF("%d of %d", items.size, max), style = Theme.text(12, FontWeight.SemiBold).monospacedDigit(), color = Theme.inkSoft)
-                }
-                Box(Modifier.align(Alignment.BottomStart)) {
-                    AppMenu(label = { Box(Modifier.size(0.dp)) }, expanded = choosing) {
-                        item(L("Choose from library"), icon = "images") { openLibrary() }
-                        item(L("Take a photo"), icon = "camera") { openCamera() }
+                if (!disabled && left > 0) {
+                    PhotoPlaceSlot(target = grid.origin(items.size), held = null) {
+                        AddPhotoSquare(side, shownHue, busy = adding || loading, taken = items.size, max = max) { if (camera) choosing = true else openLibrary() }
                     }
                 }
             }
         }
+        if (reorders) Text(L("Hold a photo and drag it to change the order."), style = Theme.text(13), color = Theme.inkSoft)
         extra?.invoke()
     }
-    opened?.let { item -> FormPhotoViewer(item) { opened = null } }
-}
 
-/** A thumbnail's picture: its image, else its URL. */
-@Composable
-fun FormPhotoFace(item: FormPhotoItem) {
-    val image = item.image
-    val url = APIConfig.assetURL(item.url)
-    when {
-        image != null -> Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        url != null -> SubcomposeAsyncImage(
-            model = url,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-            loading = { Box(contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), color = Theme.inkSoft, strokeWidth = 2.dp) } },
-        )
-    }
-}
-
-/** A photo whole, on black, with Close. */
-@Composable
-private fun FormPhotoViewer(item: FormPhotoItem, onClose: () -> Unit) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            val image = item.image
-            val url = APIConfig.assetURL(item.url)
-            when {
-                image != null -> Image(image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                url != null -> SubcomposeAsyncImage(
-                    model = url,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                    loading = { Box(contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp) } },
-                )
+    if (choosing) {
+        AppSheet(onDismissRequest = { choosing = false }) {
+            ProviderModal(title = L("Add photos"), subtitle = if (left == 1) L("One more fits.") else LF("You can add up to %d.", left), hugsBody = true) {
+                PhotoSources(busy = loading, onCamera = openCamera, onLibrary = { openLibrary() })
             }
-            IconCircleButton("x", L("Close"), tint = Color.White, size = 44.dp, bordered = false, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)) { onClose() }
         }
     }
+    opened?.let { start ->
+        PhotoViewer(
+            photos = items.filter { it.isPicture }.map {
+                ViewedPhoto(it.id, it.image, it.url, it.load, it.caption, removable = !it.busy && !it.dimmed, movable = it.movable)
+            },
+            start = start,
+            onRemove = if (disabled) null else onRemove,
+            onFirst = if (!reorders) null else ({ id -> items.firstOrNull { it.movable }?.let { first -> if (first.id != id) onMove?.invoke(id, first.id) } }),
+        ) { opened = null }
+    }
+}
+
+/** One square of the grid: it glides to its place, follows the finger while held, and drops from there. */
+@Composable
+private fun PhotoPlaceSlot(target: IntOffset, held: IntOffset?, content: @Composable () -> Unit) {
+    val at = remember { Animatable(target, IntOffset.VectorConverter) }
+    // While held, the glide's own place follows the finger: let go, it sets off from there.
+    LaunchedEffect(target, held) {
+        if (held != null) at.snapTo(held) else at.animateTo(target, spring(dampingRatio = 0.82f, stiffness = 380f))
+    }
+    Box(Modifier.zIndex(if (held != null) 1f else 0f).offset { held ?: at.value }) { content() }
+}
+
+@Composable
+private fun PhotoSquare(
+    item: FormPhotoItem,
+    side: Dp,
+    moving: Boolean,
+    words: String,
+    number: Int?,
+    removeLabel: String,
+    before: (() -> Unit)?,
+    after: (() -> Unit)?,
+    onOpen: (() -> Unit)?,
+    onRemove: (() -> Unit)?,
+    face: @Composable (FormPhotoItem) -> Unit,
+) {
+    val tile = RoundedCornerShape(Theme.boxRadius)
+    val lift by animateFloatAsState(if (moving) 1f else 0f, label = "lift")
+    val beforeWords = L("Move before")
+    val afterWords = L("Move after")
+    Box(
+        Modifier
+            .size(side)
+            .graphicsLayer {
+                scaleX = 1f + 0.08f * lift
+                scaleY = 1f + 0.08f * lift
+                shadowElevation = 14.dp.toPx() * lift
+                shape = tile
+                clip = false
+            },
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = if (item.dimmed) 0.45f else 1f }
+                .clip(tile)
+                .background(Theme.surfaceMuted)
+                .border(Theme.borderWidth, if (moving) Theme.blue else Theme.borderSoft, tile)
+                .semantics {
+                    contentDescription = words
+                    customActions = listOfNotNull(
+                        before?.let { CustomAccessibilityAction(beforeWords) { it(); true } },
+                        after?.let { CustomAccessibilityAction(afterWords) { it(); true } },
+                    )
+                }
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = onOpen != null && LocalIsEnabled.current) { onOpen?.invoke() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.fillMaxSize().padding(Theme.borderWidth), contentAlignment = Alignment.Center) { face(item) }
+            item.caption?.let {
+                Text(
+                    it, style = Theme.text(11, FontWeight.Bold), color = Theme.inkStrong, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Theme.surface.copy(alpha = 0.9f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        if (item.busy) {
+            Box(Modifier.fillMaxSize().background(Theme.surface.copy(alpha = 0.55f), tile), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = Theme.blue, strokeWidth = 2.dp)
+            }
+        }
+        if (number != null && !moving) {
+            Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(24.dp).background(Theme.inkStrong, CircleShape).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                Text("$number", style = brandText(12, FontWeight.ExtraBold), color = Theme.surface)
+            }
+        }
+        if (onRemove != null && !moving) {
+            CornerButton(icon = item.removeIcon, label = removeLabel, modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp), action = onRemove)
+        }
+    }
+}
+
+@Composable
+private fun AddPhotoSquare(side: Dp, hue: Hue, busy: Boolean, taken: Int, max: Int, action: () -> Unit) {
+    val tile = RoundedCornerShape(Theme.boxRadius)
+    Column(
+        Modifier
+            .size(side)
+            .background(Theme.wash(hue.color, 10.0), tile)
+            .dashedBorder(Theme.borderWidth, Theme.mix(hue.color, 70.0, Theme.borderSoft), Theme.boxRadius, 5.dp, 4.dp)
+            .plainButton(enabled = !busy, onClick = action)
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = hue.ink, strokeWidth = 2.dp) else Glyph("image-plus", 24.dp, tint = hue.ink)
+        Text(L("Add a photo"), style = Theme.text(13, FontWeight.Bold), color = Theme.inkStrong, textAlign = TextAlign.Center)
+        Text(LF("%d of %d", taken, max), style = Theme.text(12, FontWeight.SemiBold).monospacedDigit(), color = Theme.inkSoft)
+    }
+}
+
+/** A square's picture: its image, else its address. */
+@Composable
+fun FormPhotoFace(item: FormPhotoItem) {
+    PhotoPicture(image = item.image, url = item.url, load = item.load, fills = true, modifier = Modifier.fillMaxSize())
 }
