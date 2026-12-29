@@ -59,7 +59,12 @@ object PlanPurchase {
     private data class Replaced(val productId: String)
 
     @Serializable
-    private data class Synced(val result: String)
+    private data class Synced(
+        val result: String,
+        /** The plan the store has now, and whether it runs. */
+        val plan: String? = null,
+        val open: Boolean = true,
+    )
 
     /** Google Play's page was opened from here: back in the app, the plan is read again. */
     var managing = false
@@ -83,7 +88,9 @@ object PlanPurchase {
 
     // MARK: Buying
 
-    suspend fun buy(activity: Activity?, plan: PlanCatalogEntry, cycle: PlanCycle, offer: PlanOffer, newWorkspace: Boolean = false): Outcome {
+    /** `atRenewal`: a smaller plan, or another cycle, starts when the paid time ends, so today's plan is the right answer. */
+    suspend fun buy(activity: Activity?, plan: PlanCatalogEntry, cycle: PlanCycle, offer: PlanOffer, newWorkspace: Boolean = false, atRenewal: Boolean = false): Outcome {
+        val bought = if (atRenewal) null else plan.plan
         val key = offer.payments.playStore?.publicKey ?: throw Failure(L("Plans can’t be bought in the app yet. We’re finishing it."))
         val running = PlanCatalog.entry(Workspace.shared.current?.plan)
         val prepared: Prepared = API.post(
@@ -92,7 +99,7 @@ object PlanPurchase {
         )
         if (isPretend(key)) {
             pretend(prepared)
-            return if (settle()) Outcome.bought else Outcome.settling
+            return if (settle(bought)) Outcome.bought else Outcome.settling
         }
         identify(key, prepared.appUserId)
         val wanted = "${prepared.googleProductId}:${prepared.googleBasePlanId}"
@@ -109,7 +116,7 @@ object PlanPurchase {
             if (e.code == PurchasesErrorCode.PaymentPendingError) return Outcome.waiting
             throw Failure(words(e.code))
         }
-        return if (settle()) Outcome.bought else Outcome.settling
+        return if (settle(bought)) Outcome.bought else Outcome.settling
     }
 
     /**
@@ -173,11 +180,11 @@ object PlanPurchase {
     }
 
     /** The server reads the purchase; a store that answers late is asked a few times. */
-    private suspend fun settle(): Boolean {
+    private suspend fun settle(plan: String?): Boolean {
         for (wait in listOf(0, 1, 2, 4)) {
             if (wait > 0) delay(wait * 1000L)
             try {
-                if (sync()) return true
+                if (sync(plan)) return true
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -187,7 +194,11 @@ object PlanPurchase {
         return false
     }
 
-    suspend fun sync(): Boolean = API.post<Synced>("/provider-subscriptions/store/sync").result == "applied"
+    /** True once the business is on a plan that runs; on `plan`, when it was just bought (the store may still answer with the one before). */
+    suspend fun sync(plan: String? = null): Boolean {
+        val answer = API.post<Synced>("/provider-subscriptions/store/sync")
+        return answer.result == "applied" && answer.open && (plan == null || answer.plan == plan)
+    }
 
     /** What went wrong, in the app's words (RevenueCat's are English only). */
     private fun words(code: PurchasesErrorCode): String = when (code) {

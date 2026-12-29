@@ -171,7 +171,7 @@ fun OnboardPlansScreen(
                 done = PlanDone.Trial(plan.plan, DateText.parse(started.trialEndsAt), trial.days)
             }
             else -> run {
-                when (PlanPurchase.buy(context.findActivity(), plan, cycle.value, known, creates)) {
+                when (PlanPurchase.buy(context.findActivity(), plan, cycle.value, known, creates, waitsForRenewal(plan))) {
                     PlanPurchase.Outcome.bought -> if (waitsForRenewal(plan)) {
                         Toast.show(LF("Your plan changes to %@ on the next renewal.", plan.name))
                         store.load(showLoading = false)
@@ -249,7 +249,7 @@ fun OnboardPlansScreen(
                     look = NoticeCard.Look.banner, actionTitle = L("Check again"), actionVariant = ButtonVariant.primary, isWorking = checking,
                     action = {
                         check {
-                            if (PlanPurchase.sync() && plan != null) { settling = false; done = PlanDone.Bought(plan.plan) }
+                            if (plan != null && PlanPurchase.sync(plan.plan)) { settling = false; done = PlanDone.Bought(plan.plan) }
                             else Toast.show(L("Not yet. Wait a moment and check again."))
                         }
                     },
