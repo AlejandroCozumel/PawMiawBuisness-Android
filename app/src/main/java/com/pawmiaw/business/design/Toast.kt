@@ -152,7 +152,8 @@ private class ToastWindow(private val anchor: View) {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP
-            token = activity.window.decorView.windowToken
+            // No `token`: the activity's window manager puts its own. The decor view's names a window,
+            // not the activity, and Android refuses it (no toast ever showed).
             windowAnimations = 0
             title = "PawMiawToast"
             // Under the status bar, as iOS keeps it in the safe area.
