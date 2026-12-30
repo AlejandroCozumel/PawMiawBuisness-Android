@@ -325,24 +325,19 @@ older server): then it is as before.
 
 Each button has its own check (`SocialSignIn.appleReady`, `googleReady`). Until it passes, a release
 build doesn't have that button, and a debug build shows it and says it isn't set up. The settings are
-in `gradle.properties` (none is a secret; `-Pname=value` tries another). **Both are off, and real
-sign-ins have not been tried.** What the owner has to do:
+in `gradle.properties` (none is a secret; `-Pname=value` tries another). **Both are on since 1.0 (2),
+30 Dec 2026; a real sign-in on a phone has not been tried yet.** How they are set up:
 
-- **Apple** (off while `pawmiawAppleServicesId` is empty)
-  1. Deploy the backend with `POST /api/auth/apple/business-android-callback`.
-  2. In Apple Developer, add the Return URL
-     `https://api.pawmiaw.com/api/auth/apple/business-android-callback` to the Services ID that is the
-     backend's `APPLE_CLIENT_ID`. The family app's Return URL stays as it is.
-  3. Put that Services ID in `pawmiawAppleServicesId`, build, and try it. Apple needs https: a debug
-     build on the local backend stays off (`appleReady`).
-- **Google** (off while `pawmiawGoogleAndroidClient` isn't `YES`)
-  1. In the Google Cloud project of `pawmiawGoogleServerClientId` (the backend's web client, the one
-     the iOS apps already name), create an Android OAuth client for `com.pawmiaw.business` for each
-     SHA-1 that signs an app people run: Play App Signing, the upload key, and the debug key to try it
-     here. The family app's clients don't count: they are for its own package.
-  2. Check that the backend's `GOOGLE_CLIENT_ID` is that web client.
-  3. Set `pawmiawGoogleAndroidClient=YES`, build, and try it. With a wrong SHA-1, Google can answer as
-     if the person had cancelled, so nothing is said.
+- **Apple:** the Services ID `com.pawmiaw.pawmiaw` (the backend's `APPLE_CLIENT_ID`, shared with the
+  web and the family app) has the Return URL
+  `https://api.pawmiaw.com/api/auth/apple/business-android-callback` beside the other two. Apple needs
+  https: a debug build on the local backend stays off (`appleReady`).
+- **Google:** the project `pawmiaw` (number 960014443772, the one of `pawmiawGoogleServerClientId` and
+  the backend's `GOOGLE_CLIENT_ID`; not `pawmiaw-ba9b7`) has an Android OAuth client for
+  `com.pawmiaw.business` for each SHA-1: "PawMiaw Business Android (Play)", "(Play, previous key)",
+  "(Play, post-quantum)", "(upload key)" and "(debug)". Play lists three signing keys for this app
+  (App signing › Copy SHA-1 fingerprints). If the key changes there, or on another Mac's debug key, add
+  a client: with a wrong SHA-1, Google can answer as if the person had cancelled, so nothing is said.
 
 How Apple's answer is checked (`AppleAttempts`, tested in `AppleSignInTest`): the state and the nonce are
 new for each attempt, only in memory, and work once; a link with another state changes nothing; the

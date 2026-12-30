@@ -28,7 +28,7 @@ Debug builds only: a design review can open the app signed in on a page with int
 (`PAWMIAW_DEBUG_SESSION_TOKEN`, `PAWMIAW_DEBUG_SECTION` = a `ProviderSection` raw value,
 `PAWMIAW_API_BASE_URL`, `PAWMIAW_WEB_ORIGIN`); see `core/APIConfig.kt`.
 
-"Continue with Apple" and "Continue with Google" are off until the owner's setup for this app is done:
+"Continue with Apple" and "Continue with Google" are on since 1.0 (2); how they are set up is in
 `PORTING.md`, "Apple and Google". A release build doesn't show a button that is off; a debug build does,
 and says it isn't set up.
 
