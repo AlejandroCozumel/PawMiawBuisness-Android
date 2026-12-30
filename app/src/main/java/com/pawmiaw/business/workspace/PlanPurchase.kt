@@ -9,7 +9,9 @@ import com.revenuecat.purchases.PurchasesErrorCode
 import com.revenuecat.purchases.PurchasesException
 import com.revenuecat.purchases.PurchasesTransactionException
 import com.revenuecat.purchases.awaitGetProducts
+import com.revenuecat.purchases.Offering
 import com.revenuecat.purchases.awaitLogIn
+import com.revenuecat.purchases.awaitOfferings
 import com.revenuecat.purchases.awaitPurchase
 import com.revenuecat.purchases.awaitRestore
 import com.revenuecat.purchases.models.GoogleReplacementMode
@@ -79,6 +81,25 @@ object PlanPurchase {
         return try {
             identify(key, organization)
             Purchases.sharedInstance.awaitGetProducts(offer.plans.map { it.googleProductId }.distinct()).associate { it.id to it.price.formatted }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    // MARK: Paywalls
+
+    /** Each plan's paywall (PlanPaywall.kt), by the plan's key: the RevenueCat offering of the same name, once its paywall is published. */
+    suspend fun paywalls(offer: PlanOffer, organizationId: String): Map<String, Offering> {
+        val key = offer.payments.playStore?.publicKey ?: return emptyMap()
+        if (isPretend(key)) return emptyMap()
+        return try {
+            identify(key, organizationId)
+            Purchases.sharedInstance.overridePreferredUILocale(if (LocalizationManager.currentLanguage == AppLanguage.spanish) "es_MX" else "en_US")
+            Purchases.sharedInstance.awaitOfferings().all.filter { (id, offering) ->
+                PlanCatalog.plans.any { it.key == id } && offering.hasPaywall && offering.availablePackages.isNotEmpty()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

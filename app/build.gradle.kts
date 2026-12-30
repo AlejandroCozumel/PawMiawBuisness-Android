@@ -91,6 +91,7 @@ dependencies {
     implementation(libs.mlkit.barcode)
     implementation(libs.play.services.location)
     implementation(libs.revenuecat.purchases)
+    implementation(libs.revenuecat.ui)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
 }

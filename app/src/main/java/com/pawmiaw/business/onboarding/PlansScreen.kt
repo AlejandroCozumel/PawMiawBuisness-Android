@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pawmiaw.business.money.CashBillingSummary
+import com.revenuecat.purchases.Offering
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -25,7 +26,8 @@ import kotlinx.serialization.json.JsonElement
 //
 //  The plans (iOS PlansScreen.swift): Free, Starter, Business and Clínica as tiles, one picked, and
 //  one button. Someone who still has their free days starts them on the plan picked (our server
-//  gives them, no card); anyone else buys it on Google Play (PlanPurchase). A plan bought in the
+//  gives them, no card); anyone else sees that plan's paywall (PlanPaywall), or, with none published,
+//  buys it from here on Google Play (PlanPurchase). A plan bought in the
 //  App Store, or paid on the web, is changed where it is paid.
 //
 //  A sheet from the ready page, the paused screen, Subscription, Home's banners and the limits; the
@@ -69,6 +71,9 @@ fun OnboardPlansScreen(
     var movingToFree by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf<PlanDone?>(null) }
+    /** The plans' paywalls, by key. Empty until they are published. */
+    var paywalls by remember { mutableStateOf(emptyMap<String, Offering>()) }
+    var paywall by remember { mutableStateOf<PlanCatalogEntry?>(null) }
 
     // Only the owner or whoever manages billing buys the plan.
     val canChoose = workspace?.let { PlanAccess.managesPlan(it) } ?: true
@@ -78,6 +83,8 @@ fun OnboardPlansScreen(
     val pays = phase in listOf("active", "payment_retrying", "cancel_pending")
     val onStripe = pays && workspace?.billingProvider == "stripe"
     val trial = offer?.freeDays
+    // The month or the year is chosen on the paywall.
+    val choosesOnPaywall = trial == null && PlanCatalog.plans.all { it.key in paywalls }
 
     suspend fun load() {
         try {
@@ -95,6 +102,10 @@ fun OnboardPlansScreen(
                 PlanCycle.entries.firstOrNull { it.rawValue == summary?.billingCycle }?.let { paidCycle = it; cycle.value = it }
             }
             prices = PlanPurchase.prices(read)
+            if (canChoose && !onStripe && read.freeDays == null && workspace != null) {
+                paywalls = PlanPurchase.paywalls(read, workspace.organizationId)
+                if (PlanCatalog.plans.all { it.key in paywalls }) cycle.value = PlanCycle.monthly
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -155,8 +166,24 @@ fun OnboardPlansScreen(
         }
     }
 
-    fun start() {
+    fun buy(entry: PlanCatalogEntry, paid: PlanCycle) {
         val known = offer ?: return
+        run {
+            when (PlanPurchase.buy(context.findActivity(), entry, entry.sold(paid), known, creates, waitsForRenewal(entry))) {
+                PlanPurchase.Outcome.bought -> if (waitsForRenewal(entry)) {
+                    Toast.show(LF("Your plan changes to %@ on the next renewal.", entry.name))
+                    store.load(showLoading = false)
+                    onClose?.invoke(true)
+                } else done = PlanDone.Bought(entry.plan)
+                PlanPurchase.Outcome.settling -> settling = true
+                PlanPurchase.Outcome.waiting -> Toast.show(L("Google Play is waiting for your payment. Your plan opens as soon as it arrives."))
+                PlanPurchase.Outcome.cancelled -> Unit
+            }
+        }
+    }
+
+    fun start() {
+        if (offer == null) return
         when {
             isFree && workspace != null -> movingToFree = true
             isFree -> run {
@@ -169,18 +196,8 @@ fun OnboardPlansScreen(
                 val started = PlanOffer.startTrial(plan.plan, creates)
                 done = PlanDone.Trial(plan.plan, DateText.parse(started.trialEndsAt), trial.days)
             }
-            else -> run {
-                when (PlanPurchase.buy(context.findActivity(), plan, plan.sold(cycle.value), known, creates, waitsForRenewal(plan))) {
-                    PlanPurchase.Outcome.bought -> if (waitsForRenewal(plan)) {
-                        Toast.show(LF("Your plan changes to %@ on the next renewal.", plan.name))
-                        store.load(showLoading = false)
-                        onClose?.invoke(true)
-                    } else done = PlanDone.Bought(plan.plan)
-                    PlanPurchase.Outcome.settling -> settling = true
-                    PlanPurchase.Outcome.waiting -> Toast.show(L("Google Play is waiting for your payment. Your plan opens as soon as it arrives."))
-                    PlanPurchase.Outcome.cancelled -> Unit
-                }
-            }
+            choosesOnPaywall -> paywall = plan
+            else -> buy(plan, cycle.value)
         }
     }
 
@@ -197,6 +214,18 @@ fun OnboardPlansScreen(
             } finally {
                 checking = false
             }
+        }
+    }
+
+    fun restore() {
+        val known = offer ?: return
+        val organization = workspace?.organizationId ?: return
+        check {
+            if (PlanPurchase.restore(known, organization)) {
+                store.load(showLoading = false)
+                Toast.show(L("Your plan is back"))
+                onClose?.invoke(true)
+            } else Toast.show(L("This Google account has no plan for this business."))
         }
     }
 
@@ -223,11 +252,11 @@ fun OnboardPlansScreen(
         trial != null -> null
         onStripe -> L("This business already pays for a plan, and it doesn’t change here.")
         pays && workspace?.billingProvider == "apple_iap" -> L("This plan was bought in the App Store. Change it there, on the iPhone that bought it.")
-        pays && workspace?.plan == plan?.plan && paidCycle == plan?.sold(cycle.value) -> L("This is your plan now.")
+        pays && workspace?.plan == plan?.plan && paidCycle == plan?.sold(cycle.value) && (!choosesOnPaywall || plan?.monthlyOnly == true) -> L("This is your plan now.")
         offer?.payments?.playStore == null -> L("Plans can’t be bought in the app yet. We’re finishing it.")
         else -> null
     }
-    val note = if (offer == null || hint != null || isFree || trial != null || plan == null) null
+    val note = if (offer == null || hint != null || isFree || trial != null || choosesOnPaywall || plan == null) null
     else LF("%@. It renews on its own until you cancel it in Google Play.", per(price(plan) ?: (PlanCatalog.usd(plan.price(plan.sold(cycle.value))) + " USD"), plan.sold(cycle.value)))
 
     CompositionLocalProvider(LocalOnboarding provides true, LocalModalAsPage provides (onClose == null), LocalDismiss provides ({ if (onClose != null) onClose(false) else leaving = true })) {
@@ -254,7 +283,7 @@ fun OnboardPlansScreen(
                     },
                 )
             }
-            Segmented(
+            if (!choosesOnPaywall) Segmented(
                 options = listOf(
                     Segmented.Option(PlanCycle.monthly, L("Monthly")),
                     Segmented.Option(PlanCycle.annual, L("Annual") + " · " + L("2 months free")),
@@ -295,15 +324,7 @@ fun OnboardPlansScreen(
                 FlowLayout(spacing = 18.dp) {
                     if (workspace != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OnboardLink(L("Restore purchases")) {
-                                check {
-                                    if (PlanPurchase.restore(known, workspace.organizationId)) {
-                                        store.load(showLoading = false)
-                                        Toast.show(L("Your plan is back"))
-                                        onClose?.invoke(true)
-                                    } else Toast.show(L("This Google account has no plan for this business."))
-                                }
-                            }
+                            OnboardLink(L("Restore purchases")) { restore() }
                             if (checking) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Theme.inkSoft)
                         }
                     }
@@ -311,6 +332,19 @@ fun OnboardPlansScreen(
                     OnboardLink(L("Privacy")) { openURL("https://www.pawmiaw.com/privacy") }
                 }
             }
+        }
+    }
+    paywall?.let { entry ->
+        paywalls[entry.key]?.let { offering ->
+            PlanPaywall(
+                offering,
+                onBuy = { paid ->
+                    paywall = null
+                    if (pays && workspace?.plan == entry.plan && paidCycle == paid) Toast.show(L("This is your plan now.")) else buy(entry, paid)
+                },
+                onRestore = { paywall = null; restore() },
+                onClose = { paywall = null },
+            )
         }
     }
     if (movingToFree) AppSheet(onDismissRequest = { movingToFree = false }) { ContinueOnFreeSheet(doneTitle = doneTitle) { movingToFree = false; onClose?.invoke(true) } }
