@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -7,6 +9,13 @@ plugins {
 
 /** A sign-in setting from gradle.properties: none is a secret (PORTING.md, "Apple and Google"). */
 fun signInSetting(name: String) = ((project.findProperty(name) as String?) ?: "").trim()
+
+/** The Play upload key: its file and passwords are in local.properties, which git ignores. */
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+fun localSetting(name: String) = (localProps.getProperty(name) ?: "").trim()
 
 android {
     namespace = "com.pawmiaw.business"
@@ -25,6 +34,20 @@ android {
         buildConfigField("String", "GOOGLE_ANDROID_CLIENT", "\"${signInSetting("pawmiawGoogleAndroidClient")}\"")
     }
 
+    // Play App Signing signs again for the people who install it. Without these settings the release
+    // is left unsigned and Play refuses it.
+    val uploadStoreFile = localSetting("pawmiawBusiness.uploadStoreFile")
+    signingConfigs {
+        if (uploadStoreFile.isNotEmpty()) {
+            create("upload") {
+                storeFile = file(uploadStoreFile)
+                storePassword = localSetting("pawmiawBusiness.uploadStorePassword")
+                keyAlias = localSetting("pawmiawBusiness.uploadKeyAlias")
+                keyPassword = localSetting("pawmiawBusiness.uploadStorePassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // The local backend as the emulator sees it. On a phone over USB:
@@ -35,6 +58,7 @@ android {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
         }
         release {
+            signingConfigs.findByName("upload")?.let { signingConfig = it }
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("String", "API_BASE_URL", "\"https://api.pawmiaw.com/api\"")
