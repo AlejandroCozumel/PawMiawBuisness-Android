@@ -179,7 +179,7 @@ fun SchedCheckInSheet(
             current = 0,
         ) else null,
         primaryIcon = if (startNow.value) "play" else "arrow-right-to-line",
-        pebbleImageURL = appointment.petPhotoUrl,
+        headerAvatar = { PetAvatar(appointment.petName, appointment.petSpecies, appointment.petPhotoUrl) },
         onPrimary = { submit() },
         modifier = modifier,
     ) {
@@ -503,10 +503,11 @@ fun SchedChargeChoice(
         FormChoices(
             options = modes.map { OptionCard(it, title = title(it), description = hint(it), icon = icon(it), hue = hue(it)) },
             selection = mode,
+            minimum = 260.dp,
         )
         if (mode.value == SchedChargeMode.noCharge) {
             PMTextField(
-                L("Why no charge"), text = reason, key = "noChargeReason", form = form,
+                L("Why no charge"), text = reason, key = "noChargeReason", form = form, required = true,
                 prompt = L("e.g. Recheck included, a rescue"), hint = L("The owner sees why on the day’s exceptions."), icon = "notebook-pen",
             )
         }
@@ -766,10 +767,11 @@ fun SchedRecordPastSheet(
     }
 
     ProviderModal(
-        title = LF("%@ came on %@", appointment.petName, DateText.day(appointment.start)),
+        title = "${appointment.petName} · ${DateText.day(appointment.start, zone)}",
+        headerAvatar = { PetAvatar(appointment.petName, appointment.petSpecies, appointment.petPhotoUrl) },
         subtitle = "${appointment.serviceLabel} · ${appointment.clientName}",
         systemImage = "badge-check", accent = ModalAccent.blue, isDirty = reason.value.isNotEmpty(), form = form,
-        primaryTitle = mode.value.actionTitle(record = true), isWorking = working, cancelTitle = L("Back"), primaryIcon = "badge-check",
+        primaryTitle = mode.value.actionTitle(record = true), isWorking = working, primaryIcon = "badge-check",
         onPrimary = { submit() },
         modifier = modifier,
     ) {
@@ -781,7 +783,7 @@ fun SchedRecordPastSheet(
                 appointment.familyAttendance?.let { answer ->
                     FormNotice(message = if (answer == "attended") L("The family says they went.") else L("The family says they didn’t go."))
                 }
-                Text(L("Nobody closed this visit that day. Say when it really was: its bill opens and the family sees it in the history."), style = Theme.text(14), color = Theme.inkStrong)
+                Text(L("Confirm when this visit started and ended. It will appear in the family’s visit history."), style = Theme.text(14), color = Theme.inkStrong)
                 FormGrid {
                     MenuField(
                         label = L("Started"),

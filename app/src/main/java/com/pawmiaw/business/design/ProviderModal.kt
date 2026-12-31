@@ -66,7 +66,6 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -82,14 +81,13 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import android.os.Build
 import android.view.WindowManager
-import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 //
 //  Every drawer of the business side (the owner, 29 Dec 2026; the same on iOS and the web): a short
-//  white header with the title and a small Cancel, the steps by name under it, the content on the
+//  tinted header with the title and a small Cancel, the steps by name under it, the content on the
 //  whole drawer, and at the bottom one big button, over a line that says what was chosen. A step
 //  that can't go on yet says what is missing there instead of showing a dead button. A question
 //  with nothing to fill in shows its icon, and its "no" is a quiet button under the "yes".
@@ -166,10 +164,7 @@ class ModalAction(
 
 private val stepEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-/**
- * A drawer's steps (web `ProviderModalSteps`): one bar each, blue up to the current one, with its
- * name under it. Past three there is no room for every name: the current one is said with its number.
- */
+/** A drawer's progress, with a separate stage for substeps under the same label. */
 class ModalSteps(
     val steps: List<String>,
     val current: Int,
@@ -180,26 +175,49 @@ class ModalSteps(
     val stage: Int get() = current * 10 + part
 }
 
+/** Short flows show each step. Long flows and large type keep the current name at full width. */
 @Composable
-private fun ModalStepBars(model: ModalSteps) {
+private fun ModalProgress(model: ModalSteps) {
     val steps = model.steps
     val current = model.current
-    val label = LF("Step %d of %d", current + 1, steps.size) + (if (current in steps.indices) ". " + steps[current] else "")
-    @Composable
-    fun Name(text: String, on: Boolean) {
-        Text(text, style = Theme.text(12, if (on) FontWeight.Bold else FontWeight.SemiBold), color = if (on) Theme.inkStrong else Theme.inkSoft, maxLines = if (LocalOnboarding.current) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
-    }
-    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = label }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            steps.forEachIndexed { index, name ->
-                val bar by animateColorAsState(if (index <= current) Theme.blue else Theme.borderSoft, tween(420, easing = stepEasing), label = "step bar")
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.fillMaxWidth().height(4.dp).background(bar, CapsuleShape))
-                    if (steps.size <= 3 && !LocalOnboarding.current) Name(name, on = index == current)
+    val name = steps.getOrNull(current) ?: return
+    val label = LF("Step %d of %d", current + 1, steps.size) + ". " + name
+    val progress = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = label }
+    if (steps.size > 3 || LocalOnboarding.current || LocalDensity.current.fontScale > 1.3f) {
+        Column(progress, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                steps.indices.forEach { index ->
+                    val color by animateColorAsState(if (index <= current) Theme.blue else Theme.borderSoft, tween(420, easing = stepEasing), label = "step bar")
+                    Box(Modifier.weight(1f).height(4.dp).background(color, CapsuleShape))
                 }
             }
+            Text("${current + 1}/${steps.size} · $name", style = Theme.text(12, FontWeight.Bold), color = Theme.inkStrong)
         }
-        if ((steps.size > 3 || LocalOnboarding.current) && current in steps.indices) Name("${current + 1}/${steps.size} · ${steps[current]}", on = true)
+        return
+    }
+    Row(progress) {
+        steps.forEachIndexed { index, title ->
+            val active = index == current
+            val done = index < current
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val line = Modifier.weight(1f).height(2.dp)
+                    Box(if (index == 0) line else line.background(if (index <= current) Theme.blue else Theme.borderSoft))
+                    Box(
+                        Modifier.padding(horizontal = 6.dp).size(24.dp)
+                            .background(if (active) Theme.blue else Theme.surface, CircleShape)
+                            .border(1.5.dp, if (done || active) Theme.blue else Theme.borderStrong, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (done) Glyph("check", 15.dp, tint = Theme.blue)
+                        else Text("${index + 1}", style = Theme.text(12, FontWeight.Bold), color = if (active) Theme.onBlue else Theme.inkMuted)
+                    }
+                    Box(if (index == steps.lastIndex) line else line.background(if (done) Theme.blue else Theme.borderSoft))
+                }
+                Text(title, Modifier.padding(horizontal = 3.dp), style = Theme.text(12, if (active) FontWeight.Bold else FontWeight.SemiBold),
+                    color = if (active) Theme.blueStrong else Theme.inkMuted, textAlign = TextAlign.Center)
+            }
+        }
     }
 }
 
@@ -245,7 +263,7 @@ private class KeepsFormScroll(private val form: FormState) : NestedScrollConnect
 val LocalDrawerHeadings = compositionLocalOf<Set<String>> { emptySet() }
 
 /**
- * A `ProviderModal` shown as a pushed page (a booking, a record or the checkout opened from
+ * A `ProviderModal` shown as a pushed page (a record or the checkout opened from
  * another screen): its header runs under the status bar and has no grab handle
  * (iOS `\.modalAsPage`). Provide `true` around the page.
  */
@@ -265,7 +283,7 @@ val LocalModalAsPage = compositionLocalOf { false }
  * - `footerSummary`: a line over the footer's buttons (a total, the vaccines' state).
  * - `primaryNote`: one line under the primary action saying what it does.
  * - `showsCancel`: false for a drawer whose work is done ("Done").
- * - `pebbleImageURL`: a photo before the title (a pet's drawer).
+ * - `headerAvatar`: a photo before the title (a pet's drawer).
  * - `showsBody`: false for a question with nothing between its header and its answer; no
  *   `content` means the same (Swift `EmptyView`). Such a drawer fits its header and footer.
  *
@@ -296,7 +314,7 @@ fun ProviderModal(
     footerSummary: (@Composable () -> Unit)? = null,
     primaryNote: String? = null,
     showsCancel: Boolean = true,
-    pebbleImageURL: String? = null,
+    headerAvatar: (@Composable () -> Unit)? = null,
     showsBody: Boolean = true,
     hugsBody: Boolean = false,
     onPrimary: (() -> Unit)? = null,
@@ -316,6 +334,9 @@ fun ProviderModal(
     // A question with nothing between its header and its answer (a confirm, "Discard the changes?").
     val body = content?.takeIf { showsBody }
     val hasBody = body != null
+    // A single form can fit its contents inside the card. Keep steps at a stable height
+    // and leave pages full-height so their footer always sits at the bottom.
+    val fitForm = inCard && hasBody && !hugsBody && steps == null && !asPage
 
     // Each step starts at its top.
     val scroll = rememberScrollState()
@@ -351,6 +372,7 @@ fun ProviderModal(
             .then(
                 // As a page it takes the whole page: a sheet's height would leave a strip under it.
                 if (asPage) Modifier.fillMaxHeight()
+                else if (fitForm) Modifier
                 else if (hasBody && !hugsBody) Modifier.sheetPresentation(setOf(PresentationDetent.large))
                 else Modifier.sheetPresentation(hugsContent = true)
             )
@@ -363,7 +385,7 @@ fun ProviderModal(
         // The header draws the handle in place of the sheet's generic one.
         PresentationDragIndicator(false)
         ModalHeader(
-            title = title, subtitle = subtitle, systemImage = systemImage, accent = accent, steps = steps, photoURL = pebbleImageURL,
+            title = title, subtitle = subtitle, systemImage = systemImage, accent = accent, steps = steps, avatar = headerAvatar,
             hasBody = hasBody, asPage = asPage, scrolled = scroll.value > 12, isWorking = isWorking,
             // The arrow goes back; this leaves the drawer.
             cancelTitle = if (showsCancel && !answersNo) (if (cancelTitle == L("Back")) L("Cancel") else cancelTitle) else null,
@@ -374,10 +396,10 @@ fun ProviderModal(
                 LocalModalStage provides stage,
                 LocalDrawerHeadings provides setOfNotNull(title, steps?.let { it.steps.getOrNull(it.current) }),
             ) {
-                stage.pinned?.let { pinned -> Box(Modifier.fillMaxWidth().padding(horizontal = ModalSide)) { pinned() } }
+                stage.pinned?.let { pinned -> Box(Modifier.fillMaxWidth().padding(start = ModalSide, end = ModalSide, top = 12.dp)) { pinned() } }
                 Column(
                     Modifier
-                        .weight(1f, fill = !hugsBody)
+                        .weight(1f, fill = !hugsBody && !fitForm)
                         .fillMaxWidth()
                         .background(Theme.surface)
                         .scrollDismissesKeyboard()
@@ -389,7 +411,7 @@ fun ProviderModal(
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(start = ModalSide, end = ModalSide, top = if (stage.pinned == null) 8.dp else 0.dp, bottom = 20.dp),
+                                    .padding(start = ModalSide, end = ModalSide, top = if (stage.pinned == null) 16.dp else 0.dp, bottom = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
                                 val column = this
@@ -439,7 +461,7 @@ private fun ModalHeader(
     systemImage: String,
     accent: ModalAccent,
     steps: ModalSteps?,
-    photoURL: String?,
+    avatar: (@Composable () -> Unit)?,
     hasBody: Boolean,
     asPage: Boolean,
     scrolled: Boolean,
@@ -448,17 +470,10 @@ private fun ModalHeader(
     onBack: (() -> Unit)?,
     onCancel: () -> Unit,
 ) {
-    // The content is under the header: a line parts them.
-    val rule by animateColorAsState(if (scrolled) Theme.borderSoft else Color.Transparent, tween(150), label = "header rule")
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Theme.surface)
-            .drawWithContent {
-                drawContent()
-                val line = 1.dp.toPx()
-                drawRect(rule, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
-            }
+            .then(if (hasBody) Modifier.headerBand(scrolled) else Modifier.background(Theme.surface))
             .then(if (asPage) Modifier.windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top)) else Modifier),
     ) {
         // A drawer opened as a page can't be pulled away: no handle.
@@ -478,19 +493,20 @@ private fun ModalHeader(
                     ) {
                         if (onBack != null) {
                             Box(
-                                Modifier.size(48.dp).background(Theme.surfaceMuted, CircleShape).plainButton(enabled = !isWorking, label = L("Back"), onClick = onBack),
+                                Modifier.size(48.dp).background(Theme.surface, CircleShape).border(1.dp, Theme.borderSoft, CircleShape).plainButton(enabled = !isWorking, label = L("Back"), onClick = onBack),
                                 contentAlignment = Alignment.Center,
                             ) { Glyph("arrow-left", 20.dp, tint = Theme.blue) }
                         }
-                        APIConfig.assetURL(photoURL)?.let { url ->
-                            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(CircleShape).background(Theme.petFace))
+                        avatar?.invoke()
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            DrawerTitle(title)
+                            if (avatar != null && subtitle != null) Text(subtitle, style = Theme.text(14), color = Theme.inkMuted)
                         }
-                        DrawerTitle(title, Modifier.weight(1f))
                         if (cancelTitle != null) DrawerCancel(cancelTitle, enabled = !isWorking, onClick = onCancel)
                     }
-                    if (subtitle != null) Text(subtitle, style = Theme.text(14), color = Theme.inkSoft)
+                    if (avatar == null && subtitle != null) Text(subtitle, style = Theme.text(14), color = Theme.inkMuted)
                 }
-                if (steps != null) ModalStepBars(steps)
+                if (steps != null) ModalProgress(steps)
             }
         }
     }
@@ -521,7 +537,7 @@ private fun DrawerCancel(title: String, enabled: Boolean = true, onClick: () -> 
  */
 @Composable
 fun DrawerHead(title: String, closeTitle: String = L("Cancel"), showsHandle: Boolean = true, onClose: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Theme.surface)) {
+    Column(Modifier.fillMaxWidth().headerBand()) {
         if (showsHandle) {
             PresentationDragIndicator(false)
             DrawerHandle()
@@ -834,10 +850,12 @@ fun DiscardChangesDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
         Column(
             Modifier
                 .padding(horizontal = 20.dp)
+                .widthIn(max = AppSheetSizing.smallWidth)
                 .fillMaxWidth()
                 .clip(shape)
                 .background(Theme.surface)
                 .border(Theme.borderWidth, Theme.borderSoft, shape)
+                .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {

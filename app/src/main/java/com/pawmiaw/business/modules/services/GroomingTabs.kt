@@ -394,7 +394,7 @@ private fun SvcGroomPetSheet(
         secondaryActions = whatsApp?.let { link -> listOf(ModalAction(L("WhatsApp"), icon = "message-circle") { openURL(link) }) } ?: emptyList(),
         primaryIcon = "calendar-plus",
         // Web: the pet's own photo in the header's pebble.
-        pebbleImageURL = row.pet.photoUrl,
+        headerAvatar = { PetAvatar(row.pet.name, row.pet.species, row.pet.photoUrl) },
         onPrimary = if (canBook) ({ book() }) else null,
     ) {
         FormFlow {

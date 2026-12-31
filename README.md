@@ -9,7 +9,7 @@ web's provider workspace.
 - Package / application id: `com.pawmiaw.business`, min SDK 30, target 36.
 - Phone: a white top bar (sidebar button, wordmark, places, search, bell) and the sidebar sliding in
   from the left, grouped Operación · Cobros · Negocio; no tab bar. Tablet (600 dp and wider): the
-  sidebar docked beside the page; sheets are centred cards from 840 dp.
+  sidebar docked beside the page; sheets are centred cards when both dimensions reach 600 dp.
 - English and Spanish, chosen in the account menu (strings in `app/src/main/assets/i18n`, generated
   from the iOS `.strings` by `scripts/strings-from-ios.py`).
 

@@ -136,7 +136,9 @@ fun NavStack(
         }
         BackHandler(enabled = navigator.entries.isNotEmpty()) { navigator.pop() }
 
-        val entries = navigator.entries.toList()
+        // Booking uses the same drawer from every screen. Keep the source page visible
+        // and let AppSheet own the animation, back gesture and unsaved-changes guard.
+        val (drawers, entries) = navigator.entries.partition { it.route is ProviderRoute.bookVisit }
         val topIndex = entries.lastIndex
         CompositionLocalProvider(LocalNavigator provides navigator, LocalIsPushedPage provides false) {
             // The root: hidden (not removed) while a page is over it.
@@ -162,6 +164,15 @@ fun NavStack(
                             // A page sliding in takes the touches meant for the one under it.
                             .pointerInput(Unit) {}
                     ) { page(entry.route) }
+                }
+            }
+        }
+        drawers.forEach { entry ->
+            key(entry.id) {
+                CompositionLocalProvider(LocalNavigator provides navigator, LocalIsPushedPage provides false) {
+                    AppSheet(onDismissRequest = { navigator.entries.remove(entry) }) {
+                        page(entry.route)
+                    }
                 }
             }
         }

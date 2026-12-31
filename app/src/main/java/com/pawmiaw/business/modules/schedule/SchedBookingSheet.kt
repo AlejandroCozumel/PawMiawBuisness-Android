@@ -813,7 +813,7 @@ fun SchedBookingSheet(
     onGate: (SchedGatePrompt) -> Unit = {},
     /** A new visit booked (the first of a repeating one), before the sheet closes. */
     onBooked: (suspend (SchedAppointment) -> Unit)? = null,
-    /** Shown as a page (`BookVisitScreen`): a gate opens over it instead of closing it first. */
+    /** Keep the draft under a consent or deposit prompt until the walk-in succeeds. */
     staysOnGate: Boolean = false,
     modifier: Modifier = Modifier,
 ) {

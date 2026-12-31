@@ -1,6 +1,10 @@
 package com.pawmiaw.business
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
@@ -69,6 +73,7 @@ object Theme {
 
     val canvas: Color @Composable @ReadOnlyComposable get() = canvasPair.resolve()
     val surface: Color @Composable @ReadOnlyComposable get() = surfacePair.resolve()
+    val headerSurface: Color @Composable @ReadOnlyComposable get() = wash(blueWash, 65.0)
     val surfaceMuted: Color @Composable @ReadOnlyComposable get() = surfaceMutedPair.resolve()
     val borderSoft: Color @Composable @ReadOnlyComposable get() = borderSoftPair.resolve()
     val borderStrong: Color @Composable @ReadOnlyComposable get() = borderStrongPair.resolve()
@@ -162,6 +167,17 @@ object Theme {
     val chipRadius: Dp = 14.dp      // --radius-chip: small tiles, toggles, compact chips
     val tickRadius: Dp = 6.dp       // --radius-tick: checkboxes, swatches
     val buttonRadius: Dp = 24.dp    // --radius-button
+}
+
+/** One continuous tint through the status bar, with a fine edge above scrolling content. */
+@Composable
+fun Modifier.headerBand(scrolled: Boolean = false): Modifier {
+    val rule = if (scrolled) Theme.borderStrong else Theme.borderSoft
+    return background(Theme.headerSurface).drawWithContent {
+        drawContent()
+        val line = 1.dp.toPx()
+        drawRect(rule, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
+    }
 }
 
 /** The web's `--shadow-card` (0 18 36, navy 8%; black 32% in dark), iOS `.cardShadow()`. */

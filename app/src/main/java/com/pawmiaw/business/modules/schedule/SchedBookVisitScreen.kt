@@ -1,7 +1,6 @@
 package com.pawmiaw.business.schedule
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -15,7 +14,7 @@ import com.pawmiaw.business.*
 //
 //  Booking a visit from another screen (`ProviderRoute.bookVisit`): a client's
 //  page, a pet's chart, the Due list, a record, a groom. The same booking
-//  flow as the Agenda's (SchedBookingSheet) as a page, with everything the
+//  drawer as the Agenda's (SchedBookingSheet), with everything the
 //  asking screen knows already chosen — the client, the pet, the service,
 //  the day, the start, the person, the room, the notes, a walk-in. A visit
 //  booked for a Due follow-up is tied to it, as the web's Due list does.
@@ -64,16 +63,13 @@ fun BookVisitScreen(prefill: BookingPrefill, modifier: Modifier = Modifier) {
         )
     }
 
-    // The booking's own sheet, open as the page (its tinted header is the page's header).
-    providerPage(if (prefill.walkIn) L("Walk-in") else L("New visit"), hidesBackButton = canBook, modifier = modifier) {
-        if (canBook) {
-            RequireLocation {
-                CompositionLocalProvider(LocalModalAsPage provides true) {
-                    SchedBookingSheet(draft = draft, onGate = { prompt -> gate = wrapped(prompt) }, staysOnGate = true)
-                }
-            }
-        } else {
-            PageScroll { NoAccessState(message = L("Ask the workspace owner to let your role book visits.")) }
+    // NavStack and the sidebar search both supply the sheet. The form owns its header.
+    if (canBook && !workspace.allLocationsChosen) {
+        SchedBookingSheet(draft = draft, onGate = { prompt -> gate = wrapped(prompt) }, staysOnGate = true, modifier = modifier)
+    } else {
+        providerPage(if (prefill.walkIn) L("Walk-in") else L("New appointment"), modifier = modifier) {
+            if (canBook) RequireLocation { }
+            else PageScroll { NoAccessState(message = L("Ask the workspace owner to let your role book visits.")) }
         }
     }
     // A walk-in stopped by a consent or a deposit: the gate opens over the form; once it is in, back.

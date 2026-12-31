@@ -59,9 +59,8 @@ import kotlinx.coroutines.launch
 //  (`InteractiveDismissDisabled`, the ProviderModal's discard question), as iOS
 //  `.interactiveDismissDisabled` + the DismissAttemptReader.
 //
-//  On a phone (and a tablet held upright) the sheet comes up from the bottom, the window's
-//  width, short of the status bar. From 840 dp wide (a tablet sideways) it is the iPad's
-//  form sheet: a card in the middle of the window.
+//  Phones use a bottom sheet. A tablet or unfolded screen has space on all four sides
+//  for a centred card, even when held upright.
 //
 
 /** SwiftUI `PresentationDetent`. */
@@ -163,18 +162,20 @@ object AppSheetSizing {
     val smallWidth = 480.dp
     val pageWidth = 640.dp
     val minimumSmallHeight = 220.dp
-    /** From here a sheet is a card: Material's expanded width, a tablet held sideways. */
-    val cardThreshold = 840.dp
 
-    @Composable
-    fun presentationIsRoomy(): Boolean = LocalConfiguration.current.screenWidthDp.dp >= cardThreshold
-
-    @Composable
-    fun sheetMaxWidth(small: Boolean = false): Dp {
-        val width = LocalConfiguration.current.screenWidthDp.dp
-        val measure = if (small) smallWidth else pageWidth
-        return if (width >= cardThreshold) min(measure, width - margin * 2) else Dp.Unspecified
+    /** A wide but short phone in landscape still needs the height of a bottom sheet. */
+    fun cardWidth(width: Dp, height: Dp, small: Boolean): Dp? {
+        if (min(width, height) < 600.dp) return null
+        return min(if (small) smallWidth else pageWidth, width - margin * 2)
     }
+
+    @Composable
+    fun cardWidth(small: Boolean): Dp? = with(LocalConfiguration.current) {
+        cardWidth(screenWidthDp.dp, screenHeightDp.dp, small)
+    }
+
+    @Composable
+    fun presentationIsRoomy(): Boolean = cardWidth(small = false) != null
 }
 
 /**
@@ -213,13 +214,14 @@ fun AppSheet(
     val radius = controller.cornerRadius ?: Theme.cardRadius
     val ground = controller.background ?: Theme.canvas
     val topGap = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp
-    val card = AppSheetSizing.presentationIsRoomy()
+    val cardWidth = AppSheetSizing.cardWidth(controller.isSmall)
+    val card = cardWidth != null
     val dark = LocalIsDark.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
         sheetState = state,
-        sheetMaxWidth = if (controller.isSmall) AppSheetSizing.sheetMaxWidth(small = true) else Dp.Unspecified,
+        sheetMaxWidth = cardWidth ?: Dp.Unspecified,
         shape = if (card) RectangleShape else RoundedCornerShape(topStart = radius, topEnd = radius),
         containerColor = if (card) Color.Transparent else ground,
         contentColor = Theme.inkStrong,
@@ -233,6 +235,7 @@ fun AppSheet(
         }
         CompositionLocalProvider(
             LocalAppSheet provides controller,
+            LocalModalAsPage provides false,
             LocalDismiss provides controller::dismiss,
             LocalSheetDismissAttempts provides attempts,
             LocalInSheet provides true,
@@ -289,6 +292,8 @@ fun Modifier.sheetPresentation(
     detents: Set<PresentationDetent> = setOf(PresentationDetent.large),
     hugsContent: Boolean = false,
 ): Modifier = composed {
+    // A pushed page owns its whole pane, even if its form requested a sheet height.
+    if (LocalModalAsPage.current) return@composed this
     val window = LocalConfiguration.current.screenHeightDp.dp
     val sheet = LocalAppSheet.current
     if (AppSheetSizing.presentationIsRoomy()) {

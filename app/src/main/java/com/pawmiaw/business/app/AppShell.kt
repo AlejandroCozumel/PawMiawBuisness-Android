@@ -122,7 +122,7 @@ import kotlinx.coroutines.launch
 
 //
 //  The workspace's frame, as the web draws it (provider-shell.tsx; iOS AppShell.swift). On a
-//  phone: one white top bar (the sidebar button, the PawMiaw wordmark, the place, the search,
+//  phone: one tinted top bar (the sidebar button, the PawMiaw wordmark, the place, the search,
 //  the bell) and the sidebar sliding in from the left with every page, grouped OPERACIÓN ·
 //  COBROS · NEGOCIO; there is no tab bar. On a tablet the same sidebar stays docked beside the page,
 //  whole or as a rail of icons (SidebarRail.kt). A folding phone is a phone closed and a tablet open:
@@ -309,7 +309,7 @@ private fun MenuDrawer(open: Boolean, dark: Boolean, section: ProviderSection, c
 }
 
 /**
- * The web's phone top bar (56 tall, white, a hairline under it): the sidebar button, the
+ * The web's phone top bar (56 tall, a hairline under it): the sidebar button, the
  * wordmark, the place when there are several, the search, the bell.
  */
 @Composable
@@ -323,7 +323,7 @@ fun ProviderTopBar(modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
-            .background(Theme.surface)
+            .headerBand()
             .statusBarsPadding()
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))
             .height(56.dp)
@@ -371,7 +371,6 @@ fun ProviderTopBar(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Theme.borderSoft))
     }
 }
 
@@ -830,7 +829,7 @@ fun providerPage(
     root: Boolean = false,
     /**
      * iOS `.navigationBarBackButtonHidden(true)` on a page whose content is a ProviderModal opened
-     * as the page (booking, a new record): no bar at all — the modal's tinted header is the page's
+     * as the page (a new record): no bar at all — the modal's tinted header is the page's
      * header and its Cancel (or the back gesture, which asks first when something changed) leaves.
      */
     hidesBackButton: Boolean = false,
@@ -870,7 +869,7 @@ fun providerPage(
 @Composable
 private fun ProviderPageBar(title: String, pushed: Boolean, inSheet: Boolean, docked: Boolean, bar: PageBarState, onLeading: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().background(Theme.canvas)
+        Modifier.fillMaxWidth().headerBand()
             .then(if (!inSheet) Modifier.statusBarsPadding() else Modifier)
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))
             .height(if (inSheet || docked) 44.dp else 52.dp)
